@@ -1,0 +1,232 @@
+package cozy_farm
+import rl "vendor:raylib"
+import "core:fmt"
+import "core:os"
+import "core:math"
+
+test_require :: proc(ok:bool,label:string) {
+    if ok {fmt.println("PASS",label);return}
+    fmt.println("FAIL",label)
+    os.exit(1)
+}
+test_game :: proc() {
+    g:=new_game()
+    test_require(plot_capacity(0)==6 && plot_capacity(4)==36,"level plot sizes")
+    test_require(!spend(&g,.Egg,1) && !give(&g,.Egg,INV_LIMIT+1),"atomic stock limits")
+    test_require(season(1)==0 && season(8)==1 && season(15)==2 && season(22)==3 && season(29)==0,"season cycle")
+    farm_plot(&g,0,.Wheat_Seed)
+    test_require(g.plots[0].crop==.Wheat && g.inv[.Wheat_Seed]==5,"plant wheat")
+    g.clock=DUSK
+    world_step(&g,20)
+    test_require(g.plots[0].growth==0,"night freezes crop growth")
+    advance_day(&g)
+    world_step(&g,120)
+    test_require(g.plots[0].growth>=1,"first wheat matures in two minutes")
+    farm_plot(&g,0,.None)
+    test_require(g.plots[0].crop==.None && g.inv[.Wheat]>0,"harvest wheat")
+    test_require(add_animal(&g,.Chicken),"starter chicken allowed")
+    test_require(!add_animal(&g,.Cow),"cow locked on starter farm")
+    test_require(target_at(&g,GATE_FARM).kind==.Gate,"farm gate hitbox")
+    swap_area(&g)
+    test_require(g.area==.Town && target_at(&g,STALL_POS[0]).kind==.Stall,"town transition and seed stall")
+    swap_area(&g)
+    test_require(g.area==.Farm,"farm return")
+    test_cycle_resources()
+    test_quests()
+    trade_tests()
+    test_full_progression()
+    test_walk_collision()
+    test_growth_round_one()
+    test_growth_round_two()
+    test_growth_round_four()
+    test_weather()
+    test_journey_log()
+    test_pad_unit()
+    test_starter_route_budget()
+    test_farm_dusk_report()
+    fmt.println("QA_TEST_PASS")
+}
+test_save_write :: proc() {
+    g:=new_game()
+    farm_plot(&g,0,.Wheat_Seed)
+    world_step(&g,45)
+    g.day=3;g.clock=512;g.coins=303;g.level=2;g.slot=5
+    g.area=.Town;g.player={438,493}
+    g.inv[.Egg]=11
+    test_require(add_animal(&g,.Chicken),"save fixture animal")
+    test_require(save_game(&g,SAVE_FILE)==.OK,"isolated save written")
+    fmt.println("QA_TEST_PASS")
+}
+test_save_read :: proc() {
+    g:=new_game()
+    test_require(load_game(&g,SAVE_FILE)==.OK,"save restored in new process")
+    test_require(g.day==3 && g.clock==512 && g.coins==303 && g.level==2,"progress and nighttime restored")
+    test_require(g.area==.Town && g.player=={438,493} && g.slot==5,"location and hotbar restored")
+    test_require(g.inv[.Egg]==11 && g.plots[0].crop==.Wheat && g.plots[0].growth>0 && g.animals[0].kind==.Chicken,"stock, crop progress and animals restored")
+    fmt.println("QA_TEST_PASS")
+}
+run_capture :: proc(options:Options) {
+    init_screen(options,true)
+    defer rl.CloseWindow()
+    g:=new_game()
+    g.coins=560;g.day=12;g.clock=190;g.level=4
+    g.player={780,525}
+    g.slot=1;g.inv[.Wheat_Seed]=24
+    for &plot,i in g.plots {
+        plot=Plot{crop=Crop(1+i%4),growth=f32(1+i%5)/5,fertilized=i%4==0}
+    }
+    for &a,i in g.animals {a=Animal{kind=Beast(1+i%5),feed=beast_feed_seconds(Beast(1+i%5)),progress=f32(i%3)/2}}
+    label:cstring="qa-farm.png"
+    if options.mode==.Town_Shot {
+        g.area=.Town;g.player={770,510};label="qa-town.png"
+    }
+    if options.mode==.Night_Shot {
+        g.clock=558
+        g.player={740,470}
+        label="qa-farm-night.png"
+    }
+    if options.mode==.Stress_Shot || options.mode==.Paced_Shot || options.mode==.Long_Paced_Shot {
+        label="qa-paced-long.png" if options.mode==.Long_Paced_Shot else ("qa-paced.png" if options.mode==.Paced_Shot else "qa-stress.png")
+        if options.mode==.Paced_Shot || options.mode==.Long_Paced_Shot {
+            rl.SetTargetFPS(60)
+            fmt.println("QA_PACED_CAP=60 QA_PACED_FRAMES=600" if options.mode==.Long_Paced_Shot else "QA_PACED_CAP=60 QA_PACED_FRAMES=240")
+        }
+        fmt.println("QA_STRESS_PLOTS=36 QA_STRESS_ANIMALS=20 QA_STRESS_CAMERA=pan")
+    }
+    if options.mode==.Panorama_Shot {label="qa-panorama.png"}
+    if options.mode==.Rain_Shot {g.day=3;g.clock=155;label="qa-weather.png"}
+    if options.mode==.Winter_Shot {g.day=24;g.clock=225;label="qa-snow.png"}
+    if options.mode==.Rare_Shot {
+        g.day=16;g.clock=165;g.player={650,530};g.tool_pin=.Moon_Plum_Seed
+        g.inv[.Moon_Plum_Seed]=5
+        label="qa-rare.png"
+        for &plot,i in g.plots {
+            if i<27 {plot={Crop(5+i/9),min(1,f32(2+i%7)/7),i%4==0}}
+        }
+    }
+    s:=Session{game=g,camera=fit_camera(g.player,g.player,1),elapsed=1,reduced_motion=options.reduced_motion || options.mode==.Winter_Shot}
+    if options.mode==.Panorama_Shot {
+        w,h:=f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight())
+        s.camera={offset={w/2,h/2},target={800,445},zoom=min(w/1520,h/870)}
+    }
+    samples:[600]f64
+    frames:=600 if options.mode==.Long_Paced_Shot else (240 if (options.mode==.Stress_Shot || options.mode==.Paced_Shot) else 120)
+    start:=f64(0)
+    prev:=rl.GetTime()
+    for i in 0..<frames+10 {
+        if i==10 {start=rl.GetTime();prev=start}
+        if rl.WindowShouldClose() {fmt.println("ERROR: QA window closed");os.exit(1)}
+        dt:=min(rl.GetFrameTime(),0.05)
+        s.elapsed+=dt
+        if options.mode==.Stress_Shot || options.mode==.Paced_Shot || options.mode==.Long_Paced_Shot {
+            p:=f32(i)/f32(frames+10)
+            s.game.player={790+318*math.sin(6.28318*p),525+145*math.sin(12.56636*p)}
+            s.game.is_walking=true
+            s.game.avatar_dir=.East if math.cos(6.28318*p)>0 else .West
+        }
+        world_step(&s.game,1.0/60.0 if (options.mode==.Stress_Shot || options.mode==.Paced_Shot || options.mode==.Long_Paced_Shot) else max(dt,0.001))
+        if options.mode!=.Panorama_Shot {s.camera=fit_camera(s.camera.target,s.game.player,dt)}
+        draw_frame(&s)
+        if i>=10 {
+            now:=rl.GetTime()
+            samples[i-10]=now-prev
+            prev=now
+        }
+    }
+    report_frame_metrics(samples[:frames],prev-start)
+    qa_write_png(label)
+}
+
+
+capture_panels :: proc(options:Options) {
+    init_screen(options,true)
+    defer rl.CloseWindow()
+    g:=new_game()
+    g.area=.Town;g.player={765,490};g.day=9;g.coins=180;g.level=1
+    g.inv[.Wheat]=8;g.inv[.Egg]=4;g.inv[.Melon]=3
+    npc_update(&g,0)
+    _=quest_accept(&g,0,0)
+    s:=Session{game=g,camera=fit_camera(g.player,g.player,1),elapsed=4}
+    panels:=[3]Panel{.Seeds,.Inventory,.Map}
+    names:=[3]cstring{"qa-shop.png","qa-inventory.png","qa-map.png"}
+    for panel,i in panels {
+        s.game.panel=panel
+        for _ in 0..<12 {
+            if rl.WindowShouldClose() {fmt.println("ERROR: QA window closed");os.exit(1)}
+            draw_frame(&s)
+        }
+        qa_write_png(names[i])
+    }
+}
+
+report_frame_metrics :: proc(samples:[]f64, elapsed:f64) {
+    // Sort outside the measured game loop.
+    for i in 1..<len(samples) {
+        x:=samples[i]
+        j:=i
+        for j>0 && samples[j-1]>x {samples[j]=samples[j-1];j-=1}
+        samples[j]=x
+    }
+    if elapsed>0 && len(samples)>0 {
+        fmt.printf("QA_FPS=%.2f\nQA_MEDIAN_MS=%.3f\nQA_P95_MS=%.3f\n",f64(len(samples))/elapsed,samples[(len(samples)-1)/2]*1000,samples[(len(samples)*95+99)/100-1]*1000)
+        fmt.printf("QA_P99_MS=%.3f\nQA_MAX_MS=%.3f\n",samples[(len(samples)*99+99)/100-1]*1000,samples[len(samples)-1]*1000)
+    }
+}
+
+
+
+
+qa_write_png :: proc(name:cstring) {
+    data,size:=frame_png()
+    if data==nil || size<=0 {fmt.println("ERROR: PNG capture encoding failed");os.exit(1)}
+    defer rl.MemFree(data)
+    fmt.printf("QA_VIEWPORT=%dx%d\n",rl.GetScreenWidth(),rl.GetScreenHeight())
+    payload:=cast([^]byte)data
+    if err:=os.write_entire_file(string(name),payload[:int(size)]); err!=nil {
+        fmt.println("ERROR: unable to write screenshot",string(name),err)
+        os.exit(1)
+    }
+}
+capture_night_panels :: proc(options:Options) {
+    init_screen(options,true)
+    defer rl.CloseWindow()
+    g:=new_game()
+    g.area=.Town
+    g.player={765,490}
+    g.day=3
+    g.clock=566
+    g.coins=61
+    npc_update(&g,0)
+    s:=Session{game=g,camera=fit_camera(g.player,g.player,1),elapsed=4}
+    s.game.panel=.Seeds
+    qa_render_panel(&s,"qa-night-shop.png")
+    quest_open_help(&s.game)
+    qa_render_panel(&s,"qa-night-help.png")
+}
+qa_render_panel :: proc(s:^Session,path:cstring) {
+    for _ in 0..<12 {
+        if rl.WindowShouldClose() {fmt.println("ERROR: QA window closed");os.exit(1)}
+        draw_frame(s)
+    }
+    qa_write_png(path)
+}
+
+
+
+capture_rare_bag :: proc(options:Options) {
+    init_screen(options,true)
+    defer rl.CloseWindow()
+    g:=new_game()
+    g.level=4;g.day=24;g.clock=151;g.panel=.Inventory
+    g.inv[.Snow_Turnip_Seed]=3;g.inv[.Sunflower_Seed]=2;g.inv[.Moon_Plum_Seed]=5
+    g.inv[.Snow_Turnip]=4;g.inv[.Sunflower]=8;g.inv[.Moon_Plum]=9
+    s:=Session{game=g,camera=fit_camera(g.player,g.player,1),bag_focus=.Snow_Turnip_Seed,elapsed=2}
+    qa_render_panel(&s,"qa-rare-bag.png")
+}
+
+
+
+
+
+
+

@@ -1,0 +1,54 @@
+package cozy_farm
+import rl "vendor:raylib"
+
+HUD_TOOLBAR_WIDTH :: f32(465)
+HUD_TOOLBAR_SLOT_W :: f32(49)
+
+hud_hotbar_left :: proc(w:f32) -> f32 {return (w-HUD_TOOLBAR_WIDTH)*0.5}
+hud_hotbar_slot :: proc(w,h:f32,i:int) -> rl.Rectangle {
+    return {hud_hotbar_left(w)+12+f32(i)*HUD_TOOLBAR_SLOT_W,hud_bottom_top(h)+9,44,38}
+}
+hud_intercepts :: proc(g:^Game,p:rl.Vector2) -> bool {
+    w,h:=f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight())
+    left:=hud_hotbar_left(w);top:=hud_bottom_top(h)
+    if rl.CheckCollisionPointRec(p,{left,top,HUD_TOOLBAR_WIDTH,h-top-16}) {return true}
+    if rl.CheckCollisionPointRec(p,{16,16,258,87}) || rl.CheckCollisionPointRec(p,{w-231,16,215,87}) {return true}
+    if g.area==.Farm && rl.CheckCollisionPointRec(p,{(w-342)/2,16,342,47}) {return true}
+    if label:=save_status_label(g); label!=nil {
+        if rl.CheckCollisionPointRec(p,{16,112,f32(rl.MeasureText(label,15)+35),30}) {return true}
+    }
+    if rl.CheckCollisionPointRec(p,hud_action_strip(w,h)) || rl.CheckCollisionPointRec(p,guide_badge_rect(g,h)) {return true}
+    return false
+}
+hud_consumes_click :: proc(g:^Game,p:rl.Vector2) -> bool {
+    w,h:=f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight())
+    if g.panel==.None && rl.CheckCollisionPointRec(p,guide_badge_rect(g,h)) {
+        _,_,pinned:=quest_waypoint_target(g)
+        if pinned {quest_open_map(g)} else {quest_open_help(g)}
+        return true
+    }
+    for i in 0..<len(TOOL_ITEMS) {
+        if rl.CheckCollisionPointRec(p,hud_hotbar_slot(w,h,i)) {
+            g.slot=i;g.tool_pin=.None;return true
+        }
+    }
+    return hud_intercepts(g,p)
+}
+inspect_world_pointer :: proc(g:^Game,camera:rl.Camera2D,screen:rl.Vector2) -> (Target,rl.Vector2,bool) {
+    if g.panel!=.None || hud_intercepts(g,screen) {return {},{},false}
+    point:=rl.GetScreenToWorld2D(screen,camera)
+    t:=target_at(g,point,true)
+    if t.kind==.None {return t,point,false}
+    center,reach:=target_reach(t,point,g.area)
+    if t.kind==.NPC {center=npc_position(g,t.index)}
+    return t,center,distance_sq(center,g.player)<=reach*reach
+}
+
+
+
+
+guide_badge_rect :: proc(g:^Game,h:f32) -> rl.Rectangle {
+    _,_,pinned:=quest_waypoint_target(g)
+    if pinned {return {16,h-51,216,36}}
+    return {16,h-51,105,31}
+}
