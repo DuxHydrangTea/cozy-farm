@@ -2,11 +2,16 @@ package cozy_farm
 import rl "vendor:raylib"
 
 Game :: struct {
+    order_claim_day:int,
+    save_profile:string,
+    bar_custom:bool,
+    bar_layout:[9]Item,
     day:int,
     clock:f32,
     level:int,
     coins:int,
     inv:[Item]int,
+    stash:[Item]int,
     plots:[36]Plot,
     animals:[20]Animal,
     player:rl.Vector2,
@@ -22,6 +27,8 @@ Game :: struct {
     save_token:Progress_Stamp,
     save_conflict_pending:bool,
     avatar_dir:Avatar_Dir,
+    high_contrast:bool,
+    vi_ui:bool,
     is_walking:bool,
     demo_mode:bool,
     tool_pin:Item,
@@ -33,7 +40,7 @@ new_game :: proc() -> Game {
 }
 selected_item :: proc(g:^Game) -> Item {
     if g.tool_pin!=.None {return g.tool_pin}
-    return TOOL_ITEMS[clamp(g.slot,0,len(TOOL_ITEMS)-1)]
+    return hotbar_at(g,clamp(g.slot,0,len(TOOL_ITEMS)-1))
 }
 has :: proc(g:^Game,item:Item,n:int) -> bool {
     return int(item)>0 && int(item)<len(g.inv) && n>=0 && g.inv[item]>=n
@@ -57,6 +64,13 @@ world_step :: proc(g:^Game,dt:f32) {
     g.clock=min(DAY_LENGTH,g.clock+dt)
     npc_update(g,dt)
 }
+
+
+
+
+
+
+
 
 
 

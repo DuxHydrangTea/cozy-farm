@@ -1,0 +1,275 @@
+#!/usr/bin/env python3
+"""Repository-local engine/driver leases and safe process tracking for Cozy Farm QA."""
+
+from __future__ import annotations
+
+import ctypes
+import errno
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterator
+
+BUSY_EXIT = 75
+_ENGINE: tuple[Path, Path] | None = None
+
+
+class Busy(RuntimeError):
+    pass
+
+
+class ScopeError(ValueError):
+    pass
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def read_object(path: Path) -> dict | None:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def atomic_json(path: Path, value: dict) -> None:
+    fd, tempname = tempfile.mkstemp(prefix=".qa-state-", suffix=".tmp", dir=path.parent)
+    temp = Path(tempname)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(value, handle, ensure_ascii=True, indent=2, sort_keys=True)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def repository(root: Path) -> Path:
+    root = root.resolve()
+    # Nightly clones live under the common repository's qa-results directory.
+    candidate = root
+    while candidate.parent.name == "qa-results" and (candidate.parent.parent / "main.odin").is_file():
+        candidate = candidate.parent.parent
+    return candidate
+
+
+def coordination_path(root: Path) -> Path:
+    repo = repository(root)
+    results = (repo / "qa-results").resolve()
+    if results.parent != repo:
+        raise ScopeError("QA coordination directory cannot point outside the repository")
+    nightly = results / "overnight-r10"
+    base = nightly / "qa-results" if nightly.is_dir() else results
+    path = (base / ".cozy-qa-coordination").resolve()
+    if not path.is_relative_to(results):
+        raise ScopeError("QA lock path escapes this repository's result tree")
+    return path
+
+
+def process_identity(pid: int) -> tuple[bool | None, str | None]:
+    """Return (alive or unknown, process creation identity if available)."""
+    if not isinstance(pid, int) or pid <= 0:
+        return False, None
+    if os.name == "nt":
+        from ctypes import wintypes
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        open_process = kernel.OpenProcess
+        open_process.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        open_process.restype = wintypes.HANDLE
+        close = kernel.CloseHandle
+        close.argtypes = [wintypes.HANDLE]
+        exit_code = kernel.GetExitCodeProcess
+        exit_code.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        times = kernel.GetProcessTimes
+        times.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+        handle = open_process(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return (False if ctypes.get_last_error() == 87 else None), None
+        try:
+            status = wintypes.DWORD()
+            if not exit_code(handle, ctypes.byref(status)):
+                return None, None
+            if status.value != 259:  # STILL_ACTIVE
+                return False, None
+            stamps = [wintypes.FILETIME() for _ in range(4)]
+            if not times(handle, *(ctypes.byref(item) for item in stamps)):
+                return True, None
+            first = stamps[0]
+            return True, f"{(first.dwHighDateTime << 32) | first.dwLowDateTime:x}"
+        finally:
+            close(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False, None
+    except PermissionError:
+        return None, None
+    try:
+        created = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+    except (OSError, IndexError):
+        return True, None
+    return True, created
+
+
+def still_running(record: dict) -> bool:
+    alive, creation = process_identity(record.get("pid"))
+    if alive is False:
+        return False
+    old = record.get("creation")
+    return creation is None or old is None or creation == old
+
+
+def child_records(object_value: dict | None) -> list[dict]:
+    if not object_value:
+        return []
+    rows = object_value.get("children", [object_value])
+    if not isinstance(rows, list) or any(not isinstance(row, dict) or
+       type(row.get("pid")) is not int or row["pid"] <= 0 for row in rows):
+        raise ScopeError("Malformed active-child evidence; inspect before launching another QA")
+    return rows
+
+
+def save_child_records(active: Path, rows: list[dict]) -> None:
+    if not rows:
+        active.unlink(missing_ok=True)
+    else:
+        atomic_json(active, rows[0] if len(rows) == 1 else {"children": rows})
+
+
+def lock_byte(handle, *, release: bool = False) -> None:
+    handle.seek(0)
+    if os.name == "nt":
+        import msvcrt
+
+        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK if release else msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+
+        fcntl.flock(handle, fcntl.LOCK_UN if release else fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+@contextmanager
+def lease(root: Path, role: str, *, test_directory: Path | None = None) -> Iterator[Path]:
+    global _ENGINE
+    if role not in ("engine", "driver"):
+        raise ScopeError("Unsupported QA coordination role")
+    root = root.resolve()
+    folder = test_directory or coordination_path(root)
+    folder.mkdir(parents=True, exist_ok=True)
+    lock_path, owner_path = (folder / f"{role}.{suffix}" for suffix in ("lock", "owner.json"))
+    active = folder / "active-child.json"
+    with lock_path.open("a+b", buffering=0) as handle:
+        if handle.seek(0, os.SEEK_END) == 0:
+            handle.write(b"Q")
+        try:
+            lock_byte(handle)
+        except OSError as exc:
+            if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                raise
+            owner = read_object(owner_path) or {}
+            raise Busy(f"{role} already active (PID {owner.get('pid', 'unknown')}); try after it finishes") from exc
+        try:
+            if role == "engine":
+                for previous in child_records(read_object(active)):
+                    if still_running(previous):
+                        raise Busy(f"previous QA child {previous.get('pid')} ({previous.get('label')}) is alive; "
+                                   "will not start another process or terminate it")
+                active.unlink(missing_ok=True)
+                if _ENGINE is not None:
+                    raise ScopeError("Nested engine lease is not allowed")
+                _ENGINE = (root, active)
+            atomic_json(owner_path, {"pid": os.getpid(), "role": role, "started_utc": utc_now(),
+                                     "candidate": root.name})
+            yield folder
+        finally:
+            if role == "engine" and _ENGINE == (root, active):
+                _ENGINE = None
+            try:
+                current = read_object(owner_path)
+                if current and current.get("pid") == os.getpid():
+                    owner_path.unlink(missing_ok=True)
+            finally:
+                lock_byte(handle, release=True)
+
+
+def check_child_scope(root: Path, command: list[str], cwd: Path) -> None:
+    working = cwd.resolve()
+    results = (root / "qa-results").resolve()
+    if results.parent != root:
+        raise ScopeError("QA result root cannot point outside the candidate")
+    if working.is_relative_to(results) and working != results:
+        return
+    executable = Path(command[0]).name.lower()
+    if working == root and executable in ("odin", "odin.exe") and command[1:2] in (["build"], ["check"]):
+        return
+    raise ScopeError(f"Refusing to launch {executable} from a non-isolated QA test directory")
+
+
+@contextmanager
+def tracked_child(command: list[str], *, cwd: Path, **kwargs: Any) -> Iterator[subprocess.Popen]:
+    """Retain every child in shared liveness evidence, including an intentional QA sibling."""
+    engine = _ENGINE
+    active = None
+    if engine is not None:
+        root, active = engine
+        check_child_scope(root, command, Path(cwd))
+    with subprocess.Popen(command, cwd=cwd, **kwargs) as child:
+        registered = False
+        try:
+            if active is not None:
+                prior = child_records(read_object(active))
+                live, creation = process_identity(child.pid)
+                record = {"pid": child.pid, "creation": creation, "observed_alive": live,
+                          "label": Path(command[0]).name, "started_utc": utc_now()}
+                save_child_records(active, [*prior, record])
+                registered = True
+            yield child
+        finally:
+            if child.poll() is None:
+                child.kill()  # Own synthetic child only, never an external or prior process.
+                child.wait()
+            if active is not None and registered:
+                remaining = [r for r in child_records(read_object(active)) if r["pid"] != child.pid]
+                save_child_records(active, remaining)
+
+
+def run_tracked(command: list[str], *, cwd: Path, timeout: float, check: bool = False, **kwargs: Any):
+    if _ENGINE is None:
+        return subprocess.run(command, cwd=cwd, timeout=timeout, check=check, **kwargs)
+    with tracked_child(command, cwd=cwd, **kwargs) as child:
+        try:
+            stdout, stderr = child.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            child.kill()
+            stdout, stderr = child.communicate()
+            exc.output, exc.stderr = stdout, stderr
+            raise
+        result = subprocess.CompletedProcess(command, child.returncode, stdout, stderr)
+        if check:
+            result.check_returncode()
+        return result
+
+
+def guarded(root: Path, operation) -> int:
+    if any(arg in ("--help", "-h") for arg in sys.argv[1:]):
+        return operation()
+    try:
+        with lease(root, "engine"):
+            return operation()
+    except Busy as exc:
+        print(f"QA_BUSY: {exc}", file=sys.stderr, flush=True)
+        return BUSY_EXIT
+    except ScopeError as exc:
+        print(f"QA_SCOPE: {exc}", file=sys.stderr, flush=True)
+        return 65
+

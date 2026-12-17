@@ -120,13 +120,19 @@ art_fence :: proc(x1, y1, x2, y2: f32) {
     }
 }
 
-art_label :: proc(label: cstring, x, y: f32) {
+art_label :: proc(label: cstring, x, y: f32, contrast:=false) {
+    if contrast {
+        w:=f32(rl.MeasureText(label,17))+19
+        scenery_hc_card(x-w/2,y,w,25,0.35)
+        art_center(label,x,y+4,17,SCENERY_HC_WHITE)
+        return
+    }
     w := f32(rl.MeasureText(label, 15))+18
     art_round(x-w/2, y, w, 23, 0.45, rl.Fade(art_deep, 0.92))
     art_center(label, x, y+4, 15, art_cream)
 }
 
-art_gate :: proc(x, y: f32, label: cstring, direction: f32) {
+art_gate :: proc(x, y: f32, label: cstring, direction: f32, contrast:=false) {
     banner := art_clay if direction>0 else art_leaf
     art_shadow(x,y,43)
     art_round(x-52,y-8,104,37,0.55,art_dark_path)
@@ -150,14 +156,14 @@ art_gate :: proc(x, y: f32, label: cstring, direction: f32) {
     }
     art_round(x-44,y-52,88,12,0.33,art_umber)
     art_round(x-42,y-53,84,4,0.51,art_gold)
-    art_label(label,x,y-80)
+    art_label(label,x,y-80,contrast)
     art_round(x-16,y+2,32,17,0.64,art_deep)
     art_line(x-9,y+10,x+9,y+10,2,art_cream)
     art_line(x+4*direction,y+5,x+9*direction,y+10,2,art_cream)
     art_line(x+4*direction,y+15,x+9*direction,y+10,2,art_cream)
 }
 
-art_mill :: proc(x, y: f32, roof: rl.Color, label: cstring) {
+art_mill :: proc(x, y: f32, roof: rl.Color, label: cstring, contrast:=false) {
     art_shadow(x, y-9, 57)
     art_round(x-40, y-59, 80, 51, 0.08, {227, 207, 164, 255})
     art_rect(x-40, y-30, 80, 4, art_path)
@@ -173,10 +179,10 @@ art_mill :: proc(x, y: f32, roof: rl.Color, label: cstring) {
         art_rect(x+shift-5,y-41,10,10,art_gold)
         art_rect(x+shift-1,y-41,2,10,art_umber)
     }
-    if label != nil { art_label(label,x,y+5) }
+    if label != nil { art_label(label,x,y+5,contrast) }
 }
 
-art_stall :: proc(x, y: f32, accent: rl.Color, label: cstring) {
+art_stall :: proc(x, y: f32, accent: rl.Color, label: cstring, contrast:=false) {
     art_shadow(x, y-14, 52)
     art_rect(x-37,y-50,5,50,art_umber)
     art_rect(x+32,y-50,5,50,art_umber)
@@ -187,7 +193,7 @@ art_stall :: proc(x, y: f32, accent: rl.Color, label: cstring) {
     art_round(x-37,y-20,74,17,0.16,art_umber)
     art_round(x-40,y-23,80,6,0.35,art_path)
     for j in 0..<3 { art_dot(x-24+f32(j)*9,y-25,4,art_gold) }
-    art_label(label,x,y-83)
+    art_label(label,x,y-83,contrast)
 }
 
 art_pond :: proc(x, y, t: f32) {
@@ -203,15 +209,19 @@ art_pond :: proc(x, y, t: f32) {
     art_dot(x+40,y-11,2,art_cream)
 }
 
-art_plot :: proc(x, y, size, growth: f32, planted, ready, fertilizer: bool, leaf, fruit: rl.Color, crop: Crop) {
+art_plot :: proc(x, y, size, growth: f32, planted, ready, fertilizer: bool, leaf, fruit: rl.Color, crop: Crop, contrast:=false) {
     art_round(x-size/2,y-size/2+3,size,size,0.18,art_umber)
     art_round(x-size/2,y-size/2,size,size,0.22,{163,113,77,255})
     for row in -1..=1 {
         art_line(x-size*0.34,y+f32(row)*size*0.22,x+size*0.34,y+f32(row)*size*0.22,1,rl.Fade(art_ink,0.22))
     }
-    if fertilizer { art_dot(x+size/2-6,y+size/2-6,2.5,art_gold) }
+    if fertilizer {
+        if contrast {scenery_hc_ready(x+size/2-7,y+size/2-7,false)}
+        else {art_dot(x+size/2-6,y+size/2-6,2.5,art_gold)}
+    }
     if !planted { return }
-    if ready {
+    if ready && contrast {scenery_hc_ready(x+size/2-8,y-size/2+8,true)}
+    if ready && !contrast {
         dx, dy := x+size/2-8, y-size/2+8
         art_dot(dx,dy,4.6,art_deep)
         art_line(dx-2.4,dy,dx+2.4,dy,1.6,art_cream)
@@ -319,10 +329,11 @@ art_animal :: proc(x, y, anim: f32, kind: int, ready: bool) {
     }
 }
 
-art_air :: proc(w, h: f32, t: f32, seed: int) {
+art_air :: proc(w, h: f32, t: f32, seed: int,view:Draw_View={}) {
     for i in 0..<36 {
         x := art_noise(i+seed)*w + math.sin(t*(0.25+art_noise(i+461))*0.4+f32(i))*22
         y := art_noise(i+seed+900)*h + math.cos(t*0.31+f32(i))*11
+        if !draw_view_hits(view,x-4,y-4,x+4,y+4) {continue}
         alpha := 0.26+0.21*math.sin(t*1.5+f32(i))
         art_dot(x,y,1.3+art_noise(i+853)*1.1,rl.Fade(art_cream,alpha))
     }
@@ -377,7 +388,7 @@ art_locked :: proc(x, y: f32) {
     art_line(x+2,y-6,x+2,y-1,1.3,art_gold)
 }
 
-art_pen :: proc(x, y: f32, kind: Beast, unlocked: bool, t: f32) {
+art_pen :: proc(x, y: f32, kind: Beast, unlocked: bool, t: f32, contrast:=false) {
     label: cstring
     switch kind {
     case .Chicken: label = "HENHOUSE"
@@ -402,17 +413,19 @@ art_pen :: proc(x, y: f32, kind: Beast, unlocked: bool, t: f32) {
         if !unlocked { tint = {151,139,104,255} }
         art_mill(x,y,tint,nil)
     }
-    art_label(label,x,y+88)
+    scenery_pen_mark(x,y,kind)
+    art_label(label,x,y+88,contrast)
     if !unlocked {
         art_locked(x+65,y+4)
     }
 }
 
-art_farm_plots :: proc(g: ^Game) {
+art_farm_plots :: proc(g: ^Game,view:Draw_View={}) {
     cap := plot_capacity(g.level)
     art_round(331, 418, 602, 270, 0.13, rl.Fade(art_leaf, 0.68))
     for i in 0..<len(g.plots) {
         p := plot_pos(i)
+        if !art_plot_visible(p,view) {continue}
         if i >= cap {
             art_round(p.x-24,p.y-23,48,46,0.25,rl.Fade(art_grass,0.58))
             art_tuft(p.x-7,p.y+5,rl.Fade(art_leaf,0.85))
@@ -422,17 +435,17 @@ art_farm_plots :: proc(g: ^Game) {
         cell := g.plots[i]
         colors := [8]rl.Color{art_cream, art_gold, art_clay, {101,142,67,255}, {214,125,52,255}, art_cream, art_gold, {129,77,90,255}}
         ready := cell.growth >= 1
-        art_plot(p.x,p.y,49,cell.growth,cell.crop != .None,ready,cell.fertilized,art_leaf,colors[clamp(int(cell.crop),0,len(colors)-1)],cell.crop)
+        art_plot(p.x,p.y,49,cell.growth,cell.crop != .None,ready,cell.fertilized,art_leaf,colors[clamp(int(cell.crop),0,len(colors)-1)],cell.crop,g.high_contrast)
     }
     art_fence(328,423,328,687)
     art_fence(932,423,932,492)
     art_fence(932,548,932,687)
     art_fence(329,686,591,686)
     art_fence(674,686,932,686)
-    art_label("CROP FIELD",624,392)
+    art_label("CROP FIELD",624,392,g.high_contrast)
 }
 
-art_apiary :: proc(p: rl.Vector2, t: f32, unlocked: bool) {
+art_apiary :: proc(p: rl.Vector2, t: f32, unlocked: bool, contrast:=false) {
     art_shadow(p.x,p.y,25)
     art_rect(p.x-11,p.y-30,4,27,art_umber)
     art_rect(p.x+7,p.y-30,4,27,art_umber)
@@ -447,7 +460,7 @@ art_apiary :: proc(p: rl.Vector2, t: f32, unlocked: bool) {
         // A subtle solar glint distinguishes the reachable workbench from locked scenery.
         if math.sin(angle)>0.6 { art_dot(p.x-15,p.y-43,2.5,art_cream) }
     }
-    art_label("APIARY",p.x,p.y+5)
+    art_label("APIARY",p.x,p.y+5,contrast)
 }
 
 art_ready_pens :: proc(g: ^Game) {
@@ -462,24 +475,33 @@ art_ready_pens :: proc(g: ^Game) {
         x, y := p.x+57, p.y+88
         if kind==.Bee { y=p.y+5 }
         count := [2]u8{byte('0')+byte(min(9,totals[kind])),0}
-        art_round(x,y,21,22,0.75,art_gold)
-        art_center(cstring(&count[0]),x+10.5,y+3,15,art_ink)
+        if g.high_contrast {
+            scenery_hc_card(x+4,y,33,24,0.36)
+            art_line(x+10,y+12,x+16,y+12,1.8,SCENERY_HC_WHITE)
+            art_line(x+13,y+9,x+13,y+15,1.8,SCENERY_HC_WHITE)
+            art_center(cstring(&count[0]),x+26,y+5,15,SCENERY_HC_WHITE)
+        } else {
+            art_round(x,y,21,22,0.75,art_gold)
+            art_center(cstring(&count[0]),x+10.5,y+3,15,art_ink)
+        }
     }
 }
 
-art_farm_scene :: proc(g: ^Game, t: f32) {
+art_farm_scene :: proc(g: ^Game, t: f32, view:Draw_View={}) {
     art_farm_paths()
-    art_farm_plots(g)
+    art_farm_plots(g,view)
     for raw in 1..=4 {
         beast := Beast(raw)
         p := pen_pos(beast)
-        art_pen(p.x,p.y,beast,g.level>=raw-1,t)
+        art_pen(p.x,p.y,beast,g.level>=raw-1,t,g.high_contrast)
     }
-    art_mill(BED_POS.x,BED_POS.y,art_clay,"FARMHOUSE")
+    art_mill(BED_POS.x,BED_POS.y,art_clay,"FARMHOUSE",g.high_contrast)
+    scenery_farmhouse(BED_POS)
     art_mill(PROCESS_POS.x,PROCESS_POS.y,art_umber,nil)
-    art_label("WORKSHOP",PROCESS_POS.x,PROCESS_POS.y-117)
-    art_apiary(APIARY_POS,t,g.level>=beast_unlock(.Bee))
-    art_gate(GATE_FARM.x,GATE_FARM.y,"TO TOWN",1)
+    scenery_workshop(PROCESS_POS)
+    art_label("WORKSHOP",PROCESS_POS.x,PROCESS_POS.y-117,g.high_contrast)
+    art_apiary(APIARY_POS,t,g.level>=beast_unlock(.Bee),g.high_contrast)
+    art_gate(GATE_FARM.x,GATE_FARM.y,"TO TOWN",1,g.high_contrast)
 }
 
 art_town_avenue :: proc() {
@@ -525,7 +547,7 @@ art_town_plaza :: proc(x, y, t: f32) {
     }
 }
 
-art_town_scene :: proc(g: ^Game, t: f32) {
+art_town_scene :: proc(g: ^Game, t: f32,view:Draw_View={}) {
     art_town_paths()
     // Put the fountain to one side of the travel lane so the player doesn't
     // begin a town visit standing in the water.
@@ -541,15 +563,19 @@ art_town_scene :: proc(g: ^Game, t: f32) {
     labels := [5]cstring{"SEED SHOP","LIVESTOCK","TOOLS & LAND","HARVEST MARKET","RECIPE STALL"}
     accents := [5]rl.Color{art_leaf,art_gold,art_clay,art_umber,{129,145,95,255}}
     for p,i in STALL_POS {
-        art_stall(p.x,p.y,accents[i],labels[i])
+        if !art_stall_visible(p,view) {continue}
+        art_stall(p.x,p.y,accents[i],labels[i],g.high_contrast)
+        scenery_shop_badge(p,i)
     }
-    art_gate(GATE_TOWN.x,GATE_TOWN.y,"TO FARM",-1)
-    npc_world_draw(g,t)
+    art_gate(GATE_TOWN.x,GATE_TOWN.y,"TO FARM",-1,g.high_contrast)
+    npc_world_draw(g,t,view)
 }
 
-art_farm_animals :: proc(g: ^Game, t: f32) {
+art_farm_animals :: proc(g: ^Game, t: f32,legacy_animals:=false) {
     sheltered := animal_shelter_amount(g)>=0.94
     visible_ready: [Beast]bool
+    places: [20]rl.Vector2
+    places_ready:=false
     for a,i in g.animals {
         if a.kind == .None { continue }
         if sheltered && a.kind != .Duck {
@@ -561,7 +587,14 @@ art_farm_animals :: proc(g: ^Game, t: f32) {
             }
             continue
         }
-        p := animal_pos(g,i,t)
+        p:rl.Vector2
+        if legacy_animals {
+            p=animal_pos(g,i,t)
+        } else {
+            // Keep empty/fully hidden herds on the early-out path.
+            if !places_ready {places=render_animal_places(g,t);places_ready=true}
+            p=places[i]
+        }
         if a.kind == .Bee {
             art_dot(p.x,p.y,4,art_gold)
             art_line(p.x,p.y-3,p.x,p.y+3,1.5,art_ink)
@@ -574,13 +607,6 @@ art_farm_animals :: proc(g: ^Game, t: f32) {
             }
         }
     }
-}
-
-art_sky_alpha :: proc(clock: f32) -> f32 {
-    // Blue-hour starts before nighttime, then gradually lifts in the opening hour.
-    evening := 0.58*clamp((clock-405)/105,0,1)
-    dawn := 0.22*clamp((45-clock)/45,0,1)
-    return max(evening,dawn)
 }
 
 art_focus :: proc(g: ^Game, t: f32) {
@@ -601,8 +627,16 @@ art_focus :: proc(g: ^Game, t: f32) {
         size=29
     case .None,.NPC: return
     }
+    if g.high_contrast {scenery_hc_target(p,size,true);return}
     a := 0.6+0.22*math.sin(t*3)
     rl.DrawRing(p,size-1.6,size,0,360,28,rl.Fade(art_cream,a))
+}
+
+// Optional caller-owned scratch for one world/HUD pair. A known miss is fresh.
+Render_Frame_Pointer :: struct {
+    target:Target,
+    foot:rl.Vector2,
+    reachable,fresh:bool,
 }
 
 art_pointer_pick :: proc(g: ^Game, camera: rl.Camera2D) -> (Target,rl.Vector2,bool) {
@@ -631,6 +665,7 @@ art_pointer_marker :: proc(g: ^Game, camera: rl.Camera2D, target: Target, center
     }
     p := rl.GetWorldToScreen2D(foot,camera)
     if hud_intercepts(g,p) { return }
+    if g.high_contrast {scenery_hc_target(p,radius,reachable);return}
     if reachable {
         corner := max(5,radius/3)
         for x in -1..=1 {
@@ -683,11 +718,11 @@ art_lanterns :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32) {
     }
 }
 
-art_forecast_weather :: proc(day: int, elapsed: f32) {
-    sky := weather(day)
+art_forecast_weather :: proc(day: int, elapsed: f32, contrast:=false,preview:=Studio_Weather.Live) {
+    sky := studio_weather_resolve(day,preview)
     if sky==.Clear { return }
     width, height := rl.GetScreenWidth(), rl.GetScreenHeight()
-    rl.DrawRectangle(0,0,width,height,weather_tint(day))
+    rl.DrawRectangle(0,0,width,height,studio_weather_tint(day,preview))
     if sky==.Cloudy { return }
     w, h := f32(width), f32(height)
     for i in 0..<18 {
@@ -698,13 +733,19 @@ art_forecast_weather :: proc(day: int, elapsed: f32) {
             y += elapsed*(0.28+speed*0.19)
             x += elapsed*0.063
             sx, sy := (x-math.floor(x))*w, (y-math.floor(y))*h
-            art_line(sx,sy,sx+3.7,sy+10.5+speed*7,1.1,rl.Color{205,228,218,171})
+            if contrast {
+                art_line(sx,sy,sx+4,sy+13+speed*7,3.8,SCENERY_HC_INK)
+                art_line(sx,sy,sx+4,sy+13+speed*7,1.65,SCENERY_HC_WHITE)
+            } else {art_line(sx,sy,sx+3.7,sy+10.5+speed*7,1.1,rl.Color{205,228,218,171})}
         } else {
             y += elapsed*(0.045+speed*0.05)
             x += math.sin(elapsed*0.55+f32(i))*0.025
             sx, sy := (x-math.floor(x))*w, (y-math.floor(y))*h
             r := 1.3+speed*1.4
-            art_dot(sx,sy,r,rl.Fade(art_cream,0.77))
+            if contrast {
+                art_dot(sx,sy,r+1.9,SCENERY_HC_INK)
+                art_dot(sx,sy,r+0.2,SCENERY_HC_WHITE)
+            } else {art_dot(sx,sy,r,rl.Fade(art_cream,0.77))}
             if i%4==0 {
                 art_line(sx-r-1,sy,sx+r+1,sy,1,rl.Fade(art_cream,0.74))
                 art_line(sx,sy-r-1,sx,sy+r+1,1,rl.Fade(art_cream,0.74))
@@ -713,33 +754,51 @@ art_forecast_weather :: proc(day: int, elapsed: f32) {
     }
 }
 
-render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32) {
+render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock:=f32(-1), clean:=false, walk:^Walk_Route=nil,full_view:=false,precision:=false,sky:=Studio_Weather.Live,pointer_hint:^Render_Frame_Pointer=nil,legacy_animals:=false) {
+    if pointer_hint!=nil {pointer_hint^={}}
     town := g.area == .Town
     theme := 229 if town else 501
+    view:=Draw_View{} if full_view else draw_view(camera,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()))
     rl.BeginMode2D(camera)
-    art_lawn(i32(WORLD_W),i32(WORLD_H),theme,elapsed)
-    art_edges(town,season(g.day))
+    art_lawn_view(i32(WORLD_W),i32(WORLD_H),theme,elapsed,view)
+    art_edges_view(town,season(g.day),view)
     if town {
-        art_town_scene(g,elapsed)
+        art_town_scene(g,elapsed,view)
+        fair_clock:=g.clock if festival_clock<0 else festival_clock
+        if festival_day(g) && fair_clock>=FESTIVAL_OPEN && fair_clock<FESTIVAL_CLOSE {festival_draw_decor(g,elapsed)}
     } else {
-        art_farm_scene(g,elapsed)
-        art_farm_animals(g,elapsed)
-        art_ready_pens(g)
+        art_farm_scene(g,elapsed,view)
+        farm_chest_draw_world(g,elapsed,clean)
+        art_farm_animals(g,elapsed,legacy_animals)
+        if !clean {art_ready_pens(g)}
     }
-    hover, foot, reachable := art_pointer_pick(g,camera)
-    if hover.kind==.None {art_focus(g,elapsed)}
-    quest_waypoint_world(g,elapsed)
+    hover:Target
+    foot:rl.Vector2
+    reachable:bool
+    if !clean && !precision {
+        hover,foot,reachable=art_pointer_pick(g,camera)
+        if pointer_hint!=nil {pointer_hint^={target=hover,foot=foot,reachable=reachable,fresh=true}}
+        if hover.kind==.None {art_focus(g,elapsed)}
+        walk_route_draw_world(walk,g,elapsed)
+        quest_waypoint_world(g,elapsed)
+    }
     art_player_avatar(g,elapsed)
-    art_air(WORLD_W,WORLD_H,elapsed,theme)
+    art_air(WORLD_W,WORLD_H,elapsed,theme,view)
     rl.EndMode2D()
-    art_forecast_weather(g.day,elapsed)
-    rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),rl.Fade(art_fog,art_sky_alpha(g.clock)))
+    if g.high_contrast {
+        scenery_daylight(g.clock,true)
+        art_forecast_weather(g.day,elapsed,true,sky)
+    } else {
+        art_forecast_weather(g.day,elapsed,false,sky)
+        scenery_daylight(g.clock)
+    }
     art_lanterns(g,camera,elapsed)
-    art_pointer_marker(g,camera,hover,foot,reachable)
+    if !clean && !precision {art_pointer_marker(g,camera,hover,foot,reachable)}
 
 }
 
-art_info_card :: proc(x, y, w, h: f32) {
+art_info_card :: proc(x, y, w, h: f32, contrast:=false) {
+    if contrast {scenery_hc_card(x,y,w,h,0.22);return}
     art_round(x,y+4,w,h,0.26,rl.Fade(art_ink,0.24))
     art_round(x,y,w,h,0.26,rl.Fade(art_deep,0.97))
     art_round(x+1,y+1,w-2,3,0.8,rl.Fade(art_cream,0.23))
@@ -747,12 +806,29 @@ art_info_card :: proc(x, y, w, h: f32) {
 
 art_hud_time :: proc(g: ^Game, sw: f32) {
     x := sw-231
-    art_info_card(x,16,215,87)
+    art_info_card(x,16,215,87,g.high_contrast)
     labels := [4]cstring{"SPRING","SUMMER","AUTUMN","WINTER"}
-    art_text(labels[clamp(season(g.day),0,3)],x+16,29,15,art_gold)
-    forecast := weather_name(g.day)
-    forecast_w := f32(rl.MeasureText(forecast,14))
-    art_text(forecast,x+199-forecast_w,29,14,art_cream)
+    current_season:=labels[clamp(season(g.day),0,3)]
+    forecast:=weather_name(g.day)
+    season_w:=f32(rl.MeasureText(current_season,15))
+    forecast_w:=f32(rl.MeasureText(forecast,14))
+    phase:=scenery_phase_name(g.clock)
+    phase_w:=f32(rl.MeasureText(phase,14))
+    left:=x+16+season_w+7
+    right:=x+199-forecast_w-7-(4 if g.high_contrast else 0)
+    if phase_w>right-left && scenery_phase(g.clock)==.Day {
+        phase="Day"
+        phase_w=f32(rl.MeasureText(phase,14))
+    }
+    art_text(current_season,x+16,29,15,art_gold)
+    if phase_w<=right-left {
+        phase_left:=clamp(x+105-phase_w/2,left,right-phase_w)
+        art_text(phase,phase_left,30,14,art_cream)
+    }
+    if g.high_contrast {
+        art_round(x+195-forecast_w,24,forecast_w+8,22,0.27,SCENERY_HC_WHITE)
+        art_text(forecast,x+199-forecast_w,29,14,SCENERY_HC_INK)
+    } else {art_text(forecast,x+199-forecast_w,29,14,art_cream)}
     date_buf: [32]u8
     fmt.bprintf(date_buf[:31],"Day %d",g.day)
     art_text(cstring(&date_buf[0]),x+16,50,23,art_cream)
@@ -762,24 +838,48 @@ art_hud_time :: proc(g: ^Game, sw: f32) {
     minutes = clamp(minutes,360,1439)
     clock_buf: [12]u8
     fmt.bprintf(clock_buf[:11],"%02d:%02d",minutes/60,minutes%60)
-    if night(g.clock) {
-        art_dot(x+121,60,7,art_cream)
-        art_dot(x+124,57,5,art_deep)
-    } else {
-        art_dot(x+121,60,5,art_gold)
-        for i in 0..<6 {
-            a := f32(i)*1.0472
-            dx, dy := math.cos(a), math.sin(a)
-            art_line(x+121+dx*7,60+dy*7,x+121+dx*9,60+dy*9,1.0,art_gold)
-        }
-    }
+    scenery_clock_glyph(x+121,60,g.clock)
     art_text(cstring(&clock_buf[0]),x+136,51,21,art_cream)
     art_round(x+16,83,182,4,0.5,rl.Fade(art_cream,0.22))
     if g.clock > 0 { art_round(x+16,83,182*clamp(g.clock/600,0,1),4,0.5,art_gold) }
 }
 
+// Display the active in-memory profile label, never a path or file name.
+// A named profile sits below any Demo/protected banner; default saves gain no chip.
+hud_profile_rect :: proc(g: ^Game) -> rl.Rectangle {
+    if g.panel!=.None || g.save_profile=="" || g.save_profile=="main" { return {} }
+    y:=f32(112)
+    if save_status_label(g)!=nil {y=148}
+    return {16,y,258,29}
+}
+
+art_hud_profile :: proc(g: ^Game) {
+    r:=hud_profile_rect(g)
+    if r.width==0 { return }
+    fill:=art_deep
+    text_color:=art_cream
+    marker:=art_gold
+    if g.high_contrast {fill=SCENERY_HC_INK;text_color=SCENERY_HC_WHITE;marker=SCENERY_HC_WHITE}
+    if g.high_contrast {scenery_hc_card(r.x,r.y,r.width,r.height,0.36)}
+    else {art_round(r.x,r.y,r.width,r.height,0.39,rl.Fade(fill,0.96))}
+    x,y:=r.x+14,r.y+14.5
+    if g.demo_mode {
+        rl.DrawRing({x,y},4.0,6.0,18,340,15,marker)
+    } else {
+        art_round(x-5,y-5,10,10,0.26,marker)
+        art_rect(x-2,y-2,4,4,fill)
+    }
+    label: [100]u8
+    readable: [100]u8
+    if g.demo_mode {fmt.bprintf(label[:99],"DEMO  /  %s",g.save_profile)}
+    else {fmt.bprintf(label[:99],"PROFILE  /  %s",g.save_profile)}
+    shown:=art_fit_action_hint(readable[:],cstring(&label[0]),false,r.width-40,false)
+    art_text(shown,r.x+28,r.y+6,17,text_color)
+}
+
+
 art_hud_farm :: proc(g: ^Game) {
-    art_info_card(16,16,258,87)
+    art_info_card(16,16,258,87,g.high_contrast)
     place: cstring = "COZY HOLLOW"
     subtitle: cstring = "FARM"
     if g.area==.Town { subtitle = "SHOP TOWN" }
@@ -793,7 +893,41 @@ art_hud_farm :: proc(g: ^Game) {
     art_text(cstring(&coins_buf[0]),158,59,24,art_gold)
 }
 
+// Prepared goods use silhouette, not color, to distinguish pantry rows.
+// The supplied foreground may be light-on-dark or dark-on-light.
+art_artisan_icon :: proc(item: Item, x,y:f32, color:rl.Color) -> bool {
+    weight:=3*int(color.r)+6*int(color.g)+int(color.b)
+    cut:=rl.Color{255,250,230,color.a}
+    if weight>=1400 {cut={22,27,23,color.a}}
+    #partial switch item {
+    case .Berry_Tart:
+        rl.DrawRing({x-1,y},0,7.2,35,319,21,color)
+        rl.DrawTriangle({x+3,y},{x+9,y+4},{x+9,y-4},color)
+        art_dot(x-4,y-1,1.15,cut)
+        art_dot(x-1,y+3,1.15,cut)
+        return true
+    case .Sunflower_Crunch:
+        art_dot(x-4.6,y+1,3.65,color)
+        art_dot(x+4.4,y+1,3.65,color)
+        art_dot(x,y-4.4,3.65,color)
+        art_dot(x,y+5.1,3.15,color)
+        art_line(x-5.7,y+1.7,x-3.8,y-0.2,1.0,cut)
+        art_line(x-0.7,y-3.3,x+1.0,y-5.4,1.0,cut)
+        art_line(x+3.2,y+1.7,x+5.3,y-0.1,1.0,cut)
+        return true
+    case .Moon_Preserve:
+        art_round(x-6.7,y-4.9,13.4,13.2,0.4,color)
+        art_round(x-6.2,y-8.5,12.4,2.6,0.32,color)
+        art_round(x-4.5,y-0.8,9,5.3,0.37,cut)
+        art_dot(x,y+1.7,1.35,color)
+        return true
+    case: return false
+    }
+}
+
+
 art_tool_icon :: proc(item: Item, x,y: f32, color: rl.Color) {
+    if art_artisan_icon(item,x,y,color) {return}
     switch item {
     case .None:
         art_round(x-6,y-4,13,11,0.7,color)
@@ -826,51 +960,125 @@ art_tool_icon :: proc(item: Item, x,y: f32, color: rl.Color) {
         art_round(x-8,y-6,16,14,0.22,color)
         art_dot(x,y+1,3,art_deep)
         art_line(x,y-3,x,y+5,1.1,color)
-    case .Egg,.Milk,.Wool,.Duck_Egg,.Honey,.Bread,.Cheese,.Wool_Cake:
+    case .Egg,.Milk,.Wool,.Duck_Egg,.Honey,.Bread,.Cheese,.Wool_Cake,.Berry_Tart,.Sunflower_Crunch,.Moon_Preserve:
         art_dot(x,y,6,color)
     }
 }
 
 hud_bottom_top :: proc(sh:f32) -> f32 { return sh-98 if sh<680 else sh-112 }
 
-art_hud_bottom :: proc(g: ^Game, sw, sh: f32) {
-    w: f32 = 465
-    x := (sw-w)*0.5
-    y := hud_bottom_top(sh)
-    art_info_card(x,y,w,sh-y-16)
-    items := TOOL_ITEMS
-    pinned := g.tool_pin!=.None
-    for item,i in items {
-        left := x+12+f32(i)*49
-        key := '1'+byte(i)
-        key_buf := [2]u8{key,0}
-        selected := !pinned && i==g.slot
-        color := art_cream
-        fill := rl.Fade(art_cream,0.12)
-        if selected { color=art_ink; fill=art_gold }
+art_hotbar_seed_mark :: proc(item: Item) -> cstring {
+    #partial switch item {
+    case .Wheat_Seed: return "W"
+    case .Berry_Seed: return "B"
+    case .Melon_Seed: return "M"
+    case .Pumpkin_Seed: return "P"
+    case .Snow_Turnip_Seed: return "T"
+    case .Sunflower_Seed: return "S"
+    case .Moon_Plum_Seed: return "L"
+    case: return nil
+    }
+}
+art_hotbar_custom_icon :: proc(item:Item,x,y:f32,color:rl.Color) {
+    mark:=art_hotbar_seed_mark(item)
+    if mark==nil {art_tool_icon(item,x,y,color);return}
+    opposite:=SCENERY_HC_WHITE
+    if 3*int(color.r)+6*int(color.g)+int(color.b)>=1400 {opposite=SCENERY_HC_INK}
+    art_round(x-8,y-7,16,15,0.30,color)
+    art_round(x-6,y-9,12,3,0.32,color)
+    art_center(mark,x,y-6,14,opposite)
+}
+art_hotbar_badge :: proc(g:^Game,x,y,w:f32,label:cstring) {
+    fill:=art_gold
+    ink:=art_ink
+    if g.high_contrast {fill=SCENERY_HC_WHITE;ink=SCENERY_HC_INK}
+    art_round(x,y,w,23,0.34,fill)
+    art_center(label,x+w/2,y+5,14,ink)
+}
+art_hotbar_draw_slots :: proc(g:^Game,x,y,sw,sh:f32,pinned:bool) -> int {
+    hover:=-1
+    point:=rl.GetMousePosition()
+    for i in 0..<len(TOOL_ITEMS) {
+        item:=hotbar_at(g,i)
+        left:=x+12+f32(i)*49
+        key:='1'+byte(i)
+        key_buf:=[2]u8{key,0}
+        selected:=!pinned && i==g.slot
+        color:=art_cream
+        fill:=rl.Fade(art_cream,0.12)
+        if selected {color=art_ink;fill=art_gold}
+        if selected && g.high_contrast {color=SCENERY_HC_INK;fill=SCENERY_HC_WHITE}
         art_round(left,y+9,44,38,0.27,fill)
-        art_text(cstring(&key_buf[0]),left+5,y+14,14,color)
-        art_tool_icon(item,left+27,y+29,color)
+        if g.bar_custom {
+            if g.panel==.None && rl.CheckCollisionPointRec(point,hud_hotbar_slot(sw,sh,i)) {hover=i}
+            if selected && g.high_contrast {art_line(left+7,y+12,left+37,y+12,2,SCENERY_HC_INK)}
+            art_text(cstring(&key_buf[0]),left+5,y+15,14,color)
+            art_hotbar_custom_icon(item,left+29,y+23,color)
+            if item!=.None {
+                slot_count:[8]u8
+                fmt.bprintf(slot_count[:7],"%d",g.inv[item])
+                text:=cstring(&slot_count[0])
+                count_width:=f32(rl.MeasureText(text,14))
+                art_text(text,left+41-count_width,y+32,14,color)
+            }
+        } else {
+            if selected && g.high_contrast {art_line(left+7,y+43,left+37,y+43,2,SCENERY_HC_INK)}
+            art_text(cstring(&key_buf[0]),left+5,y+14,14,color)
+            art_tool_icon(item,left+27,y+29,color)
+        }
     }
-    item := selected_item(g)
-    item_x := x+15
+    return hover
+}
+art_hotbar_caption :: proc(g:^Game,x,y:f32,pinned:bool,hover:int) {
+    item:=selected_item(g)
+    item_x:=x+15
+    preview:=g.bar_custom && !pinned && hover>=0 && hover!=g.slot
     if pinned {
-        art_round(x+13,y+53,36,23,0.34,art_gold)
-        art_center("BAG",x+31,y+58,14,art_ink)
+        // Keep the original uncustomized BAG strip identical.
+        if g.bar_custom {art_hotbar_badge(g,x+13,y+53,36,"BAG")}
+        else {
+            art_round(x+13,y+53,36,23,0.34,art_gold)
+            art_center("BAG",x+31,y+58,14,art_ink)
+        }
         item_x=x+56
+    } else if preview {
+        id:=[3]u8{'#','1'+byte(hover),0}
+        art_hotbar_badge(g,x+13,y+53,33,cstring(&id[0]))
+        item=hotbar_at(g,hover)
+        item_x=x+53
     }
-    art_text(item_name(item),item_x,y+56,18,art_cream)
-    count_buf: [20]u8
-    if item != .None {
+    label:=item_name(item)
+    size:=i32(18)
+    item_w:=f32(rl.MeasureText(label,size))
+    if g.bar_custom && item_x+item_w+46>x+246 {
+        size=16
+        item_w=f32(rl.MeasureText(label,size))
+    }
+    art_text(label,item_x,y+56,size,art_cream)
+    count_buf:[20]u8
+    if item!=.None && !preview {
         fmt.bprintf(count_buf[:19],"x%d",g.inv[item])
-        item_w := f32(rl.MeasureText(item_name(item),18))
         art_text(cstring(&count_buf[0]),item_x+9+item_w,y+56,16,art_gold)
     }
-    if pad_ready() && pinned { art_text("Y BAG   X MAP",x+310,y+57,14,art_cream) }
-    else if pad_ready() { art_text("Y BAG   X MAP   LB/RB SELECT",x+192,y+57,14,art_cream) }
-    else if pinned { art_text("I  BAG    M  MAP",x+310,y+57,14,art_cream) }
-    else { art_text("I  BAG    M  MAP    WHEEL  SELECT",x+192,y+57,14,art_cream) }
+    if g.bar_custom {
+        art_hotbar_badge(g,x+249,y+53,66,"CUSTOM")
+        if pad_ready() {art_text("Y BAG   X MAP",x+324,y+57,14,art_cream)}
+        else {art_text("I  BAG    M  MAP",x+324,y+57,14,art_cream)}
+    } else if pad_ready() && pinned {art_text("Y BAG   X MAP",x+310,y+57,14,art_cream)}
+    else if pad_ready() {art_text("Y BAG   X MAP   LB/RB SELECT",x+192,y+57,14,art_cream)}
+    else if pinned {art_text("I  BAG    M  MAP",x+310,y+57,14,art_cream)}
+    else {art_text("I  BAG    M  MAP    WHEEL  SELECT",x+192,y+57,14,art_cream)}
 }
+art_hud_bottom :: proc(g: ^Game, sw, sh: f32) {
+    w:f32=465
+    x:=(sw-w)*0.5
+    y:=hud_bottom_top(sh)
+    art_info_card(x,y,w,sh-y-16,g.high_contrast)
+    pinned:=g.tool_pin!=.None
+    hover:=art_hotbar_draw_slots(g,x,y,sw,sh,pinned)
+    art_hotbar_caption(g,x,y,pinned,hover)
+}
+
 
 hud_action_strip :: proc(w,h: f32) -> rl.Rectangle {
     return {(w-446)/2,hud_bottom_top(h)-43,446,31}
@@ -925,9 +1133,15 @@ art_fit_action_hint :: proc(dst: []u8, hint: cstring, use_click: bool, available
     return shown
 }
 
-art_hud_hint :: proc(g: ^Game, camera: rl.Camera2D, sw, sh: f32) {
-    if g.panel==.None {
-        target,_,reachable := art_pointer_pick(g,camera)
+art_hud_hint :: proc(g: ^Game, camera: rl.Camera2D, sw, sh: f32,precision:=false,pointer_hint:^Render_Frame_Pointer=nil) {
+    if g.panel==.None && !precision {
+        target:Target
+        reachable:bool
+        if pointer_hint!=nil && pointer_hint.fresh {
+            target,reachable=pointer_hint.target,pointer_hint.reachable
+        } else {
+            target,_,reachable=art_pointer_pick(g,camera)
+        }
         hint := interaction_hint(g)
         if target.kind!=.None {hint=art_hover_hint(g,target,reachable)}
         if hint==nil || len(string(hint))==0 {
@@ -940,7 +1154,8 @@ art_hud_hint :: proc(g: ^Game, camera: rl.Camera2D, sw, sh: f32) {
         zone := hud_action_strip(sw,sh)
         fill := art_deep
         if target.kind!=.None && !reachable { fill=art_ink }
-        art_round(zone.x,zone.y,zone.width,zone.height,0.44,rl.Fade(fill,0.97))
+        if g.high_contrast {scenery_hc_card(zone.x,zone.y,zone.width,zone.height,0.37)}
+        else {art_round(zone.x,zone.y,zone.width,zone.height,0.44,rl.Fade(fill,0.97))}
         scratch: [148]u8
         shown := art_fit_action_hint(scratch[:],hint,target.kind!=.None && reachable,zone.width-44,pad_ready())
         art_center(shown,sw/2,zone.y+7,17,art_cream)
@@ -981,7 +1196,7 @@ art_hud_ledger :: proc(g: ^Game, sw: f32) {
     if g.area!=.Farm { return }
     summary := farm_ledger(g)
     x := (sw-342)/2
-    art_info_card(x,16,342,47)
+    art_info_card(x,16,342,47,g.high_contrast)
     art_text("PLOTS",x+12,24,14,art_gold)
     art_text("ANIMALS",x+12,43,14,art_gold)
     crops: [64]u8
@@ -992,15 +1207,17 @@ art_hud_ledger :: proc(g: ^Game, sw: f32) {
     art_text(cstring(&stock[0]),x+84,43,14,art_cream)
 }
 
-render_hud :: proc(g: ^Game, camera: rl.Camera2D = {}) {
+render_hud :: proc(g: ^Game, camera: rl.Camera2D = {},precision:=false,pointer_hint:^Render_Frame_Pointer=nil) {
     sw, sh := f32(rl.GetScreenWidth()), f32(rl.GetScreenHeight())
-    art_hud_farm(g)
-    art_hud_time(g,sw)
+    if g.vi_ui {locale_hud_farm_draw(g)} else {art_hud_farm(g)}
+    art_hud_profile(g)
+    if g.vi_ui {locale_hud_time_draw(g,sw)} else {art_hud_time(g,sw)}
     art_hud_ledger(g,sw)
     art_hud_bottom(g,sw,sh)
-    art_hud_hint(g,camera,sw,sh)
-    quest_waypoint_hud(g)
+    art_hud_hint(g,camera,sw,sh,precision,pointer_hint)
+    if !precision {quest_waypoint_hud(g)}
 }
+
 
 
 

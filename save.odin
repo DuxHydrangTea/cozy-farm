@@ -7,19 +7,21 @@ import "core:os"
 import "core:strings"
 import "core:strconv"
 
-Save_Status :: enum { OK, Missing, Invalid, Unsupported_Version, Protected, IO_Error }
+Save_Status :: enum { OK, Missing, Invalid, Unsupported_Version, Protected, IO_Error, Busy }
 
-SAVE_VERSION :: 2
+SAVE_VERSION :: 5
 SAVE_MAX_BYTES :: 128 * 1024
 SAVE_MAX_DEPTH :: 16
 
 // Keep runtime UI state out of the persisted schema. Bump the version when changing the layout.
 Save_Data :: struct {
+    order_claim_day: int,
     day, level, coins, slot: int,
     clock: f32,
     player: [2]f32,
     area: Area,
     inv: [Item]int,
+    stash: [Item]int,
     plots: [36]Plot,
     animals: [20]Animal,
     quests: Quest_State,
@@ -31,6 +33,9 @@ Save_Envelope :: struct {
 }
 
 save_game :: proc(g: ^Game, path: string) -> Save_Status {
+    lease, lock_status:=save_write_enter()
+    if lock_status!=.OK {return lock_status}
+    defer save_write_leave(lease)
     payload, status := save_payload(g)
     if status != .OK { return status }
     defer delete(payload)
@@ -52,8 +57,8 @@ export_save_snapshot :: proc(g: ^Game, primary_path: string) -> (string, Save_St
 save_payload :: proc(g: ^Game) -> ([]byte, Save_Status) {
     if !save_validate(g) { return nil, .Invalid }
     snapshot := Save_Envelope{version = SAVE_VERSION, farm = {
-        day = g.day, level = g.level, coins = g.coins, slot = g.slot,
-        clock = g.clock, player = {g.player.x, g.player.y}, area = g.area, inv = g.inv,
+        day = g.day, level = g.level, coins = g.coins, slot = g.slot, order_claim_day = g.order_claim_day,
+        clock = g.clock, player = {g.player.x, g.player.y}, area = g.area, inv = g.inv, stash = g.stash,
         plots = g.plots, animals = g.animals, quests = g.quests,
     }}
     payload, err := json.marshal(snapshot, {spec = .JSON, pretty = true, use_spaces = true, spaces = 2})
@@ -80,9 +85,10 @@ save_apply :: proc(g: ^Game, payload: []byte) -> Save_Status {
     s := &snapshot.farm
     candidate := g^
     candidate.day, candidate.level, candidate.coins, candidate.slot = s.day, s.level, s.coins, s.slot
+    candidate.order_claim_day = s.order_claim_day
     candidate.clock = s.clock
     candidate.player = {s.player[0], s.player[1]}
-    candidate.area, candidate.inv = s.area, s.inv
+    candidate.area, candidate.inv, candidate.stash = s.area, s.inv, s.stash
     candidate.plots, candidate.animals, candidate.quests = s.plots, s.animals, s.quests
     if !save_validate(&candidate) { return .Invalid }
     g^ = candidate
@@ -91,7 +97,7 @@ save_apply :: proc(g: ^Game, payload: []byte) -> Save_Status {
 
 // Keep the last valid revision, but never use a corrupt primary as the next backup.
 // If the final primary rename is denied after rotation, the primary remains unchanged
-// and the rollback copy holds that same known-good revision. No cross-process lock is implied.
+// and the rollback copy holds that same known-good revision. Write callers hold a lease.
 save_rotate_primary :: proc(path: string, payload: []byte) -> Save_Status {
     previous, read_status := save_read(path)
     if read_status == .Missing { return save_write_atomic(path, payload) }
@@ -137,6 +143,9 @@ load_backup :: proc(g: ^Game, path: string) -> Save_Status {
 // Explicit recovery only. Never replace a healthy or future-version primary.
 // An unreadable primary within the read limit is archived byte-for-byte first.
 restore_backup :: proc(g: ^Game, path: string) -> Save_Status {
+    lease, lock_status:=save_write_enter()
+    if lock_status!=.OK {return lock_status}
+    defer save_write_leave(lease)
     if path == "" { return .IO_Error }
     backup_path := fmt.aprintf("%s.bak", path)
     defer delete(backup_path)
@@ -320,6 +329,9 @@ save_decode :: proc(data: []byte, out: ^Save_Envelope) -> Save_Status {
     version, version_ok := header["version"].(json.Integer)
     if !version_ok || version < 1 { return .Invalid }
     if version == 1 {return save_decode_v1(data,actual,out)}
+    if version == 2 {return save_decode_v2(data,actual,out)}
+    if version == 3 {return save_decode_v3(data,actual,out)}
+    if version == 4 {return save_decode_v4(data,actual,out)}
     if version != SAVE_VERSION { return .Unsupported_Version }
 
     schema, marshal_err := json.marshal(Save_Envelope{}, {spec = .JSON})
@@ -331,6 +343,7 @@ save_decode :: proc(data: []byte, out: ^Save_Envelope) -> Save_Status {
 }
 
 save_validate :: proc(g: ^Game) -> bool {
+    if g.order_claim_day < 0 || g.order_claim_day > g.day { return false }
     if g.day < 1 || g.day > 1_000_000 || g.level < 0 || g.level > 4 { return false }
     if g.coins < 0 || g.coins > 1_000_000_000 || g.slot < 0 || g.slot > 8 { return false }
     if !(g.clock >= 0 && g.clock <= DAY_LENGTH) { return false }
@@ -341,7 +354,10 @@ save_validate :: proc(g: ^Game) -> bool {
     for count in g.inv {
         if count < 0 || count > INV_LIMIT { return false }
     }
-    if g.inv[.None] != 0 { return false }
+    for count in g.stash {
+        if count < 0 || count > STASH_ITEM_LIMIT { return false }
+    }
+    if g.inv[.None] != 0 || g.stash[.None] != 0 { return false }
     open_plots := plot_capacity(g.level)
     for plot, index in g.plots {
         if plot.crop < .None || plot.crop > .Moon_Plum || !(plot.growth >= 0 && plot.growth <= 1) {
@@ -398,6 +414,7 @@ save_decode_v1 :: proc(data:[]byte,actual:json.Value,out:^Save_Envelope)->Save_S
     for p in s.plots {
         if p.crop<.None || p.crop>.Pumpkin {return .Invalid}
     }
+    if !legacy_quest_items_fit(s.quests,.Wool_Cake) {return .Invalid}
     migrated:=Save_Envelope{version=SAVE_VERSION,farm=Save_Data{
         day=s.day,level=s.level,coins=s.coins,slot=s.slot,clock=s.clock,
         player=s.player,area=s.area,plots=s.plots,animals=s.animals,quests=s.quests,
@@ -406,3 +423,6 @@ save_decode_v1 :: proc(data:[]byte,actual:json.Value,out:^Save_Envelope)->Save_S
     out^=migrated
     return .OK
 }
+
+
+

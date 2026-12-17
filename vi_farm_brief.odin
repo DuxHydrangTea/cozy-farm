@@ -1,0 +1,154 @@
+package cozy_farm
+
+import "core:fmt"
+import "core:strings"
+
+vi_farm_brief :: proc(g: ^Game) -> [2]string {
+    ledger := farm_ledger(g)
+    line := fmt.tprintf("%d ô trống, %d ô đã chín.",ledger.plots_empty,ledger.plots_ready)
+    if ledger.animals_hungry>0 {
+        line = fmt.tprintf("%d ô trống, %d ô đã chín, %d vật nuôi đang đói.",
+            ledger.plots_empty,ledger.plots_ready,ledger.animals_hungry)
+    }
+    return {line,vi_farm_priority(g,ledger)}
+}
+
+vi_farm_priority :: proc(g: ^Game, ledger: Farm_Ledger) -> string {
+    if ledger.plots_ready>0 {
+        if g.area==.Town do return "Về trại để thu hoạch những ô đã chín."
+        return "Đứng cạnh ô đã chín và bấm E để thu hoạch."
+    }
+    if ledger.animals_ready>0 {
+        if g.area==.Town do return "Về trại lấy sản phẩm ở chuồng vật nuôi."
+        return "Đến chuồng có sản phẩm và bấm E để lấy."
+    }
+    beast, count := vi_feed_ready(g)
+    if count>0 {
+        return fmt.tprintf("Tới %s, bấm 1 rồi E; thức ăn đủ cho %d con.",vi_farm_pen(beast),count)
+    }
+    if night(g.clock) do return "Về nhà ngủ để cây tiếp tục lớn vào sáng mai."
+    if ledger.plots_empty<=0 do return "Chờ thu hoạch để có ô trống cho vụ tiếp theo."
+
+    calendar := planting_calendar(g)
+    crop := vi_farm_next_crop(&calendar)
+    if crop!=.None {
+        return fmt.tprintf("Gieo %s: còn %d hạt trong túi.",vi_farm_crop(crop),calendar.rows[crop].seed_stock)
+    }
+    if calendar.seed_recovery_available do return "Chọn hạt lúa mì trong Túi để gieo hạt cứu hộ."
+    if g.coins>=seed_price(.Wheat_Seed) do return "Mua hạt lúa mì ở quầy hạt giống; gieo quanh năm."
+    if !farm_cannot_buy_wheat_seed(g) do return "Bán ít nông sản ở chợ để mua hạt lúa mì."
+    return "Chờ cây đang lớn; giữ lại hạt giống cho vụ sau."
+}
+
+vi_farm_next_crop :: proc(calendar: ^Planting_Calendar) -> (best: Crop) {
+    for row,crop in calendar.rows {
+        if crop==.None || row.status!=.Plant_Now do continue
+        if best==.None {
+            best = crop
+            continue
+        }
+        previous := calendar.rows[best]
+        if row.harvest_day<previous.harvest_day ||
+           (row.harvest_day==previous.harvest_day && row.harvest_clock_seconds<previous.harvest_clock_seconds) {
+            best = crop
+        }
+    }
+    return
+}
+
+vi_feed_ready :: proc(g: ^Game) -> (beast: Beast, count: int) {
+    for candidate in Beast {
+        if candidate==.None || g.level<beast_unlock(candidate) do continue
+        hungry := 0
+        for a in g.animals {
+            if a.kind==candidate && a.feed<=0 && a.progress<1 do hungry+=1
+        }
+        if hungry<=0 do continue
+        food := 0
+        for item in animal_food_choices(candidate,.None) {
+            if item!=.None do food+=g.inv[item]
+        }
+        if food>0 do return candidate,min(food,hungry)
+    }
+    return
+}
+
+vi_farm_crop :: proc(crop: Crop) -> string {
+    switch crop {
+    case .None: return ""
+    case .Wheat: return "lúa mì"
+    case .Berry: return "dâu"
+    case .Melon: return "dưa"
+    case .Pumpkin: return "bí ngô"
+    case .Snow_Turnip: return "củ cải tuyết"
+    case .Sunflower: return "hướng dương"
+    case .Moon_Plum: return "mận trăng"
+    }
+    return ""
+}
+
+vi_farm_pen :: proc(beast: Beast) -> string {
+    switch beast {
+    case .None: return "chuồng"
+    case .Chicken: return "chuồng gà"
+    case .Duck: return "ao vịt"
+    case .Cow: return "chuồng bò"
+    case .Sheep: return "chuồng cừu"
+    case .Bee: return "tổ ong"
+    }
+    return "chuồng"
+}
+
+vi_farm_chars :: proc(text: string) -> int {
+    count := 0
+    for _ in text { count += 1 }
+    return count
+}
+
+test_vi_farm_brief :: proc() {
+    g := new_game()
+    initial := g.inv
+    lines := vi_farm_brief(&g)
+    test_require(strings.contains(lines[0],"6 ô trống") && strings.contains(lines[0],"0 ô đã chín") &&
+        strings.contains(lines[1],"Gieo lúa mì") && strings.contains(lines[1],"6 hạt") &&
+        g.inv==initial, "vi farm brief reports real beginner plots and seed stock without mutation")
+    g.level=1; g.inv[.Melon]=1
+    g.animals[0]={kind=.Duck}; g.animals[1]={kind=.Duck}
+    lines = vi_farm_brief(&g)
+    test_require(strings.contains(lines[0],"2 vật nuôi đang đói") && strings.contains(lines[1],"ao vịt") &&
+        strings.contains(lines[1],"đủ cho 1 con") && g.inv[.Melon]==1 &&
+        vi_farm_chars(lines[0])<=65 && vi_farm_chars(lines[1])<=65,
+        "vi farm brief quotes actual feedable ducks and keeps both localized lines short")
+    g.plots[0]={crop=.Wheat,growth=1}
+    g.clock=DUSK
+    lines = vi_farm_brief(&g)
+    test_require(strings.contains(lines[0],"1 ô đã chín") && strings.contains(lines[1],"thu hoạch"),
+        "vi farm brief prioritizes real ripe crop over bedtime or feeding")
+    g.plots[0]={}; g.animals[0]={kind=.Duck,progress=1}
+    lines = vi_farm_brief(&g)
+    test_require(strings.contains(lines[1],"sản phẩm"),
+        "vi farm brief prioritizes collectable animal product")
+    test_vi_farm_brief_blocked()
+}
+
+test_vi_farm_brief_blocked :: proc() {
+    g := Game{day=1,level=0}
+    g.inv[.Moon_Plum_Seed]=1
+    lines := vi_farm_brief(&g)
+    test_require(strings.contains(lines[1],"hạt cứu hộ") && !strings.contains(lines[1],"mận trăng") &&
+        g.inv[.Wheat_Seed]==0, "vi farm brief offers only real rescue when rare seed is blocked")
+    g.coins=6
+    lines = vi_farm_brief(&g)
+    test_require(strings.contains(lines[1],"Mua hạt lúa mì") && !strings.contains(lines[1],"hạt cứu hộ"),
+        "vi farm brief sends solvent farm to seed counter")
+    for i in 0..<plot_capacity(g.level) { g.plots[i]={crop=.Wheat,growth=0.5} }
+    lines = vi_farm_brief(&g)
+    test_require(strings.contains(lines[0],"0 ô trống") && strings.contains(lines[1],"Chờ thu hoạch") &&
+        !strings.contains(lines[1],"Gieo") && !strings.contains(lines[1],"giây"),
+        "vi farm brief avoids sow or timing claims when all plots are occupied")
+    g.clock=500
+    lines = vi_farm_brief(&g)
+    test_require(strings.contains(lines[1],"ngủ") && !strings.contains(lines[1],"giây"),
+        "vi farm brief points to dawn when work is blocked by night")
+}
+

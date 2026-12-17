@@ -2,6 +2,7 @@ package cozy_farm
 
 import "core:c"
 import "core:fmt"
+import "core:strings"
 import rl "vendor:raylib"
 
 Trade_Material :: struct { item: Item, count: int }
@@ -20,6 +21,9 @@ Trade_Upgrade :: struct {
     {.Bread,0,{{.Wheat,2},{.Egg,1},{}}},
     {.Cheese,2,{{.Milk,1},{.Egg,1},{}}},
     {.Wool_Cake,4,{{.Wool,1},{.Wheat,2},{.Honey,1}}},
+    {.Berry_Tart,1,{{.Berry,2},{.Egg,1},{}}},
+    {.Sunflower_Crunch,3,{{.Sunflower,1},{.Egg,1},{.Wheat,1}}},
+    {.Moon_Preserve,4,{{.Moon_Plum,1},{.Pumpkin,1},{}}},
 }
 @(rodata) TRADE_UPGRADES := [?]Trade_Upgrade {
     {"Creekside Extension","12 plots | duck pond | pumpkin seed",180,{{.Wheat,4},{.Egg,2},{}}},
@@ -94,6 +98,9 @@ market_quote :: proc(item: Item, day:int) -> int {
     case .Snow_Turnip: base=41
     case .Sunflower: base=60
     case .Moon_Plum: base=76
+    case .Berry_Tart: base=76
+    case .Sunflower_Crunch: base=116
+    case .Moon_Preserve: base=136
     }
     if base<=0 { return 0 }
     bonus := MARKET_DAYS[(max(day,1)-1)%len(MARKET_DAYS)]
@@ -295,11 +302,22 @@ Trade_Menu :: struct {
 }
 Trade_Row_Kind :: enum { None, Item, Beast, Upgrade, Unlock_Preview, Recipe_Preview, Special }
 Trade_Row_Key :: struct { kind: Trade_Row_Kind, item: Item, beast: Beast, level: int }
+Trade_Receipt_Kind :: enum {None, Buy, Sell, Stock, Craft, Upgrade}
+Trade_Receipt :: struct {
+    kind: Trade_Receipt_Kind,
+    item: Item,
+    beast: Beast,
+    count, unit, total, stock: int,
+}
+Trade_Market_Filter :: enum { All,Harvest,Pen,Prepared }
 Trade_View :: struct {
     panel: Panel,
+    filter: Trade_Market_Filter,
+    show_quotes: bool,
     offset,focus: int,
     key: Trade_Row_Key,
     enter_held: bool,
+    receipt: Trade_Receipt,
 }
 trade_view: Trade_View
 
@@ -318,21 +336,53 @@ trade_push :: proc(m:^Trade_Menu, row:Trade_Row) {
 }
 
 TRADE_BATCH :: 5
-trade_seed_count :: proc(g:^Game,i:Item,want:int) -> int {
+Trade_Batch_Limits :: struct { supply,room:int }
+
+trade_seed_limits :: proc(g:^Game,i:Item) -> Trade_Batch_Limits {
     price:=seed_price(i)
-    if price<=0 { return 1 }
-    return clamp(min(g.coins/price,INV_LIMIT-g.inv[i]),1,max(1,want))
+    if price<=0 { return {} }
+    return {max(0,g.coins/price),max(0,INV_LIMIT-g.inv[i])}
+}
+
+trade_stock_limits :: proc(g:^Game,i:Item,quote:int) -> Trade_Batch_Limits {
+    if quote<=0 || g.coins<0 || g.coins>TRADE_COIN_LIMIT || !has(g,i,0) { return {} }
+    return {max(0,g.inv[i]),(TRADE_COIN_LIMIT-g.coins)/quote}
+}
+
+trade_craft_limits :: proc(g:^Game,recipe:Trade_Recipe) -> Trade_Batch_Limits {
+    supply:=INV_LIMIT
+    for m in recipe.materials {
+        if m.item!=.None { supply=min(supply,g.inv[m.item]/m.count) }
+    }
+    return {max(0,supply),max(0,INV_LIMIT-g.inv[recipe.output])}
+}
+
+trade_batch_count :: proc(limits:Trade_Batch_Limits,want:int) -> int {
+    // Invalid single actions still get their existing precise reason, never a zero-size order.
+    return clamp(min(limits.supply,limits.room),1,max(1,want))
+}
+
+trade_seed_count :: proc(g:^Game,i:Item,want:int) -> int {
+    return trade_batch_count(trade_seed_limits(g,i),want)
 }
 trade_stock_count :: proc(g:^Game,i:Item,want:int,quote:int) -> int {
-    if quote<=0 || g.coins<0 || g.coins>TRADE_COIN_LIMIT || !has(g,i,1) { return 1 }
-    return clamp(min(g.inv[i],(TRADE_COIN_LIMIT-g.coins)/quote),1,max(1,want))
+    return trade_batch_count(trade_stock_limits(g,i,quote),want)
 }
-trade_craft_count :: proc(g:^Game, recipe:Trade_Recipe,want:int) -> int {
-    possible := INV_LIMIT-g.inv[recipe.output]
-    for m in recipe.materials {
-        if m.item!=.None { possible=min(possible,g.inv[m.item]/m.count) }
+trade_craft_count :: proc(g:^Game,recipe:Trade_Recipe,want:int) -> int {
+    return trade_batch_count(trade_craft_limits(g,recipe),want)
+}
+
+trade_batch_max :: proc(limits:Trade_Batch_Limits) -> int {
+    return clamp(min(limits.supply,limits.room),0,TRADE_BATCH)
+}
+trade_batch_hint :: proc(limits:Trade_Batch_Limits,supply_label,room_label:cstring) -> cstring {
+    max_batch:=trade_batch_max(limits)
+    if max_batch>=TRADE_BATCH { return "Shift max 5" }
+    label:=supply_label if limits.supply<=limits.room else room_label
+    if limits.supply==limits.room {
+        return fmt.ctprintf("Shift max %d (%s, %s)",max_batch,supply_label,room_label)
     }
-    return clamp(possible,1,max(1,want))
+    return fmt.ctprintf("Shift max %d (%s)",max_batch,label)
 }
 
 trade_seed_window :: proc(crop:Crop) -> cstring {
@@ -342,20 +392,53 @@ trade_seed_window :: proc(crop:Crop) -> cstring {
     return labels[when_c] if when_c<len(labels) else "Unavailable"
 }
 
+trade_hotbar_slot :: proc(g:^Game,item:Item) -> int {
+    if item==.None { return -1 }
+    if g.tool_pin==.None && hotbar_at(g,g.slot)==item { return g.slot }
+    for i in 1..<len(TOOL_ITEMS) {
+        if hotbar_at(g,i)==item { return i }
+    }
+    return -1
+}
+
+trade_item_caption :: proc(g:^Game,item:Item) -> cstring {
+    slot:=trade_hotbar_slot(g,item)
+    if slot<0 { return item_name(item) }
+    if g.tool_pin==.None && g.slot==slot { return fmt.ctprintf("%s [key %d equipped]",item_name(item),slot+1) }
+    return fmt.ctprintf("%s [key %d]",item_name(item),slot+1)
+}
+
+trade_rare_seed_tip :: proc(g:^Game,item:Item) -> cstring {
+    if !has(g,item,1) || crop_unlock(seed_crop(item))<2 || trade_hotbar_slot(g,item)>=0 { return nil }
+    return "Own this seed? Focus it in Bag (I), then Shift+2-9 assigns a numbered hotbar key."
+}
+
+trade_seed_view_tip :: proc(g:^Game,item:Item,receipt:Trade_Receipt) -> cstring {
+    tip:=trade_rare_seed_tip(g,item)
+    if tip!=nil { return tip }
+    if receipt.kind==.Buy && receipt.stock==receipt.count {
+        tip=trade_rare_seed_tip(g,receipt.item)
+    }
+    return tip
+}
+
 trade_seed_rows :: proc(g:^Game, m:^Trade_Menu,want:int) {
     for i in TRADE_SEEDS {
-        n:=trade_seed_count(g,i,want)
+        limits:=trade_seed_limits(g,i)
+        n:=trade_batch_count(limits,want)
         action:=fmt.ctprintf("Buy %d  |  %d g",n,seed_price(i)*n)
         crop:=seed_crop(i)
-        detail:=fmt.ctprintf("%d g each  |  Bag: %d  |  %s  |  Farm Lv.%d",seed_price(i),g.inv[i],trade_seed_window(crop),crop_unlock(crop))
-        trade_push(m,{item_name(i),detail,i,.None,seed_reason(g,i,n),action,n,nil})
+        batch:=trade_batch_hint(limits,"coins","bag room")
+        if !can_plant_crop(crop,g.day,g.level) { batch="Unavailable today" }
+        detail:=fmt.ctprintf("%d g each  |  Bag: %d  |  %s Lv.%d  |  %s",seed_price(i),g.inv[i],trade_seed_window(crop),crop_unlock(crop),batch)
+        trade_push(m,{trade_item_caption(g,i),detail,i,.None,seed_reason(g,i,n),action,n,nil})
     }
 }
 
 trade_animal_rows :: proc(g:^Game, m:^Trade_Menu) {
     for b in TRADE_STOCK {
         rule:=BEAST_RULES[b]
-        detail:=fmt.ctprintf("Farm Lv.%d  |  %s -> %s  |  Pen %d/%d",rule.unlock_level,item_name(rule.food),item_name(rule.product),beast_count(g,b),beast_capacity(g.level))
+        detail:=fmt.ctprintf("Farm Lv.%d  |  %s -> %s  |  Pen %d/%d",rule.unlock_level,trade_item_caption(g,rule.food),trade_item_caption(g,rule.product),beast_count(g,b),beast_capacity(g.level))
         price:=animal_price(b)
         reason:=animal_reason(g,b)
         action:=fmt.ctprintf("Buy  |  %d g",price)
@@ -366,11 +449,103 @@ trade_animal_rows :: proc(g:^Game, m:^Trade_Menu) {
     }
 }
 
-trade_sale_rows :: proc(g:^Game, m:^Trade_Menu,want:int) {
+Trade_Keep :: struct { upgrade,recipe,starter,spare:int }
+trade_keep_advice :: proc(g:^Game,item:Item) -> Trade_Keep {
+    a: Trade_Keep
+    if !has(g,item,0) { return a }
+    if g.level>=0 && g.level<len(TRADE_UPGRADES) {
+        for m in TRADE_UPGRADES[g.level].materials {
+            if m.item==item { a.upgrade += m.count }
+        }
+    }
+    for recipe in TRADE_RECIPES {
+        if g.level<recipe.level { continue }
+        for m in recipe.materials {
+            if m.item==item { a.recipe=max(a.recipe,m.count) }
+        }
+    }
+    if g.level==0 && item==.Wheat { a.starter=1 }
+    a.spare=max(0,g.inv[item]-a.upgrade-a.recipe-a.starter)
+    return a
+}
+
+trade_keep_label :: proc(g:^Game,item:Item) -> cstring {
+    a:=trade_keep_advice(g,item)
+    if a.upgrade+a.recipe+a.starter==0 {
+        return fmt.ctprintf("Optional: no reserve suggested here  |  %d %s available to sell",a.spare,item_name(item))
+    }
+    return fmt.ctprintf("Optional keep: %d upgrade + %d recipe + %d starter feed  |  %d spare",a.upgrade,a.recipe,a.starter,a.spare)
+}
+
+Trade_Channel_Quotes :: struct { market,faye:int }
+Trade_Quote_Preview :: struct {
+    item: Item,
+    yesterday,today,next: int,
+    has_yesterday,after_sleep: bool,
+}
+
+trade_quote_preview :: proc(g:^Game,item:Item) -> Trade_Quote_Preview {
+    if g.panel!=.Market || g.day<1 || !has(g,item,1) { return {} }
+    today:=sell_price(g,item)
+    if today<=0 { return {} }
+    tomorrow:=market_quote(item,g.day+1)
+    p:=Trade_Quote_Preview{item=item,today=today,next=tomorrow,after_sleep=night(g.clock) && tomorrow!=today}
+    if g.day>1 {
+        p.yesterday=market_quote(item,g.day-1)
+        p.has_yesterday=true
+    }
+    return p
+}
+
+trade_quote_preview_label :: proc(p:Trade_Quote_Preview) -> cstring {
+    if p.item==.None { return "Focus or hover an owned Market good to see its quotes." }
+    then:cstring="n/a"
+    if p.has_yesterday { then=fmt.ctprintf("%d g",p.yesterday) }
+    next_label:cstring="Next dawn (projected)"
+    if p.after_sleep { next_label="After sleep (projected)" }
+    change:=p.next-p.today
+    movement:cstring="unchanged"
+    if change!=0 { movement=fmt.ctprintf("%+d",change) }
+    return fmt.ctprintf("%s  |  Yesterday %s  |  Today %d g  |  %s %d g (%s)",item_name(p.item),then,p.today,next_label,p.next,movement)
+}
+
+trade_channel_quotes :: proc(g:^Game,item:Item) -> Trade_Channel_Quotes {
+    q:=Trade_Channel_Quotes{market=sell_price(g,item)}
+    if item==special_item(g) { q.faye=special_quote(g) }
+    return q
+}
+
+trade_item_category :: proc(item:Item) -> Trade_Market_Filter {
+    #partial switch item {
+    case .Wheat,.Berry,.Melon,.Pumpkin,.Snow_Turnip,.Sunflower,.Moon_Plum: return .Harvest
+    case .Egg,.Duck_Egg,.Milk,.Wool,.Honey,.Fertilizer: return .Pen
+    case .Bread,.Cheese,.Wool_Cake,.Berry_Tart,.Sunflower_Crunch,.Moon_Preserve: return .Prepared
+    }
+    return .All
+}
+
+trade_filter_label :: proc(filter:Trade_Market_Filter) -> cstring {
+    switch filter {
+    case .All: return "All"
+    case .Harvest: return "Harvest"
+    case .Pen: return "Pen goods"
+    case .Prepared: return "Prepared"
+    }
+    return "All"
+}
+
+trade_filter_step :: proc(filter:Trade_Market_Filter,delta:int) -> Trade_Market_Filter {
+    return Trade_Market_Filter((int(filter)+4+(delta%4))%4)
+}
+
+trade_sale_rows :: proc(g:^Game, m:^Trade_Menu,want:int,filter:=Trade_Market_Filter.All) {
     for i in Item {
-        quote:=sell_price(g,i)
+        if filter!=.All && trade_item_category(i)!=filter { continue }
+        channels:=trade_channel_quotes(g,i)
+        quote:=channels.market
         if quote<=0 || g.inv[i]<=0 { continue }
-        n:=trade_stock_count(g,i,want,quote)
+        limits:=trade_stock_limits(g,i,quote)
+        n:=trade_batch_count(limits,want)
         reason:=sell_reason(g,i,n)
         stock:=fmt.ctprintf("Bag: %d",g.inv[i])
         action:cstring
@@ -378,8 +553,15 @@ trade_sale_rows :: proc(g:^Game, m:^Trade_Menu,want:int) {
             stock=fmt.ctprintf("Bag: %d -> %d",g.inv[i],g.inv[i]-n)
             action=fmt.ctprintf("Sell %d  |  +%d g total",n,quote*n)
         }
-        detail:=fmt.ctprintf("%d g each  |  %s  |  %s%s",quote,stock,market_trend(i,g.day),market_peak_label(i,g.day))
-        trade_push(m,{item_name(i),detail,i,.None,reason,action,n,nil})
+        quote_label:=fmt.ctprintf("%d g each",quote)
+        if channels.faye>0 { quote_label=fmt.ctprintf("%d g Market / %d g Faye",quote,channels.faye) }
+        trend:=market_trend(i,g.day)
+        peak:=market_peak_label(i,g.day)
+        detail:=fmt.ctprintf("%s  |  %s  |  %s%s",quote_label,stock,trend,peak)
+        if trade_batch_max(limits)<TRADE_BATCH {
+            detail=fmt.ctprintf("%s  |  %s  |  %s%s  |  %s",quote_label,stock,trend,peak,trade_batch_hint(limits,"stock","coin pouch"))
+        }
+        trade_push(m,{trade_item_caption(g,i),detail,i,.None,reason,action,n,nil})
     }
 }
 
@@ -411,17 +593,22 @@ trade_missing_label :: proc(g:^Game, materials:[3]Trade_Material,n:int) -> cstri
 trade_recipe_rows :: proc(g:^Game, m:^Trade_Menu,want:int) {
     for r in TRADE_RECIPES {
         n:=1
-        if g.panel == .Processor { n=trade_craft_count(g,r,want) }
+        limits:=trade_craft_limits(g,r)
+        if g.panel == .Processor { n=trade_batch_count(limits,want) }
         reason:=recipe_reason(g,r,n)
         if g.panel == .Recipes {
             reason="Workshop only"
             if g.level<r.level { reason="Upgrade your farm first" }
         }
-        title:=fmt.ctprintf("%s   |   Level %d",item_name(r.output),r.level)
+        title:=fmt.ctprintf("%s   |   Level %d",trade_item_caption(g,r.output),r.level)
         action:=fmt.ctprintf("Craft %d",n)
         alert:cstring
         if reason=="Missing materials" { alert=trade_missing_label(g,r.materials,n) }
-        trade_push(m,{title,trade_ingredients(g,r.materials,n),r.output,.None,reason,action,n,alert})
+        detail:=trade_ingredients(g,r.materials,n)
+        if g.panel==.Processor && g.level>=r.level {
+            detail=fmt.ctprintf("%s  |  %s",detail,trade_batch_hint(limits,"ingredients","bag room"))
+        }
+        trade_push(m,{title,detail,r.output,.None,reason,action,n,alert})
     }
 }
 
@@ -429,8 +616,8 @@ trade_special_row :: proc(g:^Game,m:^Trade_Menu) {
     item:=special_item(g)
     quote:=special_quote(g)
     normal:=sell_price(g,item)
-    title:=fmt.ctprintf("Today's special: %s",item_name(item))
-    detail:=fmt.ctprintf("%d g for one  |  Market %d g + %d g bonus  |  Bag: %d",quote,normal,quote-normal,g.inv[item])
+    title:=fmt.ctprintf("Today's special: %s",trade_item_caption(g,item))
+    detail:=fmt.ctprintf("%d g Faye  |  %d g Market  |  +%d g per dish  |  Bag: %d",quote,normal,quote-normal,g.inv[item])
     reason:=trade_sale_reason(g,item,1,quote)
     action:cstring
     alert:cstring
@@ -439,7 +626,7 @@ trade_special_row :: proc(g:^Game,m:^Trade_Menu) {
     trade_push(m,{title,detail,item,.None,reason,action,1,alert})
 }
 
-trade_menu :: proc(g:^Game,want:=1) -> Trade_Menu {
+trade_menu :: proc(g:^Game,want:=1,filter:=Trade_Market_Filter.All) -> Trade_Menu {
     m: Trade_Menu
     #partial switch g.panel {
     case .Seeds:
@@ -450,7 +637,7 @@ trade_menu :: proc(g:^Game,want:=1) -> Trade_Menu {
         trade_animal_rows(g,&m)
     case .Market:
         m.title="Harvest Exchange"; m.flavor="Nell: Today's prices are posted below."
-        trade_sale_rows(g,&m,want)
+        trade_sale_rows(g,&m,want,filter)
     case .Tools:
         m.title="Land Office"; m.flavor="Ellis: A larger farm takes good work, not just coins."
         if g.level>=0 && g.level<len(TRADE_UPGRADES) {
@@ -490,6 +677,43 @@ trade_row_rect :: proc(r:rl.Rectangle, slot:int) -> rl.Rectangle {
     return {r.x+22,r.y+119+f32(slot)*TRADE_ROW_H,r.width-44,49}
 }
 trade_close_rect :: proc(r:rl.Rectangle) -> rl.Rectangle { return {r.x+r.width-57,r.y+17,36,34} }
+
+trade_filter_rect :: proc(r:rl.Rectangle,filter:Trade_Market_Filter) -> rl.Rectangle {
+    return {r.x+168+f32(int(filter))*88,r.y+82,84,26}
+}
+
+trade_quote_chip :: proc(r:rl.Rectangle) -> rl.Rectangle {
+    return {r.x+r.width-160,r.y+17,97,34}
+}
+
+trade_quote_toggle :: proc(view:^Trade_View,r:rl.Rectangle,pressed,clicked:bool,pointer:rl.Vector2) -> bool {
+    if view.panel!=.Market { return false }
+    if !pressed && !(clicked && rl.CheckCollisionPointRec(pointer,trade_quote_chip(r))) { return false }
+    view.show_quotes=!view.show_quotes
+    return true
+}
+
+trade_draw_quote_chip :: proc(r:rl.Rectangle,enabled:bool) {
+    chip:=trade_quote_chip(r)
+    fg,bg:=TRADE_PINE,rl.Color{231,219,186,255}
+    if rl.CheckCollisionPointRec(rl.GetMousePosition(),chip) { bg={227,207,151,255} }
+    if enabled { fg,bg=TRADE_CREAM,TRADE_PINE }
+    rl.DrawRectangleRounded(chip,0.26,5,bg)
+    trade_text("Quotes Q",chip.x+11,chip.y+10,15,fg)
+}
+
+trade_draw_filters :: proc(r:rl.Rectangle,selected:Trade_Market_Filter) {
+    for filter in Trade_Market_Filter {
+        chip:=trade_filter_rect(r,filter)
+        fg,bg:=TRADE_PINE,rl.Color{231,219,186,255}
+        if rl.CheckCollisionPointRec(rl.GetMousePosition(),chip) { bg={227,207,151,255} }
+        if filter==selected { fg,bg=TRADE_CREAM,TRADE_PINE }
+        rl.DrawRectangleRounded(chip,0.26,5,bg)
+        title:=trade_filter_label(filter)
+        x:=chip.x+(chip.width-f32(rl.MeasureText(title,15)))/2
+        trade_text(title,x,chip.y+5,15,fg)
+    }
+}
 
 trade_modifier :: proc() -> int {
     if bulk_held() { return TRADE_BATCH }
@@ -561,16 +785,55 @@ trade_activation :: proc(clicked,enter:bool,mouse_row,focus,count:int) -> int {
     return target if target>=0 && target<count else -1
 }
 
-trade_activate :: proc(g:^Game,row:Trade_Row) {
-    if row.reason!="" { tell(g,row.reason); return }
+trade_activate_receipt :: proc(g:^Game,row:Trade_Row) -> Trade_Receipt {
+    if row.reason!="" { tell(g,row.reason); return {} }
+    before:=g.coins
+    r:=Trade_Receipt{item=row.item,beast=row.beast,count=row.count}
     #partial switch g.panel {
-    case .Seeds: _=buy_seed(g,row.item,row.count)
-    case .Animals: _=buy_animal(g,row.beast)
-    case .Market: _=sell(g,row.item,row.count)
-    case .Tools: _=upgrade(g)
-    case .Processor: _=craft(g,row.item,row.count)
-    case .Recipes: _=sell_special(g,row.item)
+    case .Seeds:
+        if !buy_seed(g,row.item,row.count) { return {} }
+        r.kind=.Buy
+    case .Animals:
+        if !buy_animal(g,row.beast) { return {} }
+        r.kind=.Stock
+        r.stock=beast_count(g,row.beast)
+    case .Market:
+        if !sell(g,row.item,row.count) { return {} }
+        r.kind=.Sell
+    case .Tools:
+        if !upgrade(g) { return {} }
+        r.kind=.Upgrade
+        r.stock=plot_capacity(g.level)
+    case .Processor:
+        if !craft(g,row.item,row.count) { return {} }
+        r.kind=.Craft
+    case .Recipes:
+        if !sell_special(g,row.item) { return {} }
+        r.kind=.Sell
     }
+    if r.kind==.None { return {} }
+    if r.kind!=.Stock && r.kind!=.Upgrade { r.stock=g.inv[row.item] }
+    r.total=g.coins-before
+    r.unit=abs(r.total)/max(1,r.count)
+    return r
+}
+
+trade_activate :: proc(g:^Game,row:Trade_Row) { _=trade_activate_receipt(g,row) }
+
+trade_receipt_label :: proc(r:Trade_Receipt) -> cstring {
+    if r.kind==.None { return nil }
+    name:=item_name(r.item)
+    verb:cstring
+    location:cstring="bag"
+    switch r.kind {
+    case .None: return nil
+    case .Buy: verb="Bought"
+    case .Sell: verb="Sold"
+    case .Craft: verb="Crafted"
+    case .Stock: verb="Bought"; name=beast_name(r.beast); location="pen"
+    case .Upgrade: verb="Bought"; name="farm upgrade"; location="plots now"
+    }
+    return fmt.ctprintf("%s %d x %s  |  %d g/unit  |  Total %+d g  |  %s %d",verb,r.count,name,r.unit,r.total,location,r.stock)
 }
 
 trade_dispatch :: proc(g:^Game,view:^Trade_View,menu:^Trade_Menu,shown,want:int,clicked,enter_pressed,enter_down:bool,mouse_row:int) {
@@ -579,32 +842,64 @@ trade_dispatch :: proc(g:^Game,view:^Trade_View,menu:^Trade_Menu,shown,want:int,
     target:=trade_activation(clicked,enter,mouse_row,view.focus,menu.count)
     if target<0 { return }
     trade_focus_select(view,menu,target,g.level)
-    trade_activate(g,menu.rows[target])
-    after:=trade_menu(g,want)
+    receipt:=trade_activate_receipt(g,menu.rows[target])
+    if receipt.kind!=.None { view.receipt=receipt }
+    after:=trade_menu(g,want,view.filter)
     trade_focus_reconcile(view,&after,shown,g.level)
+}
+
+trade_filter_set :: proc(view:^Trade_View,g:^Game,shown,want:int,filter:Trade_Market_Filter) {
+    if filter==view.filter { return }
+    view.filter=filter
+    view.offset=0
+    filtered:=trade_menu(g,want,filter)
+    trade_focus_reconcile(view,&filtered,shown,g.level)
+}
+
+trade_filter_request :: proc(r:rl.Rectangle,current:Trade_Market_Filter,step:int,click:bool,pointer:rl.Vector2) -> (Trade_Market_Filter,bool) {
+    if click {
+        for filter in Trade_Market_Filter {
+            if rl.CheckCollisionPointRec(pointer,trade_filter_rect(r,filter)) { return filter,true }
+        }
+    }
+    if step!=0 { return trade_filter_step(current,step),true }
+    return current,false
 }
 
 shop_update :: proc(g:^Game) {
     if trade_view.panel!=g.panel { trade_view={panel=g.panel,focus=-1} }
     want:=trade_modifier()
-    m:=trade_menu(g,want)
-    if m.title==nil { return }
     r:=trade_rect()
     shown:=trade_rows_visible(r)
-    scroll:=int(rl.GetMouseWheelMove())
-    steer:=int(ui_down())-int(ui_up())
-    trade_prepare_focus(&trade_view,&m,shown,g.level,scroll,steer)
     click:=rl.IsMouseButtonPressed(.LEFT)
     p:=rl.GetMousePosition()
     if click && rl.CheckCollisionPointRec(p,trade_close_rect(r)) { g.panel=.None; shop_reset(); return }
+    enter_pressed:=ui_accept()
+    enter_down:=ui_accept_held()
+    if g.panel==.Market {
+        if trade_quote_toggle(&trade_view,r,rl.IsKeyPressed(.Q),click,p) {
+            trade_view.enter_held=enter_down || enter_pressed
+            return
+        }
+        side:=int(ui_right())-int(ui_left())
+        filter,picked:=trade_filter_request(r,trade_view.filter,side,click,p)
+        if picked {
+            trade_filter_set(&trade_view,g,shown,want,filter)
+            trade_view.enter_held=enter_down || enter_pressed
+            return
+        }
+    }
+    m:=trade_menu(g,want,trade_view.filter)
+    if m.title==nil { return }
+    scroll:=int(rl.GetMouseWheelMove())
+    steer:=int(ui_down())-int(ui_up())
+    trade_prepare_focus(&trade_view,&m,shown,g.level,scroll,steer)
     mouse_row:=-1
     if click {
         for i in 0..<min(shown,m.count-trade_view.offset) {
             if rl.CheckCollisionPointRec(p,trade_row_rect(r,i)) { mouse_row=i+trade_view.offset; break }
         }
     }
-    enter_pressed:=ui_accept()
-    enter_down:=ui_accept_held()
     trade_dispatch(g,&trade_view,&m,shown,want,click,enter_pressed,enter_down,mouse_row)
 }
 
@@ -640,16 +935,57 @@ trade_panel_tip :: proc(g:^Game) -> cstring {
     return nil
 }
 
+trade_tip_item :: proc(m:^Trade_Menu,r:rl.Rectangle,shown,offset,focused:int,pointer:rl.Vector2) -> Item {
+    for i in 0..<min(shown,m.count-offset) {
+        if rl.CheckCollisionPointRec(pointer,trade_row_rect(r,i)) { return m.rows[i+offset].item }
+    }
+    if focused>=0 && focused<m.count { return m.rows[focused].item }
+    return .None
+}
+
+trade_quote_focus_item :: proc(g:^Game,view:^Trade_View,m:^Trade_Menu,r:rl.Rectangle,shown,offset:int,pointer:rl.Vector2) -> Item {
+    if g.panel!=.Market || view.panel!=.Market { return .None }
+    if view.key.kind!=.None {
+        for i in 0..<m.count {
+            if trade_row_key(.Market,m,i,g.level)==view.key { return m.rows[i].item }
+        }
+        // A stale focused row must not silently borrow another item's price.
+        return .None
+    }
+    return trade_tip_item(m,r,shown,offset,-1,pointer)
+}
+
+trade_draw_history :: proc(g:^Game,m:^Trade_Menu,r:rl.Rectangle) {
+    receipt:cstring
+    if trade_view.panel==g.panel { receipt=trade_receipt_label(trade_view.receipt) }
+    if receipt!=nil {
+        rl.DrawRectangleRounded({r.x+20,r.y+55,r.width-40,24},0.3,5,{215,225,176,255})
+        trade_text(receipt,r.x+27,r.y+60,15,TRADE_PINE)
+    } else {
+        trade_text(m.flavor,r.x+24,r.y+62,16,TRADE_INK)
+    }
+}
+
 shop_draw :: proc(g:^Game) {
-    m:=trade_menu(g,trade_modifier())
+    filter:=trade_view.filter if trade_view.panel==g.panel else Trade_Market_Filter.All
+    m:=trade_menu(g,trade_modifier(),filter)
     if m.title==nil { return }
     r:=trade_rect()
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{32,44,35,145})
     rl.DrawRectangleRounded({r.x+6,r.y+9,r.width,r.height},0.08,9,{30,39,29,160})
     rl.DrawRectangleRounded(r,0.08,9,TRADE_CREAM)
-    trade_text(m.title,r.x+24,r.y+18,30,TRADE_PINE)
-    trade_text(m.flavor,r.x+24,r.y+62,16,TRADE_INK)
+    loc_title:=locale_trade_title(g.panel) if g.vi_ui else ""
+    if loc_title!="" {vi_draw(loc_title,i32(r.x)+24,i32(r.y)+15,27,TRADE_PINE)} else {trade_text(m.title,r.x+24,r.y+18,30,TRADE_PINE)}
+    trade_draw_history(g,&m,r)
     trade_text(fmt.ctprintf("%d g",g.coins),r.x+24,r.y+86,18,TRADE_PINE)
+    quotes_on:=g.panel==.Market && trade_view.panel==g.panel && trade_view.show_quotes
+    if g.panel==.Market {
+        trade_draw_filters(r,filter)
+        trade_draw_quote_chip(r,quotes_on)
+        outlook:=market_outlook_chip(r)
+        rl.DrawRectangleRounded(outlook,0.28,7,TRADE_PINE)
+        trade_text("7 days / Tab",outlook.x+12,outlook.y+8,16,TRADE_CREAM)
+    }
     close:=trade_close_rect(r)
     rl.DrawRectangleRounded(close,0.32,6,TRADE_PINE)
     trade_text("X",close.x+11,close.y+7,20,TRADE_CREAM)
@@ -663,19 +999,39 @@ shop_draw :: proc(g:^Game) {
     if m.count==0 {
         empty:cstring="No produce to sell. Harvest something first."
         if g.panel==.Tools { empty="All farm upgrades are complete." }
+        if g.panel==.Market && filter!=.All {
+            empty=fmt.ctprintf("No %s in your bag. Choose All to see other goods.",trade_filter_label(filter))
+        }
         trade_text(empty,r.x+24,r.y+133,18,TRADE_INK)
     }
     footer:cstring="Click or Up/Down + Enter   |   Esc / X closes"
     if g.panel==.Seeds || g.panel==.Market || g.panel==.Processor {
         footer="Click or Up/Down + Enter: 1   |   Hold Shift: up to 5   |   Esc / X closes"
     }
+    if g.panel==.Market { footer="Click or Up/Down + Enter: 1  |  Shift: up to 5  |  Left/Right: filter  |  Esc closes" }
     if m.count>shown {
         scroll_info:=fmt.ctprintf("%d-%d of %d  |  Wheel to scroll",offset+1,min(m.count,offset+shown),m.count)
         trade_text(scroll_info,r.x+r.width-24-f32(rl.MeasureText(scroll_info,15)),r.y+86,15,TRADE_INK)
     }
     tip:=trade_panel_tip(g)
+    if g.panel==.Market || g.panel==.Seeds {
+        focus:=trade_view.focus if trade_view.panel==g.panel else -1
+        item:=trade_tip_item(&m,r,shown,offset,focus,rl.GetMousePosition())
+        if g.panel==.Market {
+            if quotes_on {
+                quote_item:=trade_quote_focus_item(g,&trade_view,&m,r,shown,offset,rl.GetMousePosition())
+                tip=trade_quote_preview_label(trade_quote_preview(g,quote_item))
+            } else {
+                tip=trade_keep_label(g,item) if item!=.None else "Hover or focus produce for optional reserves. Today's quotes change at dawn."
+            }
+        } else {
+            receipt:=trade_view.receipt if trade_view.panel==g.panel else Trade_Receipt{}
+            if quick_tip:=trade_seed_view_tip(g,item,receipt); quick_tip!=nil { tip=quick_tip }
+        }
+    }
     if tip!=nil { trade_text(tip,r.x+24,r.y+r.height-54,15,TRADE_INK) }
-    trade_text(footer,r.x+24,r.y+r.height-32,16,TRADE_INK)
+    loc_hint:=locale_trade_hint(g.panel) if g.vi_ui else ""
+    if loc_hint!="" {vi_draw(loc_hint,i32(r.x)+24,i32(r.y+r.height)-35,16,TRADE_INK)} else {trade_text(footer,r.x+24,r.y+r.height-32,16,TRADE_INK)}
 }
 
 trade_margin_tests :: proc() {
@@ -863,6 +1219,232 @@ trade_reordered_focus_tests :: proc() {
     test_require(g.inv[.Melon]==2 && g.coins==cash+q,"held Enter on surviving row cannot repeat the sale")
 }
 
+trade_advice_tests :: proc() {
+    g:=new_game()
+    g.inv[.Wheat]=9
+    a:=trade_keep_advice(&g,.Wheat)
+    test_require(a.upgrade==4 && a.recipe==2 && a.starter==1 && a.spare==2 && g.inv[.Wheat]==9,"optional reserve plans one recipe, a farm upgrade and a starter ration without mutation")
+    g.level=2
+    _=give(&g,.Egg,3)
+    b:=trade_keep_advice(&g,.Egg)
+    test_require(b.upgrade==0 && b.recipe==1 && b.starter==0 && b.spare==2,"optional reserves follow the current level and not unavailable recipes")
+    g.day=2
+    q:=trade_channel_quotes(&g,.Cheese)
+    test_require(q.market==sell_price(&g,.Cheese) && q.faye==special_quote(&g) && q.faye>q.market && trade_channel_quotes(&g,.Bread).faye==0,"comparison quotes only the actual rotating special")
+}
+
+trade_receipt_tests :: proc() {
+    g:=new_game()
+    g.coins=200
+    g.panel=.Seeds
+    view:=Trade_View{panel=.Seeds,focus=-1}
+    m:=trade_menu(&g,TRADE_BATCH)
+    trade_dispatch(&g,&view,&m,6,TRADE_BATCH,true,false,false,0)
+    seed:=seed_price(.Wheat_Seed)
+    receipt:=view.receipt
+    test_require(receipt.kind==.Buy && receipt.count==5 && receipt.unit==seed && receipt.total==-5*seed && receipt.stock==g.inv[.Wheat_Seed],"seed receipt reports exact quantity, unit, debit and bag")
+    trade_dispatch(&g,&view,&m,6,TRADE_BATCH,true,false,false,2)
+    test_require(view.receipt==receipt,"failed input never creates a successful transaction receipt")
+    g.panel=.Market
+    g.inv[.Wheat]=5
+    view={panel=.Market,focus=-1}
+    m=trade_menu(&g,TRADE_BATCH)
+    trade_dispatch(&g,&view,&m,6,TRADE_BATCH,true,false,false,0)
+    receipt=view.receipt
+    quote:=sell_price(&g,.Wheat)
+    test_require(receipt.kind==.Sell && receipt.count==5 && receipt.unit==quote && receipt.total==5*quote && receipt.stock==0 && view.focus==-1 && trade_receipt_label(receipt)!=nil,"sold-out batch keeps its receipt without arming another row")
+    g.panel=.Recipes
+    g.inv[.Bread]=1
+    view={panel=.Recipes,focus=-1}
+    m=trade_menu(&g)
+    special:=special_quote(&g)
+    trade_dispatch(&g,&view,&m,6,1,true,false,false,0)
+    test_require(view.receipt.kind==.Sell && view.receipt.count==1 && view.receipt.total==special && view.receipt.stock==0,"cookbook receipt uses premium quote and never fallback market rate")
+    g.panel=.Processor
+    g.inv[.Wheat]=2
+    g.inv[.Egg]=1
+    view={panel=.Processor,focus=-1}
+    m=trade_menu(&g)
+    trade_dispatch(&g,&view,&m,6,1,true,false,false,0)
+    test_require(view.receipt.kind==.Craft && view.receipt.total==0 && view.receipt.stock==1,"craft receipt records a batch without inventing a gold cost")
+}
+
+trade_filter_tests :: proc() {
+    g:=new_game()
+    g.panel=.Market
+    give(&g,.Wheat,6)
+    give(&g,.Sunflower,2)
+    give(&g,.Egg,4)
+    give(&g,.Fertilizer,3)
+    give(&g,.Bread,2)
+    m:=trade_menu(&g)
+    test_require(m.count==5 && trade_menu(&g,1,.Harvest).count==2 && trade_menu(&g,1,.Pen).count==2 && trade_menu(&g,1,.Prepared).count==1,"Market category filters show only owned goods and classify rare produce")
+    view:=Trade_View{panel=.Market,focus=-1}
+    trade_focus_select(&view,&m,0,g.level)
+    trade_filter_set(&view,&g,2,1,.Harvest)
+    test_require(view.focus==0 && view.key.item==.Wheat,"market filter retains the same good if it remains visible")
+    trade_filter_set(&view,&g,2,1,.Pen)
+    pen:=trade_menu(&g,1,view.filter)
+    cash:=g.coins
+    trade_dispatch(&g,&view,&pen,2,1,false,true,true,-1)
+    test_require(view.focus==-1 && g.coins==cash && g.inv[.Egg]==4,"filter removing focused good disarms Enter and never sells another item")
+    trade_dispatch(&g,&view,&pen,2,1,true,false,false,0)
+    test_require(view.key.item==.Egg && g.inv[.Egg]==3 && view.filter==.Pen && view.receipt.total==sell_price(&g,.Egg),"sale preserves its filtered selection and exact R10 receipt")
+    test_require(trade_filter_step(.All,-1)==.Prepared && trade_filter_step(.Prepared,1)==.All,"filter arrows wrap safely")
+}
+
+trade_scarcity_tests :: proc() {
+    g:=new_game()
+    g.coins=14
+    seed:=trade_seed_limits(&g,.Wheat_Seed)
+    test_require(seed.supply==2 && trade_batch_max(seed)==2 && trade_seed_count(&g,.Wheat_Seed,1)==1 && trade_seed_count(&g,.Wheat_Seed,5)==2,"scarce seed funds show and execute at most two without changing single buy")
+    g.coins=500
+    g.inv[.Wheat_Seed]=INV_LIMIT-1
+    seed=trade_seed_limits(&g,.Wheat_Seed)
+    test_require(seed.room==1 && trade_batch_max(seed)==1 && trade_seed_count(&g,.Wheat_Seed,5)==1,"last seed bag slot caps the displayed batch")
+    g.inv[.Wheat]=5
+    quote:=sell_price(&g,.Wheat)
+    g.coins=TRADE_COIN_LIMIT-2*quote
+    market:=trade_stock_limits(&g,.Wheat,quote)
+    test_require(market.room==2 && trade_batch_max(market)==2 && trade_stock_count(&g,.Wheat,5,quote)==2,"near-full coin pouch previews the true sale limit")
+    g.inv[.Egg]=3
+    g.inv[.Bread]=INV_LIMIT-1
+    craft_limits:=trade_craft_limits(&g,TRADE_RECIPES[0])
+    test_require(craft_limits.supply==2 && craft_limits.room==1 && trade_batch_max(craft_limits)==1 && trade_craft_count(&g,TRADE_RECIPES[0],5)==1,"recipe preview uses material count and output room independently")
+    g.inv[.Bread]=INV_LIMIT
+    g.panel=.Processor
+    m:=trade_menu(&g,5)
+    test_require(trade_batch_max(trade_craft_limits(&g,TRADE_RECIPES[0]))==0 && m.rows[0].reason!="","zero-cap recipe preview cannot craft")
+}
+
+trade_artisan_margin_tests :: proc() {
+    for index in 3..<len(TRADE_RECIPES) {
+        recipe:=TRADE_RECIPES[index]
+        margin_positive:=true
+        for day in 1..<(4*DAYS_PER_SEASON+1) {
+            raw:=0
+            for m in recipe.materials {
+                if m.item!=.None { raw+=market_quote(m.item,day)*m.count }
+            }
+            if market_quote(recipe.output,day)<=raw { margin_positive=false }
+        }
+        test_require(margin_positive,"artisan recipe beats its same-day raw inputs in all 28 calendar quotes")
+    }
+}
+
+trade_artisan_flow_tests :: proc() {
+    for index in 3..<len(TRADE_RECIPES) {
+        recipe:=TRADE_RECIPES[index]
+        g:=new_game()
+        g.level=recipe.level-1
+        g.panel=.Processor
+        for m in recipe.materials {
+            if m.item!=.None { _=give(&g,m.item,2*m.count) }
+        }
+        bag:=g.inv
+        test_require(!craft(&g,recipe.output,2) && g.inv==bag,"artisan farm-level lock never consumes inputs")
+        g.level=recipe.level
+        m:=trade_menu(&g,TRADE_BATCH)
+        test_require(m.rows[index].item==recipe.output && m.rows[index].count==2 && m.rows[index].reason=="","artisan Shift batch previews two for the exact available ingredients")
+        view:=Trade_View{panel=.Processor,focus=-1}
+        trade_dispatch(&g,&view,&m,6,TRADE_BATCH,true,false,false,index)
+        empty_inputs:=true
+        for ingredient in recipe.materials {
+            if ingredient.item!=.None && g.inv[ingredient.item]!=0 { empty_inputs=false }
+        }
+        test_require(empty_inputs && g.inv[recipe.output]==2 && view.receipt.kind==.Craft && view.receipt.count==2 && view.receipt.total==0 && view.receipt.stock==2,"artisan craft atomically consumes its listed inputs and records the receipt")
+        g.panel=.Market
+        view={panel=.Market,filter=.Prepared,focus=-1}
+        m=trade_menu(&g,TRADE_BATCH,.Prepared)
+        q:=sell_price(&g,recipe.output)
+        before:=g.coins
+        trade_dispatch(&g,&view,&m,6,TRADE_BATCH,true,false,false,0)
+        test_require(m.count==1 && m.rows[0].item==recipe.output && g.coins==before+2*q && g.inv[recipe.output]==0 && view.receipt.unit==q && view.receipt.total==2*q,"artisan good appears under Prepared and sells at its quoted premium rate")
+    }
+}
+
+trade_hotbar_tests :: proc() {
+    g:=new_game()
+    g.panel=.Seeds
+    test_require(trade_hotbar_slot(&g,.Wheat_Seed)==1 && string(trade_menu(&g).rows[0].title)=="Wheat seed [key 2]","default seed row shows its actual numbered hotbar key")
+    test_require(trade_hotbar_slot(&g,.Wheat)==6 && trade_hotbar_slot(&g,.Moon_Plum_Seed)==-1 && string(trade_item_caption(&g,.Moon_Plum_Seed))=="Moon plum seed","bound feed gets its original key while unbound seed keeps its plain name")
+    g.day=22
+    g.level=2
+    g.coins=100
+    m:=trade_menu(&g)
+    view:=Trade_View{panel=.Seeds,focus=-1}
+    trade_dispatch(&g,&view,&m,6,1,true,false,false,4)
+    test_require(g.inv[.Snow_Turnip_Seed]==1 && trade_hotbar_slot(&g,.Snow_Turnip_Seed)==-1 && trade_seed_view_tip(&g,.None,view.receipt)!=nil,"first rare seed purchase suggests optional Bag assignment but never assigns itself")
+    test_require(hotbar_assign(&g,1,.Snow_Turnip_Seed),"rare hotbar binding fixture")
+    g.slot=1
+    m=trade_menu(&g)
+    test_require(string(m.rows[4].title)=="Snow turnip seed [key 2 equipped]" && string(m.rows[0].title)=="Wheat seed","seed captions follow rebind and equipped state without changing row identity")
+    test_require(m.rows[4].item==.Snow_Turnip_Seed && trade_seed_view_tip(&g,.Snow_Turnip_Seed,view.receipt)==nil,"bound seed hides the assignment tip and keeps its transaction ID")
+    test_require(hotbar_assign(&g,8,.Snow_Turnip_Seed),"duplicate hotbar binding fixture")
+    g.slot=8
+    test_require(string(trade_item_caption(&g,.Snow_Turnip_Seed))=="Snow turnip seed [key 9 equipped]","duplicate seed caption highlights the active key, not the first key")
+    g.level=0
+    g.panel=.Market
+    g.inv[.Wheat]=1
+    g.slot=6
+    view={panel=.Market,focus=-1}
+    m=trade_menu(&g)
+    test_require(string(m.rows[0].title)=="Wheat [key 7 equipped]" && trade_keep_advice(&g,.Wheat).spare==0,"reserved feed row shows the currently configured hotbar key")
+    before:=g.coins
+    trade_dispatch(&g,&view,&m,6,1,true,false,false,0)
+    test_require(g.inv[.Wheat]==0 && g.coins==before+sell_price(&g,.Wheat) && g.slot==6 && hotbar_at(&g,6)==.Wheat && selected_item(&g)==.Wheat,"selling the last reserved feed is allowed and leaves the equipment binding intact")
+}
+
+trade_quote_prices_tests :: proc() {
+    g:=new_game()
+    g.panel=.Market
+    g.day=7
+    g.clock=DUSK
+    g.inv[.Sunflower]=2
+    g.inv[.Wheat]=1
+    before:=g
+    p:=trade_quote_preview(&g,.Sunflower)
+    previous,next:=g,g
+    previous.day-=1
+    next.day+=1
+    test_require(p.item==.Sunflower && p.has_yesterday && p.yesterday==sell_price(&previous,.Sunflower) && p.today==sell_price(&g,.Sunflower) && p.next==sell_price(&next,.Sunflower),"quote preview matches all three live prices across a season boundary")
+    test_require(p.after_sleep && strings.contains(string(trade_quote_preview_label(p)),"After sleep (projected)"),"changed quote at night identifies next price as after sleep")
+    test_require(g.day==before.day && g.clock==before.clock && g.coins==before.coins && g.inv==before.inv && g.save_token==before.save_token,"quote preview neither advances nor trades nor changes save state")
+    g.day=1
+    g.clock=0
+    p=trade_quote_preview(&g,.Wheat)
+    test_require(!p.has_yesterday && !p.after_sleep && strings.contains(string(trade_quote_preview_label(p)),"Yesterday n/a"),"opening day does not fabricate a yesterday quote")
+    g.day=6
+    g.clock=DUSK
+    p=trade_quote_preview(&g,.Fertilizer)
+    test_require(p.item==.None && trade_quote_preview(&g,.Wheat_Seed).item==.None && trade_quote_preview(&g,.None).item==.None,"unsold inventory, seeds and no item never display a quote")
+    g.inv[.Fertilizer]=1
+    p=trade_quote_preview(&g,.Fertilizer)
+    if p.next==p.today { test_require(!p.after_sleep,"unchanged night quote does not pretend there is a sleep benefit") }
+}
+
+trade_quote_focus_tests :: proc() {
+    g:=new_game()
+    g.panel=.Market
+    g.inv[.Wheat]=2
+    g.inv[.Berry]=2
+    m:=trade_menu(&g)
+    view:=Trade_View{panel=.Market,focus=-1}
+    rect:=rl.Rectangle{0,0,770,516}
+    trade_focus_select(&view,&m,0,g.level)
+    hover_other:=rl.Vector2{40,182}
+    test_require(trade_quote_focus_item(&g,&view,&m,rect,6,0,hover_other)==.Wheat,"keyed quote follows focus even if the pointer is over a different product")
+    g.inv[.Wheat]=0
+    m=trade_menu(&g)
+    test_require(trade_quote_focus_item(&g,&view,&m,rect,6,0,{40,127})==.None,"removed focus never shows its replacement row's quote")
+    trade_focus_clear(&view)
+    test_require(trade_quote_focus_item(&g,&view,&m,rect,6,0,{40,127})==.Berry,"unfocused plot allows intentional row hover")
+    cash:=g.coins
+    chip:=trade_quote_chip(rect)
+    test_require(trade_quote_toggle(&view,rect,false,true,{chip.x+4,chip.y+4}) && view.show_quotes && g.coins==cash && g.inv[.Berry]==2,"mouse quote chip toggles read-only without a transaction")
+    test_require(trade_quote_toggle(&view,rect,true,false,{}) && !view.show_quotes,"Q restores the original reserve caption")
+}
+
 trade_tests :: proc() {
     trade_margin_tests()
     trade_transaction_tests()
@@ -873,7 +1455,29 @@ trade_tests :: proc() {
     trade_rare_tests()
     trade_sellout_focus_tests()
     trade_reordered_focus_tests()
+    trade_advice_tests()
+    trade_receipt_tests()
+    trade_filter_tests()
+    trade_scarcity_tests()
+    trade_artisan_margin_tests()
+    trade_artisan_flow_tests()
+    trade_hotbar_tests()
+    trade_quote_prices_tests()
+    trade_quote_focus_tests()
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

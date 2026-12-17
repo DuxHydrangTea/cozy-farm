@@ -13,6 +13,8 @@ hud_intercepts :: proc(g:^Game,p:rl.Vector2) -> bool {
     left:=hud_hotbar_left(w);top:=hud_bottom_top(h)
     if rl.CheckCollisionPointRec(p,{left,top,HUD_TOOLBAR_WIDTH,h-top-16}) {return true}
     if rl.CheckCollisionPointRec(p,{16,16,258,87}) || rl.CheckCollisionPointRec(p,{w-231,16,215,87}) {return true}
+    chip:=hud_profile_rect(g)
+    if chip.width>0 && rl.CheckCollisionPointRec(p,chip) {return true}
     if g.area==.Farm && rl.CheckCollisionPointRec(p,{(w-342)/2,16,342,47}) {return true}
     if label:=save_status_label(g); label!=nil {
         if rl.CheckCollisionPointRec(p,{16,112,f32(rl.MeasureText(label,15)+35),30}) {return true}
@@ -52,3 +54,4 @@ guide_badge_rect :: proc(g:^Game,h:f32) -> rl.Rectangle {
     if pinned {return {16,h-51,216,36}}
     return {16,h-51,105,31}
 }
+

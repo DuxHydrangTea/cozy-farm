@@ -29,11 +29,18 @@ pen_pos :: proc(beast: Beast) -> rl.Vector2 {
 
 
 FOUNTAIN_POS :: rl.Vector2{809,417}
-GAME_VERSION :: "0.9.0"
+GAME_VERSION :: "0.50.0"
 
 
 
 
 WALKING_SPEED :: f32(230)
+
+
+
+
+
+
+
 
 

@@ -37,13 +37,61 @@ Chọn cửa sổ 1920×1080: `.\cozy_farm.exe --width=1920 --height=1080`. Kíc
 | F2 | Chụp khung hình game, lưu PNG vào thư mục screenshots |
 | F3 | Bật/tắt chỉ số hiệu năng |
 | F7 | Bật/tắt giảm chuyển động |
-| Esc / B | Đóng bảng đang mở hoặc bật/tắt menu tạm dừng ngoài thế giới |
+| Esc hoặc B (tay cầm) | Đóng bảng đang mở; nếu đang chơi, mở menu tạm dừng |
 | F11 | Bật/tắt chế độ cửa sổ không viền |
 | F5 / F9 | Lưu / tải lại |
 | F6 | Xuất một bản sao tiến trình; không thay save chính |
 | F8 | Xem bản dự phòng; bấm lại theo nhắc trên màn hình để khôi phục |
 
 Thanh công cụ mặc định: **1** tay không, **2** hạt lúa mì, **3** hạt dâu, **4** hạt dưa, **5** hạt bí, **6** phân bón, **7** lúa mì, **8** dâu, **9** dưa. Chọn nông sản để cho ăn theo ý mình; nếu không chọn, game dùng thức ăn phù hợp trong túi hoặc lúa mì. **Shift + chuột trái** ở một số hàng cửa tiệm để mua/bán theo nhóm; số lượng hiện trên dòng giao dịch.
+
+## Chơi nhanh bằng tiếng Việt
+
+### Ngày đầu ở nông trại
+
+Trại mới có **24 xu và 6 hạt lúa mì**.
+
+1. Dùng **WASD** hoặc **phím mũi tên** để tới ruộng. Bấm **2** để chọn hạt lúa mì trên thanh công cụ mặc định. Bạn cũng có thể mở túi bằng **I**, chọn hạt rồi bấm **Enter**.
+2. Đứng cạnh ô trống và bấm **E** để gieo. Lúa mì chín sau khoảng **84 giây ban ngày** ở cấp đầu. Khi ô hiện dấu **+**, đứng cạnh ô đó và bấm **E** để thu hoạch.
+3. Đồng hồ trong game chạy từ **06:00 đến 23:59**. Trời tối lúc **20:00**, sau khoảng 8 phút chơi, và cây ngừng lớn. Đến cửa nhà sau chạng vạng, bấm **E** để ngủ. Nếu hiện bảng tổng kết, xác nhận để sang hôm sau.
+4. Bấm **C** để xem lịch gieo trồng. Để cất hoặc lấy đồ, đứng gần rương bên trái lối vào nhà rồi bấm **B**.
+
+### Đi chợ và giao hàng
+
+Đến cổng nông trại, nhấn `E` để sang thị trấn. Đứng gần **Harvest Market** rồi nhấn `E` để mở chợ. Dùng phím lên/xuống chọn dòng, nhấn `Enter` để bán 1 đơn vị. Giữ `Shift` khi nhấn `Enter` để bán tối đa 5 đơn vị, tùy số hàng và sức chứa của túi tiền. Nhấn `Q` trong chợ nếu chỉ muốn xem giá.
+
+Từ ngày 2, nhấn `G` để xem đơn giao hàng trong ngày. Đơn không bắt buộc. Nếu đủ hàng, đứng gần **Harvest Market** trong thị trấn và nhấn `Enter` hai lần trên bảng đơn để giao. Mỗi ngày chỉ giao được một đơn. Mở bảng không làm mất hàng.
+
+Nhấn `U` để xem lịch lễ hội và gợi ý theo mùa. Bảng này chỉ để xem, không mua bán. Gần rương ở nông trại, nhấn `B` để cất riêng hàng muốn giữ. Chợ, đơn giao hàng và xưởng chỉ dùng đồ trong túi; nếu đã cất rương thì nhớ lấy ra trước.
+
+### Điều khiển và tìm đường
+
+- **Bảng điều khiển:** Nhấn **F** hoặc **RB + B** khi đang chơi. **F1** hoặc **Start** mở Cẩm nang; **V** mở hướng dẫn nhập môn tiếng Việt. **Esc** hoặc nút **B** trên tay cầm đóng bảng đang mở. Ở cạnh nhà nông trại, **LB + B** mở rương, không phải bảng điều khiển.
+- **Ghim điểm đến:** Đóng Cẩm nang nếu đang mở, rồi nhấn **M** hoặc **X** để vào Bản đồ. Bấm vào biểu tượng địa điểm, hoặc dùng phím mũi tên rồi **Enter**. Với tay cầm, dùng **D-pad** rồi **A**. Bấm lại biểu tượng đã ghim hoặc nhấn **C** trong Bản đồ để bỏ ghim.
+- **Hiện đường đi:** Khi đã trở lại màn chơi, nhấn **N** hoặc **LB + X** để bật/tắt đường chấm dẫn đến điểm đang ghim. Đây chỉ là chỉ dẫn; nhân vật không tự di chuyển.
+- **Chọn đúng đối tượng ở gần:** Nhấn **Tab / Shift + Tab** để chọn lần lượt. Trên tay cầm, giữ **LB** rồi nhấn **A** để mở bảng chọn; dùng **LB/RB** để đổi mục. Bấm nút **Use**, nhấn **E/Enter** hoặc **A** để chỉ thao tác trên đối tượng đang chọn. **Esc/B** hủy.
+- **Tập chơi không đụng bản lưu:** Chạy `.\cozy_farm.exe --practice` trong PowerShell để mở các bài tập. Trong màn chơi tập, nhấn **P** hoặc **RB + A** để mở lại bảng bài tập. Chế độ tập không đọc hay ghi tiến trình nông trại.
+
+### Hiển thị và chụp ảnh
+
+- **Photo Studio:** Nhấn **O** để mở; **Tab** hoặc **RB** để đổi chủ thể; **T** hoặc **LB** để xem thử ánh sáng khác. Giờ trong game tạm dừng và không đổi khi thử ánh sáng. Nhấn **H** để ẩn hoặc hiện hướng dẫn; **F2** hoặc **A** lưu ảnh PNG không có giao diện vào thư mục `screenshots` trên máy.
+- **Dễ nhìn hơn:** Nhấn **Z** để bật hoặc tắt góc nhìn rộng, **F7** để bật hoặc tắt giảm chuyển động. Trong **F4**, chọn **High contrast** để tăng tương phản hoặc chọn **Tiếng Việt** để đổi ngôn ngữ cho một phần giao diện. Nhấn **V** để mở hướng dẫn tiếng Việt.
+- **Đổi cửa sổ:** Mặc định, game tạm dừng khi bạn chuyển sang cửa sổ khác. Khi quay lại, nhấn **Enter**, nút **A** hoặc nhấp chuột để tiếp tục. Muốn game vẫn chạy khi đổi cửa sổ, khởi động với `--keep-running-unfocused`.
+
+### Lưu tiến trình và hồ sơ
+
+Mặc định là hồ sơ chính. Dùng `--choose-farm` để chọn hoặc nhập tên; `--profile=garden` mở thẳng hồ sơ riêng `garden`.
+
+- **F5** lưu tiến trình. **F6** xuất bản sao riêng, giữ nguyên tệp chính và bản dự phòng.
+- **F8** kiểm tra bản dự phòng. Nếu có lời nhắc, nhấn **F8** lần nữa để khôi phục. Trò chơi kiểm tra lại trước khi ghi, không đè tệp chính còn tốt.
+- **F9** nạp lại bản lưu, có thể mất phần chưa lưu. **F10** xem hồ sơ hiện tại, không chuyển hồ sơ.
+- **F12** xem tình trạng bản lưu; **Tab/RB** đối chiếu phiên đang chơi, tệp chính và bản dự phòng. Bảng chỉ để xem; đóng bằng **F12** hoặc **Esc/B**.
+
+Trong **F4**, chọn **Save options on this computer / Lưu tùy chọn trên máy này** để ghi tùy chọn dùng chung giữa các hồ sơ, không phải tiến trình. Demo không đọc hay ghi tiến trình hoặc tệp tùy chọn; cài đặt chỉ áp dụng trong lượt này.
+
+Mở bản V1–V4 không sửa tệp. Lần đầu ghi V5 giữ nguyên bản cũ trong `.bak`; các lần lưu sau có thể thay bản dự phòng.
+
+Khi cập nhật mã qua Git, để nguyên `cozy-save.json` dù tệp đã được theo dõi; không đưa thay đổi tiến trình vào commit.
 
 ## Vòng chơi
 
@@ -154,3 +202,256 @@ Lệnh python tools/qa.py --round8 thêm replay Pause, ảnh menu ở 960×600, 
 Bộ QA python tools/qa.py --round9 dùng điều khiển mô phỏng qua vòng game thật để đi từ nhà tới ruộng, gieo sáu hạt, thu hoạch, đi qua cổng, bán một phần lúa, mua giống, quay về và ngủ tới sáng. Bài kiểm chỉ tăng nhanh thời gian chờ; nhân vật vẫn đi bộ qua địa hình, không dịch chuyển đến từng mục tiêu. Demo không lưu tiến trình. Kết quả có ảnh chợ và sáng hôm sau, cả hai 1280×720.
 
 Bản đóng gói --require-r9 kiểm đúng phiên bản 0.9.0 từ ZIP chỉ có EXE và README, với ba lệnh headless trong thư mục mới không có tài nguyên dự án hay save.
+
+## Lịch nông trại và kiểm tra save
+
+- **C** mở lịch, để xem mùa, lịch bán giống và các mốc thay đổi nông trại.
+- **F12** mở bảng sức khỏe tiến trình hoặc bản dự phòng. Xem bảng không thay file save.
+- Bộ kiểm thử R10 chụp bình minh, ban ngày, chạng vạng và nửa đêm; kiểm hai menu ở 720p lẫn cửa sổ 960×600.
+
+## Kiểm thử qua đêm và tiếp tục từ checkpoint
+
+Chạy từ thư mục bản thử hoặc thư mục mã nguồn đã chứa các công cụ này. Bước đầu mặc định chỉ kiểm thử không mở game, không đóng gói:
+
+~~~powershell
+python tools/overnight.py --checkpoint r10-night --deadline 2026-12-18T06:00:00+07:00
+~~~
+
+Khi máy sẵn sàng cho các cửa sổ thử ngắn, tiếp tục từ lần kiểm trước. Chỉ thêm --package nếu muốn dựng ZIP thử sau khi tất cả kiểm tra đạt:
+
+~~~powershell
+python tools/overnight.py --resume r10-night --allow-graphics --package
+python tools/overnight.py --status r10-night
+~~~
+
+Checkpoint và log nằm trong qa-results/overnight/. Khóa dùng chung giúp các runner có hỗ trợ khóa không tranh cùng một phiên đồ họa. Tránh đồng thời chạy bộ test cũ không có khóa. Nếu máy không có phiên đồ họa, kết quả headless vẫn dùng để chẩn đoán nhưng không được xem là bản phát hành. Công cụ giữ lỗi và log của mỗi lần chạy; các tệp mã nguồn, công cụ, mẫu và README phải giữ nguyên để dùng lại kết quả cũ.
+
+Mỗi đợt kiểm tra viết và mở save giả trong thư mục mới dưới qa-results/, không dùng save trong thư mục chơi. ZIP chỉ gồm EXE và README; trước khi tạo bản thử, công cụ kiểm phiên bản, mã kiểm toàn vẹn và chạy lại ba lệnh headless từ đúng hai tệp đã giải nén. Không tự thay file chạy trong dự án chính.
+
+## Tùy chọn nhìn và ủ phân
+
+**F4** mở tùy chọn hiển thị; tương phản cao, giảm chuyển động, góc rộng và chỉ số FPS có thể đổi ngay. Chỉ nút lưu tùy chọn mới ghi cozy-options.json, tách khỏi tiến trình nông trại. Demo không ghi tùy chọn.
+
+Gần xưởng, nhấn **K** để ủ nông sản dư thành phân bón. Mỗi công thức hiển thị số nguyên liệu cần và lượng phân nhận được; hãy giữ lúa cho chuồng. Có thể giữ Shift hoặc cò phải để làm theo nhóm khi đủ nguyên liệu.
+
+Bộ QA --round11 kiểm tệp tùy chọn riêng, thử K/F4 bằng input thật, chụp hai bảng ở 720p/960×600 và tương phản cao ở 720p/1080p. Đóng gói --require-r11 yêu cầu các ca đó và chạy lại 0.11.0 từ ZIP sạch.
+
+## Đồ chế biến mới và tiến trình V3
+
+Xưởng và bảng hướng dẫn món chế biến cho xem các món mới từ cây trồng và sản phẩm nông trại. Công thức và số lượng hiển thị trong game; xem hướng dẫn không trừ nguyên liệu hay tiền.
+
+Bản này đọc V1 hoặc V2 mà không sửa khi mở. Khi bấm lưu bằng bản mới, file chính được ghi theo V3 và giữ nguyên byte của bản cũ ở .bak. Các tùy chọn hiển thị vẫn nằm ngoài file tiến trình. Bộ QA --round12 thử cả V1→V3 và V2→V3 bằng hai tiến trình riêng trên mẫu tổng hợp, rồi chụp bảng món ở 720p/960×600. Bật --require-r12 để yêu cầu toàn bộ kiểm tra trên và bản ZIP 0.12.0.
+
+## Gán nhanh dụng cụ và hạt hiếm
+
+Mở túi, chọn một hạt giống, loại thức ăn phù hợp hoặc phân bón rồi giữ **Shift** và bấm **2–9** để gán vào ô tương ứng. Trên tay cầm, giữ cò phải và bấm A/Cross để gán vào ô đang chọn. Ô 1 luôn là tay không. Gán không làm mất vật phẩm. **Backspace** trong túi đưa thanh về mặc định.
+
+Nếu muốn giữ cách bố trí cho lần mở sau, lưu tùy chọn trong **F4**. Đây là tùy chọn V2 riêng, không làm đổi định dạng tiến trình V3. Demo không ghi tùy chọn. Bộ --round13 kiểm in-game các thao tác trên, chụp túi đã gán ở 720p/960×600 và xác minh chính xác mẫu tùy chọn của phiên bản tương lai không bị sửa. --require-r13 kiểm tiếp bản ZIP 0.13.0.
+
+## Hồ sơ nông trại (0.14)
+
+Mở trò chơi như cũ để dùng hồ sơ chính `cozy-save.json`. Muốn tách một lượt chơi, mở `.\cozy_farm.exe --profile=greenhouse` trong PowerShell. Tên dùng từ 1 đến 24 ký tự, chỉ gồm chữ thường a-z, số và dấu gạch nối. Tên `main` vẫn chỉ hồ sơ chính; tên sai sẽ bị từ chối trước khi mở cửa sổ.
+
+Tiến trình (V3), bản dự phòng và bản sao của mỗi hồ sơ có tên tách riêng dưới `profiles/`; tùy chọn hiển thị vẫn dùng chung. **F10** mở tổng quan chỉ đọc về luống, chuồng và túi; **F12** xem tình trạng lưu của hồ sơ hiện tại. Demo không đọc hoặc tạo tiến trình.
+
+Bộ QA `--round14` thử tên sai, đường dẫn chuyển hướng, hai lần thoát thật với hồ sơ mẫu độc lập, bản dự phòng giữ nguyên byte, và giao diện 720p/960x600. `--require-r14` yêu cầu toàn bộ bộ kiểm thử và bản ZIP phiên bản 0.14.0.
+
+## Hướng dẫn tiếng Việt (0.15)
+
+Nhấn **V** khi đang chơi để mở hướng dẫn có dấu. Ba mục **Ngày đầu**, **Chợ và xưởng**, **Lưu và hồ sơ** giải thích trồng và thu hoạch lứa đầu, mua bán và chế biến, cùng cách lưu, xem tình trạng và xuất bản sao. Dùng phím trái/phải hoặc bấm tên mục để đổi mục; **V** hoặc **Esc/B** để đóng. Hướng dẫn mở riêng và không đổi tiến trình. Dùng **F4** để bật tiếng Việt cho các phần giao diện đã dịch.
+
+Bộ QA --round15 kiểm phím mở/đóng, ba mục, bề rộng và dấu tiếng Việt, tách biệt file lưu, và sáu ảnh gốc 720p/960x600. --require-r15 yêu cầu toàn bộ kiểm thử và bản ZIP phiên bản 0.15.0.
+
+## Góc chụp ảnh Photo Studio (0.16)
+
+Nhấn **O** ngoài các bảng để mở Photo Studio. Di chuyển góc nhìn bằng WASD, phím mũi tên hoặc cần điều khiển. Cuộn chuột để thu phóng; **Tab/RB** chọn điểm ngắm, **T/LB** đổi ánh sáng xem trước, **H** ẩn hay hiện khung ngắm. **O**, **Esc** hoặc **B** quay về góc nhìn cũ. Trò chơi không chạy giờ nông trại trong chế độ này.
+
+Chỉ khi bấm **F2/A** trong Studio mới lưu một PNG không dính khung ngắm trong thư mục screenshots của bạn. Ảnh Studio có chữ studio trong tên; **F2** ngoài Studio vẫn chụp như cũ. Tất cả ảnh đều lưu cục bộ, không gửi đi và không đổi tiến trình.
+
+Bộ QA --round16 kiểm tên ảnh không ghi đè, từ chối đường dẫn chuyển hướng, chụp ảnh thật khi thao tác, và khung ngắm/bản sạch ở 720p/960x600. --require-r16 kiểm bản ZIP 0.16.0.
+
+## Lễ hội cuối mùa (0.17)
+
+Nhấn **U** hoặc giữ **LB** rồi bấm **RB** từ cảnh chơi để xem bảng lễ hội. Lễ hội diễn ra ở đài phun nước trong thị trấn vào ngày 7 của mỗi mùa, từ 09:30 đến trước 18:15 giờ trong game. Bảng mở được cả ngoài ngày lễ. Xem lịch, lời nhắc trồng trọt và thông tin chợ mà không tốn phí, mua bán hay đổi giá. **U** hoặc **Esc/B** để đóng.
+
+Bộ QA --round17 kiểm giờ mở/đóng, bốn mùa và vòng lặp qua đông; thử bảng chỉ đọc và chụp quảng trường, bảng xuân và bảng đông ở 720p/960x600. --require-r17 kiểm bản ZIP 0.17.0.
+
+## Đơn giao hàng hằng ngày (0.18)
+
+Từ ngày 2, nhấn **G** để xem đơn giao hàng tùy chọn. Bảng cho biết mặt hàng, số lượng và tiền nhận. Đến quầy Harvest Market trong thị trấn với đủ hàng, bấm **Enter/A** để xem lại, rồi bấm lần nữa mới giao. Không tốn hàng khi chỉ xem. Mỗi ngày chỉ giao một lần, và không bắt buộc tham gia. **F5** lưu sau khi giao; gốc và bản dự phòng tuân theo hồ sơ hiện tại.
+
+Tiến trình hiện dùng V4 để ghi ngày giao gần nhất. Mở file V1, V2 hoặc V3 không ghi đè; khi lưu V4 lần đầu, bản cũ được giữ nguyên byte trong .bak. Tùy chọn hiển thị vẫn là V2.
+
+Bộ QA --round18 kiểm ba bước đơn hàng (sẵn sàng, xác nhận, đã giao) ở 720p/960x600, đổi hàng và tiền đúng mức, từ chối giao trùng ngày và chuyển V1/V2/V3 sang V4. --require-r18 kiểm bản ZIP 0.18.0.
+
+## Đường đi bộ đến điểm ghim (0.19)
+
+Mở **M** và ghim nơi muốn tới. Nhấn **N** trong cảnh chơi để bật hoặc tắt dãy chấm chỉ đường. Dãy chấm đi vòng qua vật cản, chỉ tới cổng nếu đích ở khu bên kia và sẽ tính lại sau khi bước qua. Chỉ đường không tự di chuyển nhân vật. Nếu không tìm được lối, điểm ghim vẫn ở trên bản đồ.
+
+Dãy chấm chỉ tồn tại trong lượt đang chơi, không ghi vào tiến trình V4. Bộ QA --round19 kiểm đường vòng qua nhà, ao, quầy và đài phun; kiểm bật/tắt chỉ đường, qua cổng, giữ nguyên file lưu, và so ảnh cùng cảnh có/không có dãy chấm ở 720p/960x600. --require-r19 kiểm bản ZIP 0.19.0.
+
+## Rương đồ cạnh nhà (0.20)
+
+Đứng gần rương cạnh nhà nông trại, nhấn **B** (tay cầm: **LB + B**). Dùng **Tab/RB** đổi nhóm, **trái/phải** chọn cất/lấy, **Q/LB** chọn 1, tối đa 5 hoặc tối đa có thể chuyển. Xem trước số lượng rồi bấm **Enter/A** (hoặc bấm nút chuyển) mới di chuyển. Rương chứa tối đa 999 mỗi mặt hàng và tách riêng với túi; trồng, cho ăn, nấu và bán vẫn lấy đồ trong túi. **Esc** hoặc **B trên tay cầm** đóng bảng, **F5** lưu; Demo không lưu.
+
+Tiến trình V5 thêm nội dung rương và giữ riêng cho mỗi hồ sơ. Tiến trình V1–V4 mở với rương trống, không ghi đè khi mở; khi bấm lưu theo V5, bản gốc cũ giữ nguyên trong .bak. QA --round20 kiểm hai hồ sơ rương độc lập, lưu/mở lại trong tiến trình riêng và cảnh/cất/lấy ở 720p/960x600. --require-r20 kiểm bản ZIP 0.20.0.
+
+## Chọn rõ mục tiêu tương tác (0.21)
+
+Nhấn **Tab** ngoài các bảng (tay cầm: **LB + A**) để hiện Focus Assist. Chỉ các mục tiêu trong tầm mới xuất hiện. **Tab/Shift+Tab** hoặc **RB/LB** để chuyển mục tiêu. Vạch vàng và tên trên bảng cho biết bạn sắp tương tác với gì. **Enter/E** hoặc **A** dùng mục tiêu hiện tại; **Esc/B** hủy. Duyệt danh sách không sử dụng đồ. Nếu đang giữ Shift, xác nhận vẫn chỉ tương tác với đúng một mục tiêu.
+
+Vị trí đang chọn và bảng Focus Assist không được lưu. QA --round21 kiểm khoảng cách, nhãn, hủy, xác nhận chính xác và tiến trình V5 không bị thay đổi khi chỉ xem. Hai cỡ ảnh 720p/960x600 xác minh vạch đánh dấu chuyển đúng hai ô và biến mất khi hủy. --require-r21 kiểm bản ZIP 0.21.0.
+
+## Kiểm tra khung hình ngoài màn hình (0.22)
+
+Trò chơi bỏ qua một số cảnh vật nằm hẳn ngoài khung nhìn. Vật cản và cách chơi không đổi; không cần bật cài đặt nào. --round22 chụp cặp ảnh trước/sau của nông trại, thị trấn có lễ hội, và ban đêm ở chế độ tương phản cao. Bộ kiểm tra đối chiếu từng pixel ở cả 720p và 960x600. --require-r22 yêu cầu cả hai mức phân giải và bản ZIP 0.22.0.
+
+## Xem tình trạng vật nuôi (0.23)
+
+Nhấn **Y** từ cảnh chơi (tay cầm: **RB + Y**) để mở bảng chăm sóc. Dùng mũi tên lên/xuống hoặc bấm theo loài để xem số con đói, đang cho sản phẩm, có thể thu hoạch và điều kiện mở chuồng. Bảng kiểm thức ăn trong **túi** (không tính rương), chỗ trống để nhận cả sản phẩm lẫn phân bón, và liệu vật nuôi làm xong trước khi trời tối hay phải chờ sáng.
+
+Bảng chỉ đọc, không cho ăn hoặc thu hoạch tự động. Đến đúng chuồng hoặc tổ ong và bấm **E** để thao tác; **Y** hoặc **Esc/B** để đóng bảng. QA --round23 kiểm dự báo, thực phẩm, sức chứa, vị trí chuồng và tiến trình V5 không đổi khi xem; chụp cảnh sẵn sàng/sáng mai/khóa ở 720p và 960x600. --require-r23 kiểm bản ZIP 0.23.0.
+
+## Giao diện tiếng Việt tùy chọn (0.24)
+
+Giao diện mặc định vẫn là tiếng Anh. Mở **F4**, chọn **Interface language / Tiếng Việt** để xem ngay các phần đã dịch, gồm bảng HUD, tùy chọn, tạm dừng và các tiêu đề lịch/chợ. Có thể chuyển lại ngay; chỉ chọn **Lưu tùy chọn trên máy này** mới ghi vào cozy-options.json. Một số nội dung game vẫn bằng tiếng Anh. Hướng dẫn **V** vẫn mở riêng.
+
+Tùy chọn hiện dùng V3, giữ được các cài đặt và phím tắt cũ. Ngôn ngữ không nằm trong tiến trình V5 và không đổi hồ sơ nông trại. QA --round24 kiểm tùy chọn cũ, xác nhận lưu riêng và 12 ảnh giao diện. --require-r24 kiểm bản ZIP 0.24.0.
+
+## Nông trại tập chơi (0.25)
+
+Mở từ PowerShell bằng `.\cozy_farm.exe --practice`. Có bốn bài tập: gieo và thu hoạch; bán đồ tại chợ; về nhà và xem lại việc còn dang dở trước khi ngủ; cho gà ăn và thu trứng. Trong màn chơi tập, nhấn **P** hoặc **RB+A** để mở lại bảng. Nhấn **Enter/A** hoặc bấm bài để bắt đầu; chỉ khi bắt đầu hoặc chơi lại bài, nông trại mẫu mới được đặt lại.
+
+Chế độ này không đọc, ghi hoặc xuất tệp tiến trình, không đọc hay ghi tệp tùy chọn và không kết hợp với `--profile`. Bấm **P** trong lượt chơi bình thường không chuyển sang tập chơi. QA --round25 kiểm tra nguyên byte tệp mẫu, 4 bài tập, lệnh sai bị chặn và ảnh 720p/960x600. --require-r25 kiểm bản ZIP 0.25.0.
+
+## Tra cứu phím trong trò chơi (0.26)
+
+Nhấn **F** từ cảnh chơi (tay cầm: **RB + B**) để xem bảng phím. Bốn mục gồm di chuyển, nông trại, thị trấn, và lưu/tùy chọn. Dùng trái/phải, **Tab**, **LB/RB** hoặc bấm tên mục để chuyển; **F** hoặc **Esc/B** để đóng.
+
+Đây chỉ là bảng tra cứu, không thao tác lên nông trại. Trong lúc mở bảng, **F5/F6/F8/F9** không lưu, xuất, khôi phục hay tải lại. QA --round26 kiểm thao tác bàn phím, phạm vi của các phím và bốn mục ở 720p/960x600. --require-r26 kiểm bản ZIP 0.26.0.
+
+## Khi hai cửa sổ cùng ghi lưu (0.27)
+
+Các bản game hỗ trợ tính năng này trong cùng phiên Windows không ghi đồng thời. Nếu bạn gặp thông báo cửa sổ khác đang ghi, hãy chờ cửa sổ đó xong rồi thử lại. Khi bản gốc đã thay đổi, bản đang mở không ghi đè lên bản mới; xem **F12** để kiểm tra. Tùy chọn V3 và tiến trình V5 vẫn tách riêng.
+
+QA --round27 chạy hai tiến trình Windows thật trên mẫu thử: đang bận không đổi byte hay tạo .bak; khi hết bận, ghi mới giữ nguyên bản trước và từ chối lượt ghi đã cũ. Cơ chế này không đồng bộ giữa các máy, hoặc với các bản game chưa hỗ trợ. --require-r27 kiểm bản ZIP 0.27.0.
+
+## Kiểm thử các thao tác liên quan nhau (0.28)
+
+Bản này không thêm thao tác chơi. Nó thêm 20 bài kiểm tra cách gieo trồng, chợ, chỉ đường, lưu và góc nhìn phối hợp với nhau. Các bài chạy không mở cửa sổ, không ghi tiến trình hay tùy chọn và cũng nằm trong bộ --test. --round28 kiểm chính xác 20 tình huống và --require-r28 kiểm bản ZIP 0.28.0.
+
+## Tạm dừng khi chuyển cửa sổ (0.29)
+
+Khi rời cửa sổ game ở lượt chơi thường, thời gian và thao tác tạm dừng. Quay lại, thả phím di chuyển rồi bấm **Enter/A** hoặc nhấp chuột thêm lần nữa để tiếp tục. Cú bấm quay lại không vừa tiếp tục vừa thực hiện thao tác khác. Nếu đang xác nhận giao hàng, khôi phục hoặc chụp ảnh, hãy làm lại bước xác nhận sau khi trở về. Thêm --keep-running-unfocused khi chạy game nếu muốn nông trại vẫn chạy khi đang ở cửa sổ khác.
+
+QA --round29 kiểm trạng thái rời cửa sổ/quay lại/tiếp tục bằng trạng thái mô phỏng, không giành quyền điều khiển cửa sổ hệ thống. --require-r29 kiểm bản ZIP 0.29.0.
+
+## Focus Assist: chỉ hiện mục tiêu đang chọn (0.30)
+
+Khi bật Focus Assist, game chỉ đánh dấu mục tiêu bạn đang chọn và hiện thao tác sẽ thực hiện. Các nút trên thẻ bấm được bằng chuột; bấm ra ngoài không thay đổi nông trại. Nếu mục tiêu không còn trong tầm, **Use** không tự chuyển sang mục khác. Khi đóng thẻ, dấu nhắc tương tác thường hiện lại.
+
+QA --round30 so ảnh cùng góc nhìn trước và sau khi tắt Focus ở 720p/960x600, kiểm vạch vàng duy nhất và nút dùng bấm được. --require-r30 kiểm bản ZIP 0.30.0.
+
+## Kiểm tra tổ hợp nút tay cầm (0.31)
+
+Bản này bổ sung 20 bài kiểm tra tay cầm mô phỏng trong cửa sổ game. Ví dụ, **LB+B** gần nhà chỉ mở rương thay vì Pause, **LB+Y** mở đơn giao hàng thay vì túi, và **RB+B** mở bảng tra cứu. Các bài cũng kiểm tắt tay cầm, không đổi tiến trình và không tạo ảnh hay tùy chọn. Không khẳng định đã thử trên thiết bị tay cầm thật. --round31 kiểm cả 20 thao tác; --require-r31 kiểm bản ZIP 0.31.0.
+
+## Chọn hồ sơ trước khi vào game (0.32)
+
+Chạy `.\cozy_farm.exe --choose-farm` để mở bảng chọn nông trại. **Main farm** là hồ sơ chính. Dùng lên/xuống hoặc bấm để chọn; **Tab/RB** chuyển sang ô nhập tên, dùng 1–24 chữ a-z, số hoặc dấu gạch nối. **Enter/A** mới vào nông trại; **Esc/B** thoát mà không mở tiến trình. Danh sách chỉ hiện tên và có giới hạn; nếu bạn biết tên hồ sơ, có thể nhập trực tiếp.
+
+Lệnh --choose-farm không kết hợp với --profile, --demo hoặc --practice. Mỗi hồ sơ có bản lưu và dự phòng riêng. QA --round32 kiểm chọn tên, từ chối đường dẫn chuyển hướng, thoát không lưu và ba ảnh của bảng chọn ở cả hai kích thước. --require-r32 kiểm bản ZIP 0.32.0.
+
+## So sánh bản lưu chính và dự phòng (0.33)
+
+Mở **F12**, bấm **Tab/RB** để so sánh lượt đang chơi, bản lưu chính và dự phòng. Bảng cho biết ngày, cấp, tiền, mảnh đất đã gieo, vật nuôi, túi, rương và lần giao hàng. Dữ liệu không hợp lệ không hiện số liệu. Bảng chỉ đọc, không lưu, xuất, khôi phục hay tải lại. Bấm **Tab/RB** để về tóm tắt hoặc **F12/Esc/B** để đóng.
+
+QA --round33 kiểm 17 quy tắc dữ liệu, 6 thao tác và sáu ảnh tổng cộng ở 720p/960x600. --require-r33 kiểm bản ZIP 0.33.0.
+
+## Đối chiếu nhịp khung hình (0.34)
+
+Không có thay đổi cách chơi. Trong mã nguồn, tools/pace_compare.py có thể đo A/B/A: bản đối chứng, bản cần kiểm tra, rồi đối chứng lại. --verify-only chỉ đối chiếu báo cáo và mã băm của tệp, không mở game. Kết quả chẩn đoán không thay cho kiểm thử phát hành, và không tự xác định nguyên nhân.
+
+QA --round34 kiểm logic báo cáo, dữ liệu đo, ảnh, nguồn gốc và từ chối tệp bị sửa. --require-r34 kiểm bản ZIP 0.34.0.
+
+## Giữ nhịp khung hình trên Windows (0.35)
+
+Game dùng bộ hẹn giờ của riêng ứng dụng nếu Windows hỗ trợ, và quay về giới hạn Raylib nếu không. Game không đổi cài đặt Windows. Bấm **F3** xem chế độ App timer/Raylib cap. Mục tiêu 60 FPS không phải cam kết trên mọi máy.
+
+QA --round35 kiểm 14 quy tắc thời gian và ghi lại bộ hẹn giờ thực tế trên hai lần đo 240/600 khung ở 1080p. Ngưỡng giữ nguyên: FPS trung bình tối thiểu 57, p95 tối đa 24 ms. --require-r35 kiểm bản ZIP 0.35.0.
+
+## Kiểm tra thao tác chuột (0.38)
+
+QA --round38 thêm 20 thao tác chuột mô phỏng ở nông trại, chợ, bản đồ, bảng lưu và góc nhìn. Bài kiểm chứng chỉ thao tác đúng mục tiêu, không bấm xuyên bảng và không ghi tệp. --require-r38 kiểm bản ZIP 0.38.0.
+
+## Xem trước giá bán ở chợ (0.39)
+
+Mở **Harvest Market** và bấm **Tab/RB** để xem giá bán hôm nay và sáu ngày tiếp theo. Dùng trái/phải để chọn mặt hàng. Bảng phân biệt vụ gieo với giá bán của hàng đã thu hoạch, không bán hàng hay đổi giờ. Dùng **Esc/B** để về chợ. Giá chợ khác với tiền thưởng giao hàng.
+
+QA --round39 kiểm 23 quy tắc giá, mùa vụ và tiến trình; 6 thao tác và sáu ảnh ở 720p/960x600. --require-r39 kiểm bản ZIP 0.39.0.
+
+## Thêm bảng tiếng Việt (0.40)
+
+Chọn **Tiếng Việt** trong **F4** để xem thêm nội dung dịch trong rương, chăm sóc vật nuôi, tra cứu phím, so sánh bản lưu và giá chợ. Chỉ chọn **Lưu tùy chọn trên máy này** nếu muốn giữ cài đặt. Tiếng Anh vẫn là mặc định; thay đổi ngôn ngữ không đổi tiến trình.
+
+QA --round40 kiểm 34 quy tắc chữ và bố cục, 10 ảnh giao diện và không ghi tệp trong lúc chụp. --require-r40 kiểm bản ZIP 0.40.0.
+
+## Giảm tải khi rời cửa sổ (0.41)
+
+Nếu game đang tạm dừng vì bạn chuyển sang cửa sổ khác, mục tiêu vẽ giảm xuống 30 FPS. Quay lại cửa sổ sẽ khôi phục mục tiêu 60 FPS; nông trại vẫn đợi bạn xác nhận tiếp tục. Dùng **--keep-running-unfocused** để giữ cách chơi khi đổi cửa sổ. Đây là mục tiêu, không phải cam kết tốc độ đo được.
+
+QA --round41 kiểm 16 quy tắc chuyển nhịp và giữ nguyên hai lần đo native mục tiêu 60 FPS. --require-r41 kiểm bản ZIP 0.41.0.
+
+## Việt hóa màn bắt đầu và bảng xem nhanh (0.42)
+
+Tùy chọn **Tiếng Việt** bổ sung bảng tập chơi, đơn giao hàng, lễ hội và tình trạng bản lưu. Trong màn **--choose-farm**, nhấn **F4** hoặc bấm nút ngôn ngữ để xem tiếng Việt tạm thời. Việc này không chọn nông trại, mở bản lưu hay ghi tùy chọn.
+
+QA --round42 kiểm 23 quy tắc và 10 ảnh chính xác ở 720p/960x600. --require-r42 kiểm bản ZIP 0.42.0.
+
+## Ghim đích từ bảng đang xem (0.43)
+
+Trong bảng giao hàng, lịch, chăm sóc vật nuôi hoặc kho đồ chế biến, nhấn **P** hoặc bấm nút ghim để đánh dấu đích trên bản đồ. Lịch ưu tiên ô trồng loại cây đang chọn đã lớn nhất, hoặc ghim ruộng nếu chưa trồng. Ghim không di chuyển nhân vật, giao hàng hay lưu; **N** vẫn bật/tắt chỉ đường.
+
+QA --round43 kiểm 18 quy tắc, 5 thao tác và sáu ảnh ở hai kích thước. --require-r43 kiểm bản ZIP 0.43.0.
+
+## Xem lại trước khi cất đồ giao hàng (0.44)
+
+Nếu cất đồ vào rương sẽ làm thiếu hàng cho một đơn đang đủ, lần bấm đầu chỉ hiện cảnh báo. Xem lại rồi bấm xác nhận lần nữa nếu vẫn muốn cất đúng số đó. Đổi món, số lượng hoặc đóng rương sẽ hủy xác nhận cũ. Cất hàng dư và lấy đồ vẫn một lần bấm; bảng không hủy đơn hay tự lưu.
+
+QA --round44 kiểm 24 quy tắc, 6 thao tác và bốn ảnh cảnh báo/xác nhận ở hai kích thước. --require-r44 kiểm bản ZIP 0.44.0.
+
+## Thử bầu trời trong Photo Studio (0.45)
+
+Mở **O**, nhấn **Y** để đổi giữa thời tiết thật, nắng, nhiều mây, mưa và tuyết lất phất. Bấm **H** để ẩn hoặc hiện hướng dẫn. Mầu trời xem trước không đổi thời tiết, lịch hay giá bán của nông trại. Chỉ thoát xem thử không tạo ảnh.
+
+QA --round45 kiểm 16 quy tắc, 6 thao tác và sáu ảnh so sánh khung cảnh. --require-r45 kiểm bản ZIP 0.45.0.
+
+## Tìm đồ trong túi (0.46)
+
+Mở túi bằng **I** hoặc **Y**, rồi nhấn **F**, **LB+X** hoặc bấm nút **Tìm/Find**. Nhập tên tiếng Anh hoặc tiếng Việt có dấu hay không dấu, ví dụ `lua mi`. Bấm một kết quả để chọn; nhấn **Enter/A** hoặc bấm **Hiện trong túi/Show in Bag** để về đúng dòng trong túi mà không trang bị. **Esc/B** quay lại túi. Đồ chỉ nằm trong rương không xuất hiện.
+
+QA --round46 kiểm 24 quy tắc tìm, 6 thao tác và sáu ảnh ở 720p/960x600. --require-r46 kiểm bản ZIP 0.46.0.
+
+## Chữ lớn cho hướng dẫn tiếng Việt (0.47)
+
+Mở hướng dẫn bằng **V**, nhấn **Tab/RB** hoặc bấm nút cỡ chữ để đổi cỡ. Khi dùng chữ lớn, nhấn lên/xuống, cuộn chuột hoặc bấm nút lật trang; trái/phải hoặc bấm tên mục để đổi mục. **V** hoặc **Esc/B** để đóng. Cỡ chữ và trang đang đọc chỉ dùng trong phiên, không ghi vào tiến trình hay tùy chọn.
+
+QA --round47 kiểm 24 quy tắc, 6 thao tác và sáu ảnh; có mẫu chương chật vừa hai trang. --require-r47 kiểm bản ZIP 0.47.0.
+
+## Tổng kết nhật ký theo ngày (0.48)
+
+Nhấn **L** (tay cầm: **Back/Select**) để mở Nhật ký, rồi nhấn **T/RB** hoặc bấm **Tổng kết/Summary**. Dùng phím trái/phải, **D-pad** hoặc bấm chuột vào **Hôm nay/Hôm qua** để chọn ngày; **Hôm qua** chỉ dùng được từ ngày 2. Nhấn **T/RB**, **Esc/B** hoặc bấm nút **X** để quay lại danh sách nhật ký với bộ lọc đang dùng.
+
+Bảng chỉ cộng các mục của ngày đã chọn còn trong nhật ký phiên này: tiền thu/chi, thay đổi trong túi, lượt qua cổng, nghỉ và thay đổi cấp hoặc mùa. Với rương, sổ chỉ ghi thay đổi trong túi khi thực sự cất hoặc lấy đồ; xem trước hay hủy không tạo mục. Khi nhật ký ghi đè mục cũ, số liệu có thể không đầy đủ. Không có mục ghi nhận không có nghĩa là nông trại không hoạt động. Xem bảng không đổi giờ, đồ trong túi hay bản lưu.
+
+## Nút đóng dùng chung / Close buttons (0.49)
+
+Bấm **X** ở góc trên bên phải để đóng bảng tra cứu phím, lịch gieo, chăm sóc vật nuôi, hướng dẫn **V** hoặc một trong hai bảng **F12**. Trong bảng xem giá, **X** chỉ quay lại quầy Harvest Market. Bấm chỗ khác không đóng các bảng này; các phím tắt cũ vẫn dùng được.
+
+Click the top-right **X** to close Controls, Planting Calendar, Animal Care, the **V** guide, or either **F12** view. In Market Outlook, **X** returns to the Market. Clicking elsewhere does not dismiss these panels; existing shortcuts still work.
+
+## Thay đổi nội bộ khi vẽ / Rendering internals (0.50)
+
+Game dùng chung kết quả tìm mục tiêu dưới con trỏ trong mỗi khung hình và tính vị trí vẽ vật nuôi trong một lượt, không đổi trạng thái của chúng. Sáu cảnh đã được đối chiếu ở 960×600 và 1280×720: ảnh trước và sau khớp từng điểm ảnh. Bạn không cần đổi cài đặt; thay đổi này không cam kết một mức tăng FPS.
+
+The renderer shares one pointer-pick result per frame and computes animal draw positions in one pass without changing animal state. Six scenes produced identical before-and-after pixels at 960×600 and 1280×720. No setting changes are needed, and no specific FPS gain is claimed.

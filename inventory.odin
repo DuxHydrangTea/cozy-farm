@@ -10,19 +10,32 @@ BAG_SOFT :: rl.Color{228,219,192,255}
 bag_rect :: proc() -> rl.Rectangle {
     return {f32(rl.GetScreenWidth()-622)/2,f32(rl.GetScreenHeight()-474)/2,622,474}
 }
-bag_slot :: proc(item:Item) -> int {
-    for tool,i in TOOL_ITEMS {if item==tool {return i}}
+bag_slot :: proc(g:^Game,item:Item) -> int {
+    for i in 0..<len(TOOL_ITEMS) {if item==hotbar_at(g,i) {return i}}
     return -1
 }
 bag_row :: proc(panel:rl.Rectangle,i:int) -> rl.Rectangle {
     r:=(i-1)%BAG_ROWS_PER_PAGE
     return {panel.x+23+f32(r%2)*295,panel.y+81+f32(r/2)*32,282,29}
 }
-bag_equip_possible :: proc(item:Item) -> bool {return bag_slot(item)>=0 || seed_crop(item)!=.None || feed_crop(item)}
+bag_equip_possible :: proc(item:Item) -> bool {return hotbar_eligible(item)}
 bag_close :: proc(panel:rl.Rectangle) -> rl.Rectangle {return {panel.x+566,panel.y+21,33,30}}
+bag_page_caption_pos :: proc(panel:rl.Rectangle) -> rl.Vector2 {return {panel.x+24,panel.y+57}}
+bag_reset_button :: proc(r:rl.Rectangle)->rl.Rectangle {return {r.x+516,r.y+407,82,22}}
+bag_bind :: proc(s:^Session,i:int,item:Item) {
+    if hotbar_assign(&s.game,i,item) {
+        s.game.slot=i;s.game.tool_pin=.None;s.settings_saved=false
+        tell(&s.game,"Hotbar slot assigned. Save preferences in F4 to keep the layout.")
+    } else {tell(&s.game,"Choose a seed, feed crop or fertilizer and slot 2 through 9.")}
+}
+bag_reset :: proc(s:^Session) {
+    hotbar_reset(&s.game);s.game.tool_pin=.None;s.settings_saved=false
+    tell(&s.game,"Default hotbar restored for this visit.")
+}
 inventory_update :: proc(s:^Session) {
     g:=&s.game
     n:=clamp(int(s.bag_focus),1,len(g.inv)-1)
+    if rl.IsKeyPressed(.BACKSPACE) {bag_reset(s);return}
     if ui_right() {n=min(len(g.inv)-1,n+1)}
     if ui_left() {n=max(1,n-1)}
     if ui_down() {n=min(len(g.inv)-1,n+2)}
@@ -35,14 +48,24 @@ inventory_update :: proc(s:^Session) {
     if rl.IsMouseButtonPressed(.LEFT) {
         panel:=bag_rect();point:=rl.GetMousePosition()
         if rl.CheckCollisionPointRec(point,bag_close(panel)) {g.panel=.None;return}
+        if rl.CheckCollisionPointRec(point,bag_reset_button(panel)) {bag_reset(s);return}
         first:=1+((n-1)/BAG_ROWS_PER_PAGE)*BAG_ROWS_PER_PAGE
         for i in first..<min(len(g.inv),first+BAG_ROWS_PER_PAGE) {
             if rl.CheckCollisionPointRec(point,bag_row(panel,i)) {n=i;break}
         }
     }
     s.bag_focus=Item(n)
+    if rl.IsKeyDown(.LEFT_SHIFT) || rl.IsKeyDown(.RIGHT_SHIFT) {
+        for key,i in KEY_SLOTS {
+            if rl.IsKeyPressed(key) {bag_bind(s,i,s.bag_focus);return}
+        }
+    }
+    if pad_hold(.RIGHT_TRIGGER_2) && pad_press(.RIGHT_FACE_DOWN) {
+        bag_bind(s,g.slot,s.bag_focus)
+        return
+    }
     if ui_accept() {
-        slot:=bag_slot(s.bag_focus)
+        slot:=bag_slot(g,s.bag_focus)
         if slot>=0 {
             g.tool_pin=.None;g.slot=slot;g.panel=.None;tell(g,"Selected on your hotbar.")
         } else if bag_equip_possible(s.bag_focus) {
@@ -73,6 +96,9 @@ item_use :: proc(item:Item) -> cstring {
     case .Snow_Turnip: return "Winter rare crop  /  universal food or premium market sale."
     case .Sunflower: return "Summer rare crop  /  feeds hens, ducks and bees."
     case .Moon_Plum: return "Autumn rare crop  /  feeds sheep and bees."
+    case .Berry_Tart: return "Workshop artisan recipe / Berries and an egg."
+    case .Sunflower_Crunch: return "Workshop artisan recipe / Sunflower, egg and wheat."
+    case .Moon_Preserve: return "Workshop artisan recipe / Moon plum and pumpkin."
     case .Bread,.Cheese,.Wool_Cake: return "Workshop  /  sell for value, deliver or save for land upgrades."
     }
     return ""
@@ -84,6 +110,9 @@ draw_inventory :: proc(s:^Session) {
     rl.DrawRectangle(0,0,w,h,{22,30,23,148})
     rl.DrawRectangleRounded(panel,0.08,12,BAG_CREAM)
     rl.DrawText("FARM SATCHEL",x+24,y+22,28,BAG_INK)
+    search:=bag_search_chip(panel)
+    rl.DrawRectangleRounded(search,0.26,7,BAG_DEEP)
+    locale_ui_text(g.vi_ui,"F / LB+X: Find","F / LB+X: Tìm",i32(search.x)+13,i32(search.y)+6,15,BAG_CREAM)
     rl.DrawRectangleRounded(bag_close(panel),0.29,7,BAG_DEEP)
     rl.DrawText("X",x+576,y+26,20,BAG_CREAM)
     equipped:=selected_item(g)
@@ -97,18 +126,29 @@ draw_inventory :: proc(s:^Session) {
         rl.DrawRectangleRounded(r,0.27,7,tint)
         if item==equipped {rl.DrawCircle(i32(r.x)+9,i32(r.y)+15,4,{123,160,91,255})}
         rl.DrawText(item_name(item),i32(r.x)+19,i32(r.y)+5,18,BAG_INK)
+        slot:=bag_slot(g,item)
+        if slot>0 {rl.DrawText(fmt.ctprintf("[%d]",slot+1),i32(r.x)+220,i32(r.y)+7,14,BAG_INK)}
         count:=fmt.ctprintf("%d",g.inv[item])
         rl.DrawText(count,i32(r.x+r.width)-rl.MeasureText(count,18)-12,i32(r.y)+5,18,BAG_INK)
     }
     total_pages:=(len(g.inv)-2)/BAG_ROWS_PER_PAGE+1
-    if total_pages>1 {rl.DrawText(fmt.ctprintf("%d/%d  PgUp / PgDn",1+(first-1)/BAG_ROWS_PER_PAGE,total_pages),x+393,y+31,16,BAG_INK)}
+    if total_pages>1 {
+        page:=bag_page_caption_pos(panel)
+        rl.DrawText(fmt.ctprintf("%d/%d  PgUp / PgDn",1+(first-1)/BAG_ROWS_PER_PAGE,total_pages),i32(page.x),i32(page.y),16,BAG_INK)
+    }
     rl.DrawText(item_use(focus),x+24,y+384,16,BAG_INK)
     hint:cstring="Arrows or click: focus   |   I / Esc: close"
-    slot:=bag_slot(focus)
+    slot:=bag_slot(g,focus)
     if slot>=0 {hint=fmt.ctprintf("Enter: equip at %d   |   Arrows or click: focus   |   I / Esc: close",slot+1)}
     else if bag_equip_possible(focus) {hint="Enter: equip from bag   |   Arrows or click: focus   |   I / Esc: close"}
-    rl.DrawText(hint,x+24,y+432,16,BAG_INK)
+    reset:=bag_reset_button(panel)
+    rl.DrawRectangleRounded(reset,0.28,5,BAG_SOFT)
+    rl.DrawText("Reset bar",i32(reset.x)+6,i32(reset.y)+3,14,BAG_INK)
+    rl.DrawText("Shift+2..9 or RT+A: assign  |  F4: save layout",x+24,y+410,15,BAG_INK)
+    rl.DrawText(hint,x+24,y+438,16,BAG_INK)
 }
+
+
 
 
 

@@ -6,10 +6,11 @@ Journal_Source :: enum {Farm,Trade,Quest,Travel}
 Journal_Kind :: enum {Item,Coins,Level,Sleep,Gate,Season}
 Journal_Filter :: enum {All,Farm,Trade,Quest}
 Journal_Event :: struct {kind:Journal_Kind,source:Journal_Source,item:Item,delta,day,minute:int}
-Journey_Log :: struct {rows:[36]Journal_Event,head,count,offset:int,filter:Journal_Filter}
+Journey_Log :: struct {rows:[36]Journal_Event,head,count,offset:int,filter:Journal_Filter,truncated:bool}
 Journal_Probe :: struct {stock:[Item]int,coins,level,day:int,area:Area}
 log_probe :: proc(g:^Game)->Journal_Probe {return {g.inv,g.coins,g.level,g.day,g.area}}
 log_entry :: proc(log:^Journey_Log,e:Journal_Event) {
+    if log.count>=len(log.rows) {log.truncated=true}
     log.rows[log.head]=e
     log.head=(log.head+1)%len(log.rows)
     log.count=min(log.count+1,len(log.rows))
@@ -87,6 +88,9 @@ draw_journey :: proc(s:^Session) {
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{22,30,23,155})
     rl.DrawRectangleRounded(r,0.08,12,BAG_CREAM)
     rl.DrawText("FARM DAYBOOK",x+24,y+24,28,BAG_INK)
+    summary:=journal_summary_chip(r)
+    rl.DrawRectangleRounded(summary,0.27,7,BAG_DEEP)
+    locale_ui_text(s.game.vi_ui,"T / RB: Summary","T/RB: Tổng kết",i32(summary.x)+10,i32(summary.y)+6,14,BAG_CREAM)
     rl.DrawRectangleRounded(log_x(r),0.28,7,BAG_DEEP)
     rl.DrawText("X",x+i32(r.width)-46,y+27,18,BAG_CREAM)
     labels:=LOG_LABELS

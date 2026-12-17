@@ -1,0 +1,151 @@
+package cozy_farm
+
+import "core:fmt"
+import "core:math"
+import "core:strings"
+import rl "vendor:raylib"
+
+Studio_State :: struct {
+    active, overlay, shot: bool,
+    camera: rl.Camera2D,
+    anchor, light: int,
+    sky:Studio_Weather,
+    feedback: f32,
+}
+
+STUDIO_LABELS :: [5]cstring{"Live light","Dawn","Noon","Dusk","Night"}
+STUDIO_CLOCKS :: [5]f32{0,16,258,463,550}
+STUDIO_ZOOM_MIN :: f32(0.8)
+STUDIO_ZOOM_MAX :: f32(2.8)
+
+studio_bound :: proc(c: ^rl.Camera2D, w,h: f32) {
+    c.offset={w*0.5,h*0.5}
+    c.zoom=clamp(c.zoom,STUDIO_ZOOM_MIN,STUDIO_ZOOM_MAX)
+    half_w:=min(WORLD_W*0.5,w/(2*c.zoom))
+    half_h:=min(WORLD_H*0.5,h/(2*c.zoom))
+    c.target.x=clamp(c.target.x,half_w,WORLD_W-half_w)
+    c.target.y=clamp(c.target.y,half_h,WORLD_H-half_h)
+}
+
+studio_anchors :: proc(g:^Game)->[4]Photo_Anchor {
+    return photo_farm_anchors(g) if g.area==.Farm else photo_town_anchors(g)
+}
+
+studio_begin :: proc(s:^Session) {
+    s.studio=Studio_State{active=true,overlay=true,camera=s.camera,anchor=-1}
+    studio_bound(&s.studio.camera,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()))
+}
+
+studio_step :: proc(s:^Session,dt:f32) {
+    q:=&s.studio
+    if rl.IsKeyPressed(.O) || ui_back() {q.active=false;return}
+    if rl.IsKeyPressed(.H) {q.overlay=!q.overlay}
+    if rl.IsKeyPressed(.Y) || pad_press(.RIGHT_FACE_LEFT) {studio_weather_cycle(s,1)}
+    if rl.IsKeyPressed(.T) || pad_press(.LEFT_TRIGGER_1) {q.light=(q.light+1)%len(STUDIO_LABELS)}
+    if rl.IsKeyPressed(.TAB) || pad_press(.RIGHT_TRIGGER_1) {
+        q.anchor=(q.anchor+1)%4
+        q.camera.target=studio_anchors(&s.game)[q.anchor].target
+    }
+    slip:=pad_motion()
+    keyboard:=rl.Vector2{
+        f32(int(rl.IsKeyDown(.D)||rl.IsKeyDown(.RIGHT))-int(rl.IsKeyDown(.A)||rl.IsKeyDown(.LEFT))),
+        f32(int(rl.IsKeyDown(.S)||rl.IsKeyDown(.DOWN))-int(rl.IsKeyDown(.W)||rl.IsKeyDown(.UP))),
+    }
+    if keyboard.x!=0 || keyboard.y!=0 {slip=keyboard}
+    mag:=math.sqrt(slip.x*slip.x+slip.y*slip.y)
+    if mag>1 {slip/=mag}
+    q.camera.target+=slip*(290*dt/q.camera.zoom)
+    trigger:=int(pad_hold(.RIGHT_TRIGGER_2))-int(pad_hold(.LEFT_TRIGGER_2))
+    q.camera.zoom+=rl.GetMouseWheelMove()*0.13+f32(trigger)*dt*0.8
+    studio_bound(&q.camera,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()))
+    q.feedback=max(0,q.feedback-dt)
+    if rl.IsKeyPressed(.F2) || pad_press(.RIGHT_FACE_DOWN) {q.shot=true}
+}
+
+studio_render :: proc(s:^Session) {
+    q:=&s.studio
+    preview:=s.game
+    clocks:=STUDIO_CLOCKS
+    lights:=STUDIO_LABELS
+    if q.light!=0 {preview.clock=clocks[q.light]}
+    rl.BeginDrawing()
+    rl.ClearBackground({43,58,46,255})
+    render_world(&preview,q.camera,0 if s.reduced_motion else s.elapsed,s.game.clock,true,sky=q.sky)
+    if q.shot {
+        q.shot=false
+        save_player_photo(&s.game,true)
+        q.feedback=2.3
+    }
+    if q.overlay {
+        label:cstring="Free camera"
+        if q.anchor>=0 {label=studio_anchors(&s.game)[q.anchor].label}
+        photo_overlay_draw(&s.game,q.camera,label,lights[q.light],studio_weather_label(s.game.day,q.sky))
+    }
+    if q.feedback>0 {
+        w:=rl.GetScreenWidth()
+        rl.DrawRectangleRounded({f32(w-320)*0.5,70,320,30},0.30,9,BAG_DEEP)
+        art_text(strings.clone_to_cstring(s.game.notice,context.temp_allocator),f32(w-295)*0.5,77,16,BAG_CREAM)
+    }
+    window_pause_draw(s)
+    rl.EndDrawing()
+    free_all(context.temp_allocator)
+}
+
+test_studio_camera :: proc() {
+    c:=rl.Camera2D{target={-100,9100},zoom=10}
+    studio_bound(&c,1280,720)
+    test_require(c.zoom==STUDIO_ZOOM_MAX && c.offset=={640,360},"Studio camera limits zoom and centers viewport")
+    test_require(c.target.x>=228 && c.target.y<=872,"Studio camera cannot pan outside world edges")
+    c.zoom=0;c.target={15,25};studio_bound(&c,2600,1600)
+    test_require(c.zoom==STUDIO_ZOOM_MIN && c.target=={800,500},"oversized viewport centers world safely")
+}
+
+test_photo_studio_ui :: proc(o:Options) {
+    init_screen(o,true)
+    defer rl.CloseWindow()
+    g:=new_game()
+    s:=Session{game=g,camera=fit_camera(g.player,g.player,1)}
+    test_require(profile_entry_status(PLAYER_PHOTO_DIRECTORY,true)==.Missing,"Studio replay starts with empty screenshot root")
+    qa_press_key(&s,.O)
+    test_require(s.studio.active && s.studio.overlay,"O opens Studio with overlay")
+    test_require(profile_entry_status(PLAYER_PHOTO_DIRECTORY,true)==.Missing,"opening Studio creates no screenshot folder")
+    old_cam:=s.camera
+    qa_press_key(&s,.RIGHT)
+    test_require(s.studio.camera.target.x>old_cam.target.x && s.camera==old_cam,"camera pans independently of gameplay camera")
+    qa_press_key(&s,.TAB)
+    test_require(s.studio.anchor==0,"Tab selects first Farm landmark")
+    qa_press_key(&s,.T)
+    test_require(s.studio.light==1 && s.game.clock==g.clock,"preview light does not change game clock")
+    qa_press_key(&s,.H)
+    test_require(!s.studio.overlay,"H hides and restores overlay independently")
+    qa_press_key(&s,.H)
+    test_require(s.studio.overlay && s.game.player==g.player,"panning did not move player")
+    rl.PlayAutomationEvent({type=QA_KEY_DOWN,params={i32(rl.KeyboardKey.F2),0,0,0}})
+    step(&s,0.017)
+    test_require(s.studio.shot && !s.photo_requested,"F2 requests one composed capture, not a regular photo")
+    draw_frame(&s)
+    rl.PlayAutomationEvent({type=QA_KEY_UP,params={i32(rl.KeyboardKey.F2),0,0,0}})
+    test_require(!s.studio.shot && s.studio.feedback>0,"composed capture is consumed once")
+    test_require(profile_entry_status(PLAYER_PHOTO_DIRECTORY,true)==.OK,"explicit capture creates local screenshot directory")
+    rl.PlayAutomationEvent({type=QA_KEY_DOWN,params={i32(rl.KeyboardKey.ESCAPE),0,0,0}})
+    step(&s,0.017)
+    test_require(!s.studio.active && s.game.panel==.None && s.camera==old_cam,"Escape restores previous camera without pause panel")
+    test_require(s.game.clock==g.clock && s.game.day==g.day && s.game.inv==g.inv && s.game.plots==g.plots,"Studio never advances farm simulation")
+    test_require(profile_entry_status(SAVE_FILE,false)==.Missing,"Studio never writes gameplay save")
+    fmt.println("QA_TEST_PASS")
+}
+
+capture_photo_studio :: proc(o:Options) {
+    init_screen(o,true)
+    defer rl.CloseWindow()
+    g:=new_game();g.day=4;g.level=3;g.clock=250
+    s:=Session{game=g,camera=fit_camera(g.player,g.player,1),elapsed=3.5}
+    studio_begin(&s)
+    s.studio.anchor=1
+    s.studio.camera.target=studio_anchors(&s.game)[1].target
+    studio_bound(&s.studio.camera,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()))
+    s.studio.light=3
+    qa_render_panel(&s,"qa-studio-overlay.png")
+    s.studio.overlay=false
+    qa_render_panel(&s,"qa-studio-clean.png")
+}

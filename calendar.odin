@@ -1,0 +1,151 @@
+package cozy_farm
+
+import "core:math"
+
+Planting_Status :: enum { Locked, Out_Of_Season, No_Seed, No_Plot, Recovery_Seed, Plant_Now }
+Planting_Calendar_Row :: struct {
+    seed: Item,
+    seed_stock, unlock_level, season_required, days_until_season: int,
+    status: Planting_Status,
+    // Dates are absolute game days. Clock values are elapsed seconds that day.
+    // -1 means there is no actionable forecast with the present resources.
+    sow_day, harvest_day, harvest_clock_seconds: int,
+    fertilized_harvest_day, fertilized_harvest_clock_seconds: int,
+}
+Planting_Calendar :: struct {
+    season_index, season_day, days_to_next_season, empty_plots: int,
+    seed_recovery_available: bool,
+    rows: [Crop]Planting_Calendar_Row,
+}
+
+planting_maturity :: proc(sowing_day: int, sowing_clock, required: f32) -> (day, second: int) {
+    day = sowing_day
+    daylight_remaining := max(0, DUSK - sowing_clock)
+    if daylight_remaining >= required {
+        return day, int(math.ceil(sowing_clock + required))
+    }
+    // Night contributes zero work; continue at the next dawn. Ceil on the
+    // day count preserves exactly-at-dusk harvests, even for longer crops.
+    unfunded_by_today := required - daylight_remaining
+    mornings := max(1, int(math.ceil(unfunded_by_today / DUSK)))
+    clock := clamp(unfunded_by_today - f32(mornings-1)*DUSK, 0, DUSK)
+    return day+mornings, int(math.ceil(clock))
+}
+
+planting_row :: proc(g: ^Game, crop: Crop, has_plot, recovery: bool) -> (r: Planting_Calendar_Row) {
+    rule := CROP_RULES[crop]
+    r.seed = rule.seed
+    r.seed_stock = g.inv[rule.seed]
+    r.unlock_level = rule.unlock_level
+    r.season_required = rule.season_required
+    r.days_until_season = days_until_crop_season(crop,g.day)
+    r.sow_day, r.harvest_day, r.harvest_clock_seconds = -1,-1,-1
+    r.fertilized_harvest_day, r.fertilized_harvest_clock_seconds = -1,-1
+    if g.level < r.unlock_level {
+        r.status = .Locked
+        return
+    }
+    use_recovery := recovery && crop == .Wheat && r.seed_stock <= 0
+    if r.days_until_season > 0 {
+        r.status = .Out_Of_Season
+    } else if r.seed_stock <= 0 && !use_recovery {
+        r.status = .No_Seed
+    } else if !has_plot {
+        r.status = .No_Plot
+    } else {
+        r.status = .Recovery_Seed if use_recovery else .Plant_Now
+    }
+    if !has_plot || (r.seed_stock <= 0 && !use_recovery) do return
+
+    r.sow_day = g.day+r.days_until_season
+    start := g.clock if r.sow_day == g.day else 0
+    r.harvest_day, r.harvest_clock_seconds = planting_maturity(
+        r.sow_day,start,crop_work_left(g,{crop=crop}),
+    )
+    if has(g,.Fertilizer,1) {
+        r.fertilized_harvest_day, r.fertilized_harvest_clock_seconds = planting_maturity(
+            r.sow_day,start,crop_work_left(g,{crop=crop,fertilized=true}),
+        )
+    }
+    return
+}
+
+planting_calendar :: proc(g: ^Game) -> (calendar: Planting_Calendar) {
+    calendar.season_index = season(g.day)
+    calendar.season_day = (max(g.day,1)-1) % DAYS_PER_SEASON + 1
+    calendar.days_to_next_season = DAYS_PER_SEASON-calendar.season_day+1
+    ledger := farm_ledger(g)
+    calendar.empty_plots = ledger.plots_empty
+    calendar.seed_recovery_available = ledger.plots_empty > 0 && emergency_seed_available(g)
+    for crop in Crop {
+        if crop == .None do continue
+        calendar.rows[crop] = planting_row(g,crop,ledger.plots_empty>0,calendar.seed_recovery_available)
+    }
+    return
+}
+
+test_planting_calendar :: proc() {
+    g := new_game()
+    c := planting_calendar(&g)
+    test_require(c.season_index==0 && c.season_day==1 && c.days_to_next_season==7 && c.empty_plots==6,
+        "calendar spring opening and usable plot count")
+    test_require(c.rows[.Wheat].status==.Plant_Now && c.rows[.Wheat].sow_day==1 &&
+        c.rows[.Wheat].harvest_day==1 && c.rows[.Wheat].harvest_clock_seconds==84,
+        "calendar daily wheat forecast uses real crop time")
+    test_require(c.rows[.Berry].status==.No_Seed && c.rows[.Berry].harvest_day==-1 &&
+        c.rows[.Snow_Turnip].status==.Locked && c.rows[.Snow_Turnip].unlock_level==2 &&
+        c.rows[.Snow_Turnip].days_until_season==21 && c.rows[.Sunflower].days_until_season==7 &&
+        c.rows[.Moon_Plum].days_until_season==14,
+        "calendar distinguishes seed stock and upgrade locks across four seasons")
+    g.day=7; g.clock=470; g.inv[.Melon_Seed]=1; g.inv[.Fertilizer]=1
+    c = planting_calendar(&g)
+    w := c.rows[.Wheat]
+    test_require(w.sow_day==7 && w.harvest_day==8 && w.harvest_clock_seconds==74 &&
+        w.fertilized_harvest_day==8 && w.fertilized_harvest_clock_seconds==48,
+        "calendar dusk rollover carries only unsatisfied crop work")
+    m := c.rows[.Melon]
+    test_require(m.status==.Out_Of_Season && m.days_until_season==1 && m.sow_day==8 &&
+        m.harvest_day==8 && m.harvest_clock_seconds==114,
+        "calendar owned summer seed starts at future seasonal dawn")
+    g.clock=DUSK-84
+    c = planting_calendar(&g)
+    test_require(c.rows[.Wheat].harvest_day==7 && c.rows[.Wheat].harvest_clock_seconds==int(DUSK),
+        "calendar work finishing exactly at dusk stays same day")
+    g.clock=500; g.inv[.Berry_Seed]=1
+    c = planting_calendar(&g)
+    test_require(c.rows[.Wheat].harvest_day==8 && c.rows[.Wheat].harvest_clock_seconds==84 &&
+        c.rows[.Berry].status==.Plant_Now && c.rows[.Berry].harvest_day==8,
+        "calendar night sowing can carry planted spring crop into summer")
+    g.day=8; g.clock=0
+    c = planting_calendar(&g)
+    test_require(c.rows[.Berry].days_until_season==21 && c.rows[.Berry].sow_day==29,
+        "calendar next eligible spring wraps the year")
+    test_planting_calendar_resources()
+}
+
+test_planting_calendar_resources :: proc() {
+    g := Game{day=22,level=1}
+    g.inv[.Snow_Turnip_Seed]=1
+    c := planting_calendar(&g)
+    test_require(c.rows[.Snow_Turnip].status==.Locked && c.rows[.Snow_Turnip].harvest_day==-1 &&
+        c.seed_recovery_available && c.rows[.Wheat].status==.Recovery_Seed &&
+        c.rows[.Wheat].sow_day==22 && g.inv[.Wheat_Seed]==0 && g.coins==0,
+        "calendar reflects starter rescue without spending or inventing seed")
+    g.level=2
+    c = planting_calendar(&g)
+    test_require(c.rows[.Snow_Turnip].status==.Plant_Now &&
+        c.rows[.Snow_Turnip].harvest_clock_seconds==89 &&
+        !c.seed_recovery_available && c.rows[.Wheat].status==.No_Seed,
+        "calendar recognizes unlocked winter seed and tool speed")
+    g.inv[.Snow_Turnip_Seed]=0; g.inv[.Egg]=1
+    c = planting_calendar(&g)
+    test_require(!c.seed_recovery_available && c.rows[.Wheat].status==.No_Seed,
+        "calendar does not offer rescue when market stock pays for seed")
+    g.inv[.Wheat_Seed]=1
+    for i in 0..<plot_capacity(g.level) { g.plots[i]={crop=.Wheat,growth=0.5} }
+    c = planting_calendar(&g)
+    test_require(c.empty_plots==0 && c.rows[.Wheat].status==.No_Plot &&
+        c.rows[.Wheat].harvest_day==-1 && g.inv[.Wheat_Seed]==1,
+        "calendar suppresses actionable harvest forecast without plot space")
+}
+

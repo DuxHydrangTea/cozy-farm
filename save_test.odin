@@ -1,5 +1,6 @@
 package cozy_farm
 import "core:fmt"
+import "core:encoding/json"
 import "core:mem"
 import "core:os"
 import "core:strings"
@@ -16,6 +17,7 @@ test_save_backup :: proc() {
     preview := new_game()
     test_require(load_backup(&preview, path) == .OK && preview.coins == 711 && g.coins == 940, "backup retains previous valid nonidentical revision")
     test_require(restore_backup(&g, path) == .Protected && g.coins == 940, "explicit restore will not overwrite a healthy primary")
+    test_save_health()
     test_save_malformed(path, &g)
 
     future :: `{"version":99,"farm":{}}`
@@ -151,4 +153,68 @@ test_save_parse_memory :: proc(path: string, g: ^Game) {
     context.allocator = base
     test_require(ok && tracked.current_memory_allocated == 0, "repeated corrupt reads retain no heap allocations or state changes")
 }
+
+QA_LEGACY_HEALTH_DETAIL :: Save_Review_Detail{valid=true,day=1,coins=61}
+
+// These paths are synthetic and live only in the --test-save-backup case directory.
+test_save_health :: proc() {
+    path :: "qa-save-health.json"
+    backup :: "qa-save-health.json.bak"
+    check := inspect_save_health(path)
+    test_require(check == {primary = .Missing, backup = .Missing}, "health sees two missing files without creating either")
+    absent: Progress_Stamp = {known = true}
+
+    legacy := Legacy_Save_Envelope_V1{version = 1, farm = {day = 1, coins = 61}}
+    v1, legacy_err := json.marshal(legacy, {spec = .JSON})
+    defer delete(v1)
+    test_require(legacy_err == nil && os.write_entire_file(path, v1) == nil, "create isolated V1 health fixture")
+    session := progress_stamp(v1)
+    g := new_game()
+    test_require(save_game(&g, backup) == .OK, "create isolated V5 backup for health fixture")
+    check = inspect_save_health(path, session)
+    test_require(check == {primary = .Valid_V1, backup = .Valid_V5, comparable = true, primary_detail=QA_LEGACY_HEALTH_DETAIL, backup_detail={valid=true,day=1,coins=24,bag_total=6}}, "health distinguishes valid V1 and V5, unchanged stamp")
+    test_require(inspect_save_health(path, absent).conflict, "an external first save differs from known absence")
+    test_require(read_same_save_health(path, v1), "inspecting V1 leaves the original bytes exactly unchanged")
+
+    g.coins = 201
+    test_require(save_game(&g, path) == .OK, "simulate a second window migrating the V1 file")
+    check = inspect_save_health(path, session)
+    test_require(check == {primary = .Valid_V5, backup = .Valid_V1, comparable = true, conflict = true, primary_detail={valid=true,day=1,coins=201,bag_total=6}, backup_detail=QA_LEGACY_HEALTH_DETAIL}, "health reports a changed primary and readable rotated V1 backup")
+    test_require(read_same_save_health(backup, v1), "inspection leaves rotated V1 backup bytes unchanged")
+    test_save_health_unreadable(path, session)
+}
+
+test_save_health_unreadable :: proc(path: string, session: Progress_Stamp) {
+    invalid :: "{broken"
+    test_require(os.write_entire_file(path, invalid) == nil, "create isolated malformed health fixture")
+    check := inspect_save_health(path, session)
+    test_require(check == {primary = .Malformed, backup = .Valid_V1, comparable = true, conflict = true, can_restore = true, backup_detail=QA_LEGACY_HEALTH_DETAIL}, "readable malformed primary can be explicitly recovered")
+    test_require(read_same_save_health(path, transmute([]byte)string(invalid)), "health inspection never performs recovery")
+
+    future :: `{"farm":{},"version":99}`
+    test_require(os.write_entire_file(path, future) == nil, "create isolated future-version health fixture")
+    check = inspect_save_health(path, session)
+    test_require(check == {primary = .Unsupported, backup = .Valid_V1, comparable = true, conflict = true, backup_detail=QA_LEGACY_HEALTH_DETAIL}, "future primary cannot be recovered over")
+    test_require(read_same_save_health(path, transmute([]byte)string(future)), "unsupported primary bytes remain unchanged")
+
+    held := strings.repeat("x", SAVE_MAX_BYTES + 1)
+    defer delete(held)
+    test_require(os.write_entire_file(path, held) == nil, "create isolated oversized health fixture")
+    check = inspect_save_health(path, session)
+    test_require(check == {primary = .Malformed, backup = .Valid_V1, backup_detail=QA_LEGACY_HEALTH_DETAIL}, "oversized primary cannot be fingerprinted or archived")
+    test_require(os.rename(path, "qa-save-health-moved.json") == nil, "simulate a removed primary in fixture only")
+    check = inspect_save_health(path, session)
+    test_require(check == {primary = .Missing, backup = .Valid_V1, comparable = true, conflict = true, can_restore = true, backup_detail=QA_LEGACY_HEALTH_DETAIL}, "missing primary with valid backup can be explicitly restored")
+    test_require(inspect_save_health("") == {primary = .Unavailable, backup = .Unavailable}, "empty path opens no files")
+}
+
+read_same_save_health :: proc(path: string, expected: []byte) -> bool {
+    data, status := save_read(path)
+    defer delete(data)
+    return status == .OK && string(data) == string(expected)
+}
+
+
+
+
 

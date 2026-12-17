@@ -10,6 +10,61 @@ test_require :: proc(ok:bool,label:string) {
     os.exit(1)
 }
 test_game :: proc() {
+    test_market_outlook_model()
+    test_market_outlook_crop()
+    test_market_outlook_copy()
+    test_market_outlook_transient()
+    test_save_review_farm_rows()
+    test_save_review_stock_rows()
+    test_save_review_copy()
+    test_profile_slug_input()
+    test_profile_picker_choice()
+    test_profile_picker_copy()
+    replay_matrix_cases()
+    test_backup_restore_busy()
+    test_save_busy_copy()
+    test_controls_nav()
+    test_controls_farm()
+    test_controls_town()
+    test_controls_save()
+    test_practice_farm()
+    test_practice_town()
+    test_practice_rest()
+    test_locale_pause()
+    test_locale_trade()
+    test_locale_farm()
+    test_animal_care()
+    test_care_feed_stock()
+    test_care_guide()
+    test_care_transient()
+    test_cull_quest_independence()
+    test_draw_view_guard()
+    test_art_plot_visible()
+    test_scenery_town_view()
+    test_focus_farm_action()
+    test_focus_town_action()
+    test_focus_precision_state()
+    test_focus_precision_help()
+    test_focus_farm()
+    test_focus_town()
+    test_focus_labels()
+    test_focus_transient()
+    test_farm_chest()
+    test_storage()
+    test_chest_guide()
+    test_walk_route()
+    test_walk_route_transient()
+    test_route_market()
+    test_order_farm_choice()
+    test_order_lore()
+    test_orders()
+    test_festival_farm_tip()
+    test_festival_lore()
+    test_festival_market_tip()
+    test_require(festival_decor_palette_ok(),"seasonal plaza palettes remain distinct and visible")
+    test_studio_camera()
+    test_photo_farm_anchors()
+    test_photo_town_anchors()
     g:=new_game()
     test_require(plot_capacity(0)==6 && plot_capacity(4)==36,"level plot sizes")
     test_require(!spend(&g,.Egg,1) && !give(&g,.Egg,INV_LIMIT+1),"atomic stock limits")
@@ -42,6 +97,16 @@ test_game :: proc() {
     test_weather()
     test_journey_log()
     test_pad_unit()
+    test_planting_calendar()
+    test_compost()
+    test_pantry()
+    test_artisan_pantry()
+    test_hotbar()
+    test_farm_profile_summary()
+    test_vi_begin()
+    test_vi_farm_brief()
+    test_vi_market()
+    test_vi_save_lines()
     test_starter_route_budget()
     test_farm_dusk_report()
     fmt.println("QA_TEST_PASS")
@@ -76,6 +141,7 @@ run_capture :: proc(options:Options) {
         plot=Plot{crop=Crop(1+i%4),growth=f32(1+i%5)/5,fertilized=i%4==0}
     }
     for &a,i in g.animals {a=Animal{kind=Beast(1+i%5),feed=beast_feed_seconds(Beast(1+i%5)),progress=f32(i%3)/2}}
+    paced:=options.mode==.Paced_Shot || options.mode==.Long_Paced_Shot
     label:cstring="qa-farm.png"
     if options.mode==.Town_Shot {
         g.area=.Town;g.player={770,510};label="qa-town.png"
@@ -85,10 +151,9 @@ run_capture :: proc(options:Options) {
         g.player={740,470}
         label="qa-farm-night.png"
     }
-    if options.mode==.Stress_Shot || options.mode==.Paced_Shot || options.mode==.Long_Paced_Shot {
+    if options.mode==.Stress_Shot || paced {
         label="qa-paced-long.png" if options.mode==.Long_Paced_Shot else ("qa-paced.png" if options.mode==.Paced_Shot else "qa-stress.png")
-        if options.mode==.Paced_Shot || options.mode==.Long_Paced_Shot {
-            rl.SetTargetFPS(60)
+        if paced {
             fmt.println("QA_PACED_CAP=60 QA_PACED_FRAMES=600" if options.mode==.Long_Paced_Shot else "QA_PACED_CAP=60 QA_PACED_FRAMES=240")
         }
         fmt.println("QA_STRESS_PLOTS=36 QA_STRESS_ANIMALS=20 QA_STRESS_CAMERA=pan")
@@ -109,6 +174,8 @@ run_capture :: proc(options:Options) {
         w,h:=f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight())
         s.camera={offset={w/2,h/2},target={800,445},zoom=min(w/1520,h/870)}
     }
+    pacer:=frame_pacer_open(paced)
+    defer frame_pacer_close(&pacer)
     samples:[600]f64
     frames:=600 if options.mode==.Long_Paced_Shot else (240 if (options.mode==.Stress_Shot || options.mode==.Paced_Shot) else 120)
     start:=f64(0)
@@ -116,7 +183,8 @@ run_capture :: proc(options:Options) {
     for i in 0..<frames+10 {
         if i==10 {start=rl.GetTime();prev=start}
         if rl.WindowShouldClose() {fmt.println("ERROR: QA window closed");os.exit(1)}
-        dt:=min(rl.GetFrameTime(),0.05)
+        pacer_dt:=frame_pacer_frame(&pacer)
+        dt:=min(pacer_dt,0.05) if paced else min(rl.GetFrameTime(),0.05)
         s.elapsed+=dt
         if options.mode==.Stress_Shot || options.mode==.Paced_Shot || options.mode==.Long_Paced_Shot {
             p:=f32(i)/f32(frames+10)
@@ -127,6 +195,7 @@ run_capture :: proc(options:Options) {
         world_step(&s.game,1.0/60.0 if (options.mode==.Stress_Shot || options.mode==.Paced_Shot || options.mode==.Long_Paced_Shot) else max(dt,0.001))
         if options.mode!=.Panorama_Shot {s.camera=fit_camera(s.camera.target,s.game.player,dt)}
         draw_frame(&s)
+        frame_pacer_finish(&pacer)
         if i>=10 {
             now:=rl.GetTime()
             samples[i-10]=now-prev
@@ -134,6 +203,7 @@ run_capture :: proc(options:Options) {
         }
     }
     report_frame_metrics(samples[:frames],prev-start)
+    fmt.printf("QA_PACER_BACKEND=%s\n",frame_pacer_backend(&pacer))
     qa_write_png(label)
 }
 
@@ -223,6 +293,12 @@ capture_rare_bag :: proc(options:Options) {
     s:=Session{game=g,camera=fit_camera(g.player,g.player,1),bag_focus=.Snow_Turnip_Seed,elapsed=2}
     qa_render_panel(&s,"qa-rare-bag.png")
 }
+
+
+
+
+
+
 
 
 

@@ -308,7 +308,10 @@ animal_pos :: proc(g: ^Game, index: int, elapsed: f32) -> rl.Vector2 {
     for i in 0..<index {
         if g.animals[i].kind == kind do order += 1
     }
-    shelter := animal_shelter_amount(g)
+    return animal_pos_ranked(kind,index,order,animal_shelter_amount(g),elapsed)
+}
+
+animal_pos_ranked :: proc(kind: Beast, index,order: int, shelter,elapsed: f32) -> rl.Vector2 {
     place := pen_pos(kind)
     phase := elapsed * (1.42 if kind == .Bee else 0.48) + f32(index) * 2.39996
     x, y := math.sin(phase), math.cos(phase*0.83)
@@ -326,4 +329,25 @@ animal_pos :: proc(g: ^Game, index: int, elapsed: f32) -> rl.Vector2 {
     return place + yard*(1-shelter) + barn_door*shelter
 }
 
-
+// One pass over the actual slots in index order, before any render-only
+// shelter or visibility rule. Never store render ranks/positions in Game.
+render_animal_places :: proc(g:^Game, elapsed:=f32(0)) -> [20]rl.Vector2 {
+    positions:[20]rl.Vector2
+    if g==nil {return positions}
+    shelter:=animal_shelter_amount(g)
+    ranks:[Beast]int
+    for i in 0..<len(g.animals) {
+        kind:=g.animals[i].kind
+        if kind==.None {continue}
+        if int(kind)<0 || int(kind)>=len(ranks) {
+            // Valid save/game data cannot take this branch; preserve the
+            // original position even for an invalid synthetic kind.
+            positions[i]=animal_pos(g,i,elapsed)
+            continue
+        }
+        order:=ranks[kind]
+        ranks[kind]+=1
+        positions[i]=animal_pos_ranked(kind,i,order,shelter,elapsed)
+    }
+    return positions
+}
