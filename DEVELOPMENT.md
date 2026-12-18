@@ -52,7 +52,9 @@ Optional chickens use 32 x 32 idle/walking frames from
 and using still art when motion is reduced. `--qa-chicken-assets` opts this
 sprite into a private Farm capture. Optional ducks use standing, walking and
 swimming rows from `assets/Animals/Duck/Duck_01.png`, on the original pond/shore
-motion. Use `--qa-livestock-assets` with a private Farm capture to compare load
+motion. Optional cows use the side walk/idle rows of
+`assets/Animals/Cow/Cow_01.png` and keep the original barn shelter state.
+Use `--qa-livestock-assets` with a private Farm capture to compare load
 and fallback; no pack art is ever shipped.
 The farm and town use the full-tree frames of the oak,
 birch, spruce and fruit-tree sheets, with the same ground contacts as the

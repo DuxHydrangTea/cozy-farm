@@ -119,6 +119,7 @@ REVIEWED_RUNTIME = {
             ('farm_livestock_assets_close', '73000b0d9b24abdd9feff893d2a5b406afb54c525a8501e89f8713d4ea26b011'),
             ('farm_livestock_assets_open', 'de373355ae07d40f1785c2a47ad314277650f4e14294152b40937aed140a1d96'),
         ), (
+            'assets/Animals/Cow/Cow_01.png',
             'assets/Animals/Duck/Duck_01.png',
         ), ()),
     ),
