@@ -885,7 +885,7 @@ quest_status_label :: proc(status: Quest_Status) -> cstring {
     }
 }
 
-quest_draw_conversation :: proc(g: ^Game, r: rl.Rectangle, neighbor_lesson:=false) {
+quest_draw_conversation :: proc(g: ^Game, r: rl.Rectangle, neighbor_lesson:=false, session:^Session=nil) {
     i := g.npc_selected
     if i < 0 || i >= len(QUEST_NPCS) do return
     people := QUEST_NPCS
@@ -896,7 +896,11 @@ quest_draw_conversation :: proc(g: ^Game, r: rl.Rectangle, neighbor_lesson:=fals
     greeting:=neighbor_greeting(i,g.clock)
     locale_ui_text(g.vi_ui,greeting.en,greeting.vi,i32(r.x)+24,i32(r.y)+88,18,Q_INK)
     neighbor_story_button(g,r)
-    if g.guide.show_neighbor_story {neighbor_story_draw(g,r,i);return}
+    if g.guide.show_neighbor_story {
+        neighbor_story_draw(g,r,i)
+        festival_greet_draw(session,r)
+        return
+    }
     for q, slot in g.quests.records[i] {
         y := r.y+120+f32(slot)*94
         is_ready:=quest_delivery_status(g,q)==.Ready
@@ -1078,7 +1082,7 @@ quest_draw_journal :: proc(g: ^Game, r: rl.Rectangle, temporary:=Farm_Chore_Mark
     locale_ui_text(g.vi_ui,en,vi,i32(r.x)+24,i32(r.y)+(488 if g.vi_ui else 494),14,Q_MUTED)
 }
 
-npc_panel_draw :: proc(g: ^Game, temporary:=Farm_Chore_Marker{}, neighbor_lesson:=false) {
+npc_panel_draw :: proc(g: ^Game, temporary:=Farm_Chore_Marker{}, neighbor_lesson:=false, session:^Session=nil) {
     if g.panel != .NPC && g.panel != .Map do return
     r := quest_panel_rect(g.panel == .Map)
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{43,58,46,125})
@@ -1117,7 +1121,7 @@ npc_panel_draw :: proc(g: ^Game, temporary:=Farm_Chore_Marker{}, neighbor_lesson
         if g.guide.show_roadmap {road_vi="Quay lại"}
         map_button(g,quest_roadmap_tab_rect(r),road_label,road_vi)
     } else {
-        quest_draw_conversation(g,r,neighbor_lesson)
+        quest_draw_conversation(g,r,neighbor_lesson,session)
     }
     quest_button(quest_close_rect(r),"X")
 }
