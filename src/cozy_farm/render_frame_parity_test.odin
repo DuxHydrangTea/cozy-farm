@@ -78,7 +78,7 @@ render_pair_png :: proc(s:^Session,at:rl.Vector2,scene:Render_Parity_Scene,legac
     qa_write_png(fmt.ctprintf("qa-render-parity-%s-%s.png",render_parity_scene_name(scene),variant))
 }
 
-render_parity_is_hidden :: proc()->bool {
+qa_window_is_hidden :: proc()->bool {
     if !rl.IsWindowReady() {return false}
     when ODIN_OS==.Windows {
         // Raylib's cached focus flag can start true before a GLFW focus
@@ -100,7 +100,7 @@ capture_render_frame_parity :: proc(o:Options) {
     init_screen(o,true,o.qa_render_hidden)
     defer rl.CloseWindow()
     if o.qa_render_hidden {
-        test_require(render_parity_is_hidden(),
+        test_require(qa_window_is_hidden(),
             "isolated render QA requires a hidden, unfocused viewport")
         fmt.println("QA_HIDDEN_WINDOW_CONFIRMED")
     }
@@ -110,7 +110,7 @@ capture_render_frame_parity :: proc(o:Options) {
         point:=render_pair_fixture(scene,&s)
         render_pair_png(&s,point,scene,true)
         render_pair_png(&s,point,scene,false)
-        if o.qa_render_hidden {test_require(render_parity_is_hidden(),"QA remained hidden and unfocused")}
+        if o.qa_render_hidden {test_require(qa_window_is_hidden(),"QA remained hidden and unfocused")}
         fmt.printf("QA_RENDER_PAIR=%s\n",render_parity_scene_name(scene))
     }
 }

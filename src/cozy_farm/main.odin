@@ -380,6 +380,7 @@ parse_launch_options :: proc(args:[]string) -> Options {
         case "--test-scenery-view": o.mode=.Scenery_View_Test
         case "--test-farm-world-access": o.mode=.Farm_World_Access_Test
         case "--test-focus-assist": o.mode=.Focus_Assist_Test
+        case "--test-focus-assist-hidden": o.mode=.Focus_Assist_Test; o.qa_render_hidden=true
         case "--qa-focus-assist": o.mode=.Focus_Assist_Shot
         case "--test-farm-chest": o.mode=.Chest_Test
         case "--qa-farm-chest": o.mode=.Chest_Shot
