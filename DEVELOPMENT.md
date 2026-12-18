@@ -42,8 +42,10 @@ Both character sets use 64×64 cells: the six frames in each idle row (south, ea
 north), followed by the corresponding six-frame walk rows. West mirrors
 east. Optional art does not change movement, collision or saves. The original
 geometry remains the fallback wherever a required sheet is missing, invalid,
-or cannot be loaded. Strawberries and sunflowers use separate 16 x 32 growth rows in
-the local `assets/Crops/Crops_2.png`. Wheat and pumpkin use distinct growth rows in
+or cannot be loaded. Strawberries use the verified fourth growth row (y=96)
+in local `assets/Crops/Crops_2.png`; the red-root row at y=128 does not match
+Berry. Sunflowers use their own row. These are 16 x 32 plant frames.
+Wheat and pumpkin use distinct growth rows in
 `assets/Crops/Crops.png`. Melon intentionally keeps its geometric world art:
 the red-fruit row in the local pack is a tomato, not a verified melon.
 Leave these sheets separately optional, like the other art. Use `--qa-crop-assets`
