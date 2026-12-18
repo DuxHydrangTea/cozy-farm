@@ -134,10 +134,13 @@ calendar_draw :: proc(s:^Session) {
     for i in 1..=int(Crop.Moon_Plum) {
         calendar_draw_row(calendar_row_bounds(r,i-1),cal.rows[Crop(i)],i-1==s.calendar_index,vi)
     }
-    pick:=cal.rows[Crop(clamp(s.calendar_index+1,1,int(Crop.Moon_Plum)))]
+    crop:=Crop(clamp(s.calendar_index+1,1,int(Crop.Moon_Plum)))
+    pick:=cal.rows[crop]
     locale_ui_text(vi,calendar_detail(pick),calendar_detail_vi(pick),x+24,y+388,15,BAG_INK)
     plan:=calendar_plan_line(pick,vi)
-    locale_ui_text(vi,fmt.ctprintf("%s",plan),plan,x+24,y+414,15,BAG_DEEP)
+    locale_ui_text(vi,fmt.ctprintf("%s",plan),plan,x+24,y+414,14,BAG_DEEP)
+    cycles:=calendar_dusk_cycles_copy(calendar_dusk_cycles(&s.game,crop,cal.empty_plots),vi)
+    locale_ui_text(vi,fmt.ctprintf("%s",cycles),cycles,x+24,y+431,13,BAG_DEEP)
     if pad_hint_ready() {
         locale_ui_text(vi,"D-pad up/down: crop | Bag seeds only | B: close",
             "D-pad lên/xuống: chọn cây | Chỉ gieo bằng hạt trong túi | B: đóng",x+24,y+448,14,BAG_INK)

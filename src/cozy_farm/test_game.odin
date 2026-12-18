@@ -113,6 +113,7 @@ test_game :: proc() {
     test_workshop_seed_keep()
     test_farm_ration_topup()
     test_farm_transplant()
+    test_calendar_dusk_cycles()
     test_quests()
     trade_tests()
     test_full_progression()
