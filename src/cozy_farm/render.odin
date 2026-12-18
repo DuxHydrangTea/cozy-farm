@@ -800,6 +800,7 @@ render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock
         if !clean {art_ready_pens(g)}
     }
     seasonal_flowers_draw(g.area,g.day,g.high_contrast,view)
+    world_autumn_wind_draw(g.area,g.day,resolved_sky,elapsed,g.high_contrast,view)
     hover:Target
     foot:rl.Vector2
     reachable:bool
