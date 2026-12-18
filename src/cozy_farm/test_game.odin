@@ -44,6 +44,7 @@ test_game :: proc() {
     test_cull_quest_independence()
     test_draw_view_guard()
     test_art_plot_visible()
+    test_farm_crop_sprite()
     test_scenery_town_view()
     test_focus_farm_action()
     test_focus_town_action()
@@ -156,6 +157,12 @@ run_capture :: proc(options:Options) {
         if loaded!=len(SCENERY_TREES) {os.exit(1)}
     }
     defer scenery_tree_assets_close()
+    if options.qa_crop_assets {
+        loaded:=farm_crop_assets_open()
+        fmt.printf("QA_CROP_ASSETS=%v\n",loaded)
+        if !loaded {os.exit(1)}
+    }
+    defer farm_crop_assets_close()
     g:=new_game()
     g.coins=560;g.day=12;g.clock=190;g.level=4
     g.player={780,525}

@@ -42,7 +42,11 @@ Both character sets use 64×64 cells: the six frames in each idle row (south, ea
 north), followed by the corresponding six-frame walk rows. West mirrors
 east. Optional art does not change movement, collision or saves. The original
 geometry remains the fallback wherever a required sheet is missing, invalid,
-or cannot be loaded. The farm and town use the full-tree frames of the oak,
+or cannot be loaded. Strawberries use four anchored 16 x 32 growth frames in
+the local `assets/Crops/Crops_2.png`; leave this image optional just like the
+other art. Use `--qa-crop-assets` with a Farm capture to verify the private
+sprite, while the standard QA run keeps the geometry fallback.
+The farm and town use the full-tree frames of the oak,
 birch, spruce and fruit-tree sheets, with the same ground contacts as the
 original trees. For private visual checks, add `--qa-tree-assets` to
 `--qa-panorama`, `--qa-town` or `--qa-snow`; by default, QA captures keep
