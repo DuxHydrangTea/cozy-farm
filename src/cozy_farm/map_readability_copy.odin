@@ -56,6 +56,10 @@ map_route_copy :: proc(g:^Game)->(en:cstring,vi:string,active:bool) {
         return "No pin. Select a place or use the suggested step.",
             "Chưa ghim. Chọn một nơi hoặc bước gợi ý.",false
     }
+    if town_stroll_active(g) {
+        en,vi:=town_stroll_map_copy(g,leg)
+        return en,vi,true
+    }
     pin:=g.guide.pin
     chest:=pin==.Bed && quest_roadmap_chest_pinned(g)
     final:cstring="Farmhouse chest" if chest else quest_waypoint_label(pin)
@@ -80,6 +84,7 @@ map_clear_rect :: proc(r:rl.Rectangle)->rl.Rectangle {
 }
 
 map_clear_pin :: proc(g:^Game) {
+    if town_stroll_active(g) {town_stroll_cancel(g);return}
     g.guide.pin=.None
     g.guide.roadmap_pin={}
 }
@@ -109,15 +114,23 @@ map_route_draw :: proc(g:^Game,r:rl.Rectangle) {
     rl.DrawRectangleRounded(bar,0.36,6,SCENERY_HC_INK if g.high_contrast else Q_DARK)
     ink:=SCENERY_HC_WHITE if g.high_contrast else Q_CREAM
     en,vi,active:=map_route_copy(g)
-    limit:=i32(clear.x-bar.x)-21 if active else i32(bar.width)-22
+    tour:=town_stroll_rect(r)
+    limit:=i32(tour.x-bar.x)-21
     if g.vi_ui {vi_draw(vi,i32(bar.x)+11,i32(bar.y)+4,map_vi_size(vi,limit,15),ink)}
     else {
         size:=i32(15)
         for size>11 && rl.MeasureText(en,size)>limit {size-=1}
         quest_text(en,bar.x+11,bar.y+8,size,ink)
     }
+    using_pad:=pad_hint_ready()
+    if town_stroll_active(g) {
+        map_button(g,tour,"R3: Stop stroll" if using_pad else "G: Stop stroll",
+            "R3: Dừng dạo" if using_pad else "G: Dừng dạo")
+    } else {
+        map_button(g,tour,"R3: Town stroll" if using_pad else "G: Town stroll",
+            "R3: Dạo phố" if using_pad else "G: Dạo phố")
+    }
     if active {
-        using_pad:=pad_hint_ready()
         map_button(g,clear,"RT: Clear pin" if using_pad else "C: Clear pin",
             "RT: Bỏ ghim" if using_pad else "C: Bỏ ghim")
     }

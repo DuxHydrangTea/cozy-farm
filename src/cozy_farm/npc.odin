@@ -16,6 +16,7 @@ Quest_Guide :: struct {
     quest_slot: int,
     keyboard, show_help, show_roadmap, show_profile_help, show_photo_help: bool,
     roadmap_pin: Quest_Milestone_Route,
+    stroll:Town_Stroll,
 }
 
 quest_waypoint_label :: proc(pin: Quest_Waypoint) -> cstring {
@@ -753,6 +754,7 @@ quest_map_keys :: proc(g: ^Game) {
         if rl.IsKeyPressed(.TAB) || pad_press(.RIGHT_TRIGGER_2) do quest_toggle_photo_help(g)
         return
     }
+    if rl.IsKeyPressed(.G) || pad_press(.RIGHT_THUMB) {town_stroll_toggle(g);return}
     if rl.IsKeyPressed(.C) || pad_press(.RIGHT_TRIGGER_2) {map_clear_pin(g);return}
     if rl.IsKeyPressed(.TAB) || pad_press(.RIGHT_TRIGGER_1) {
         backwards := rl.IsKeyDown(.LEFT_SHIFT) || rl.IsKeyDown(.RIGHT_SHIFT)
@@ -763,6 +765,7 @@ quest_map_keys :: proc(g: ^Game) {
         quest_map_move_focus(g,1)
     }
     if ui_accept() {
+        town_stroll_cancel(g)
         suggested,_ := quest_journal_guide(g)
         g.guide.pin = g.guide.focus if g.guide.keyboard && g.guide.focus != .None else suggested
         g.guide.roadmap_pin = {}
@@ -794,11 +797,13 @@ quest_map_click :: proc(g: ^Game, r: rl.Rectangle, mouse: rl.Vector2) {
         if rl.CheckCollisionPointRec(mouse,quest_photo_help_button(r)) do quest_toggle_photo_help(g)
         return
     }
+    if rl.CheckCollisionPointRec(mouse,town_stroll_rect(r)) {town_stroll_toggle(g);return}
     if g.guide.pin!=.None && rl.CheckCollisionPointRec(mouse,map_clear_rect(r)) {
         map_clear_pin(g)
         return
     }
     if rl.CheckCollisionPointRec(mouse,quest_suggest_rect(r)) {
+        town_stroll_cancel(g)
         g.guide.pin,_ = quest_journal_guide(g)
         g.guide.focus,g.guide.keyboard = g.guide.pin,false
         g.guide.roadmap_pin={}
@@ -806,6 +811,7 @@ quest_map_click :: proc(g: ^Game, r: rl.Rectangle, mouse: rl.Vector2) {
     }
     pin := quest_map_pick(g,quest_map_views(r),mouse)
     if pin != .None {
+        town_stroll_cancel(g)
         g.guide.pin = .None if g.guide.pin == pin else pin
         g.guide.focus,g.guide.keyboard = pin,false
         g.guide.roadmap_pin={}
