@@ -138,10 +138,24 @@ animal_alternate_hint :: proc(beast: Beast) -> cstring {
     return rl.TextFormat("Try wheat, snow turnip, or %s", item_name(extra))
 }
 
+animal_ready_order_reserve :: proc(g:^Game,choice:Item)->(item:Item,amount:int) {
+    if feed_crop(choice) {return}
+    order:=order_offer(g)
+    if order.status==.Ready {return order.item,order.amount}
+    return
+}
+
 animal_food :: proc(g: ^Game, beast: Beast, choice: Item) -> Item {
     foods := animal_food_choices(beast,choice)
+    reserved,held:=animal_ready_order_reserve(g,choice)
     for item in foods {
-        if item != .None && has(g,item,1) do return item
+        if item==.None {continue}
+        limit:=held if item==reserved else 0
+        if g.inv[item]>limit {return item}
+    }
+    // No substitute food: using the order crop remains possible.
+    if reserved!=.None {
+        for item in foods {if item==reserved && g.inv[item]>0 {return item}}
     }
     return .None
 }
@@ -224,11 +238,22 @@ pen_batch_plan :: proc(g: ^Game, beast: Beast, choice: Item) -> (p: Pen_Batch) {
     p.action, p.count, p.slots = .Feed, hungry_count, hungry
     remaining := hungry_count
     choices := animal_food_choices(beast,choice)
+    reserved,held:=animal_ready_order_reserve(g,choice)
     for item in choices {
         if item == .None || remaining <= 0 do continue
-        count := min(remaining,g.inv[item]-p.costs[item])
+        limit:=held if item==reserved else 0
+        count := min(remaining,max(0,g.inv[item]-limit-p.costs[item]))
         p.costs[item] += count
         remaining -= count
+    }
+    if reserved!=.None && remaining>0 {
+        for item in choices {
+            if item!=reserved {continue}
+            count:=min(remaining,max(0,g.inv[item]-p.costs[item]))
+            p.costs[item]+=count
+            remaining-=count
+            break
+        }
     }
     p.enough = remaining == 0
     return
