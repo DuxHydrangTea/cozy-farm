@@ -1129,6 +1129,14 @@ shop_draw :: proc(g:^Game) {
             }
         }
     }
+    if g.panel==.Market && !quotes_on {
+        item:=trade_tip_item(&m,r,shown,offset,view.focus,rl.GetMousePosition())
+        reserve:=courier_sale_reserve_copy(courier_sale_reserve(g,item),g.vi_ui)
+        if reserve!="" && tip!=nil {
+            field_draft_text(g.vi_ui,reserve,reserve,r.x+24,r.y+r.height-53,r.width-48,14,TRADE_INK)
+            tip=nil
+        }
+    }
     if tip!=nil { trade_text(tip,r.x+24,r.y+r.height-54,15,TRADE_INK) }
     menu_input_draw(trade_input_footer(g.panel,use_pad),g.vi_ui,r.x+24,
         r.y+r.height-(35 if g.vi_ui else 32),i32(r.width)-48,16,TRADE_INK)
@@ -1569,6 +1577,7 @@ trade_tests :: proc() {
     trade_sellout_focus_tests()
     trade_reordered_focus_tests()
     trade_advice_tests()
+    test_courier_sale_reserve()
     trade_receipt_tests()
     trade_filter_tests()
     trade_scarcity_tests()
