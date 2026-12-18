@@ -60,7 +60,9 @@ run_game :: proc(options:Options,started:^bool=nil) -> Save_Status {
         _=town_fountain_object_assets_open()
         _=town_planter_assets_open()
         _=town_sign_assets_open()
+        _=town_lantern_assets_open()
     }
+    defer town_lantern_assets_close()
     defer town_sign_assets_close()
     defer town_planter_assets_close()
     defer town_fountain_object_assets_close()
