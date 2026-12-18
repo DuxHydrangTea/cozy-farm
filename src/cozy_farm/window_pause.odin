@@ -34,6 +34,7 @@ window_pause_guard :: proc(s:^Session,enabled,focused,resume:bool)->bool {
         s.pantry_withdraw_review={}
         commit_cancel_intent(s)
         s.practice.pointer=0;s.practice.offer_pointer=0;s.practice.preview=false
+        s.town_bench_pointer=0
         s.photo_requested=false
         s.studio.shot=false
     }

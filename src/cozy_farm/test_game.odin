@@ -82,6 +82,7 @@ test_game :: proc() {
     test_favor_track()
     test_hud_neighbor_prompt()
     test_town_wayfinding()
+    test_town_bench()
     test_festival_market_tip()
     test_require(festival_decor_palette_ok(),"seasonal plaza palettes remain distinct and visible")
     test_studio_camera()

@@ -545,6 +545,7 @@ art_town_scene :: proc(g: ^Game, t: f32,view:Draw_View={}) {
     // begin a town visit standing in the water.
     art_round(710,371,198,89,0.25,rl.Fade(art_path,0.87))
     art_town_plaza(FOUNTAIN_POS.x,FOUNTAIN_POS.y,t)
+    town_bench_post_draw(g,view)
     festival_bulletin_draw(g,view)
     planters := [2]f32{742,876}
     for x in planters {
