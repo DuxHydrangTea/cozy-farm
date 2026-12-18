@@ -5,7 +5,7 @@ import "core:strings"
 
 Journal_Source :: enum {Farm,Trade,Quest,Travel}
 Journal_Kind :: enum {Item,Coins,Level,Sleep,Gate,Season,Quest_Accepted,Quest_Delivered,Quest_Expired,Courier_Delivered,Animal_Arrived,Animal_Rehomed}
-Journal_Filter :: enum {All,Farm,Trade,Quest}
+Journal_Filter :: enum {All,Farm,Trade,Quest,Travel}
 Journal_Event :: struct {kind:Journal_Kind,source:Journal_Source,item:Item,delta,day,minute,neighbor:int,beast:Beast}
 Journey_Log :: struct {rows:[36]Journal_Event,head,count,offset:int,filter:Journal_Filter,truncated:bool}
 Journal_Probe :: struct {stock:[Item]int,coins,level,day:int,area:Area,quests:Quest_State}
@@ -83,6 +83,7 @@ log_visible :: proc(log:^Journey_Log)->([36]Journal_Event,int) {
         if log.filter==.Farm && evt.source!=.Farm && evt.source!=.Travel {continue}
         if log.filter==.Trade && evt.source!=.Trade {continue}
         if log.filter==.Quest && evt.source!=.Quest {continue}
+        if log.filter==.Travel && (evt.source!=.Travel || evt.kind!=.Gate) {continue}
         result[n]=evt;n+=1
     }
     return result,n
@@ -130,9 +131,12 @@ log_event_text_vi :: proc(e:Journal_Event)->string {
 log_panel_rect :: proc() -> rl.Rectangle {
     return {f32(rl.GetScreenWidth()-648)/2,f32(rl.GetScreenHeight()-482)/2,648,482}
 }
-@(rodata) LOG_LABELS := [Journal_Filter]cstring{.All="All",.Farm="Farm",.Trade="Trade",.Quest="Quests"}
-@(rodata) LOG_LABELS_VI := [Journal_Filter]string{.All="Tất cả",.Farm="Nông trại",.Trade="Mua bán",.Quest="Nhiệm vụ"}
+@(rodata) LOG_LABELS := [Journal_Filter]cstring{.All="All",.Farm="Farm",.Trade="Trade",.Quest="Quests",.Travel="Travel"}
+@(rodata) LOG_LABELS_VI := [Journal_Filter]string{.All="Tất cả",.Farm="Nông trại",.Trade="Mua bán",.Quest="Nhiệm vụ",.Travel="Chuyến đi"}
 LOG_PAGE_SIZE :: 9
+LOG_TAB_WIDTH :: 90
+LOG_TAB_STRIDE :: 94
+LOG_TAB_TEXT_WIDTH :: LOG_TAB_WIDTH-18
 
 journey_scroll :: proc(offset,n,steps:int,first,last:bool)->int {
     limit:=max(0,n-LOG_PAGE_SIZE)
@@ -142,7 +146,9 @@ journey_scroll :: proc(offset,n,steps:int,first,last:bool)->int {
 }
 
 journal_list_status :: proc(log:^Journey_Log,visible:int,vi:bool)->(empty,retention:string) {
-    if visible==0 && log.count>0 {
+    if visible==0 && log.filter==.Travel {
+        empty="Chưa ghi chuyến qua cổng trong phiên này." if vi else "No gate crossings this session."
+    } else if visible==0 && log.count>0 {
         empty="Không có sự kiện nào khớp bộ lọc." if vi else "No events match this filter."
     } else if visible==0 {
         empty="Phiên này chưa ghi sự kiện nào." if vi else "No events recorded in this session yet."
@@ -154,8 +160,20 @@ journal_list_status :: proc(log:^Journey_Log,visible:int,vi:bool)->(empty,retent
     }
     return
 }
-log_tab :: proc(r:rl.Rectangle,i:int) -> rl.Rectangle {return {r.x+24+f32(i)*118,r.y+78,105,33}}
+log_tab :: proc(r:rl.Rectangle,i:int) -> rl.Rectangle {return {r.x+24+f32(i)*LOG_TAB_STRIDE,r.y+78,LOG_TAB_WIDTH,33}}
 log_x :: proc(r:rl.Rectangle)->rl.Rectangle {return {r.x+r.width-57,r.y+21,33,30}}
+journey_filter_size :: proc(filter:Journal_Filter,vi:bool)->i32 {
+    return map_vi_size(LOG_LABELS_VI[filter],LOG_TAB_TEXT_WIDTH,15) if vi else 15
+}
+
+journey_select_filter :: proc(log:^Journey_Log,filter:Journal_Filter) {
+    log.filter,log.offset=filter,0
+}
+
+journey_cycle_filter :: proc(log:^Journey_Log) {
+    journey_select_filter(log,Journal_Filter((int(log.filter)+1)%len(Journal_Filter)))
+}
+
 journey_update :: proc(s:^Session) {
     log:=&s.journey
     if pad_hold(READ_PANEL_PAD_MOD) {
@@ -170,12 +188,12 @@ journey_update :: proc(s:^Session) {
             return
         }
     }
-    if rl.IsKeyPressed(.TAB) || pad_press(.LEFT_TRIGGER_1) {log.filter=Journal_Filter((int(log.filter)+1)%4);log.offset=0}
+    if rl.IsKeyPressed(.TAB) || pad_press(.LEFT_TRIGGER_1) {journey_cycle_filter(log)}
     if frame_mouse_pressed(.LEFT) {
         r:=log_panel_rect();p:=rl.GetMousePosition()
         if rl.CheckCollisionPointRec(p,log_x(r)) {s.game.panel=.None;return}
-        for i in 0..<4 {
-            if rl.CheckCollisionPointRec(p,log_tab(r,i)) {log.filter=Journal_Filter(i);log.offset=0}
+        for filter in Journal_Filter {
+            if rl.CheckCollisionPointRec(p,log_tab(r,int(filter))) {journey_select_filter(log,filter);break}
         }
     }
     _,n:=log_visible(log)
@@ -201,7 +219,7 @@ draw_journey :: proc(s:^Session) {
     for filter in Journal_Filter {
         tab:=log_tab(r,int(filter));active:=log.filter==filter
         rl.DrawRectangleRounded(tab,0.28,7,BAG_DEEP if active else BAG_SOFT)
-        locale_ui_text(vi,LOG_LABELS[filter],LOG_LABELS_VI[filter],i32(tab.x)+9,i32(tab.y)+5,15,
+        locale_ui_text(vi,LOG_LABELS[filter],LOG_LABELS_VI[filter],i32(tab.x)+9,i32(tab.y)+5,journey_filter_size(filter,vi),
             BAG_CREAM if active else BAG_INK)
     }
     items,n:=log_visible(log)
@@ -255,8 +273,49 @@ test_journey_log :: proc() {
     for i in 1..=50 {log_entry(&s.journey,{kind=.Coins,source=.Farm,delta=i,day=1})}
     a,n=log_visible(&s.journey)
     test_require(n==36 && a[0].delta==50 && a[35].delta==15,"daybook ring holds recent entries in exact reverse order")
+    test_journey_travel_filter()
     test_journey_pagination()
     test_journal_quest_transitions()
+}
+
+test_journey_travel_filter :: proc() {
+    r:=rl.Rectangle{156,59,648,482}
+    travel_tab:=log_tab(r,int(Journal_Filter.Travel))
+    chore_button:=farm_chores_chip(r)
+    test_require(travel_tab.x+travel_tab.width+6<=chore_button.x,
+        "five Daybook tabs leave the Chores button an independent hit area")
+    log:=Journey_Log{filter=.Travel}
+    empty,_:=journal_list_status(&log,0,true)
+    test_require(empty=="Chưa ghi chuyến qua cổng trong phiên này." && vi_supported(empty),
+        "Travel empty text explains which events appear in this visit")
+    for i in 0..<40 {
+        switch i%4 {
+        case 0:
+            log_entry(&log,{kind=.Gate,source=.Travel,delta=i,day=1})
+        case 1:
+            log_entry(&log,{kind=.Coins,source=.Travel,delta=i,day=1})
+        case 2:
+            log_entry(&log,{kind=.Coins,source=.Trade,delta=i,day=1})
+        case 3:
+            log_entry(&log,{kind=.Quest_Accepted,source=.Quest,delta=i,day=1})
+        }
+    }
+    a,n:=log_visible(&log)
+    test_require(n==9 && a[0].delta==36 && a[8].delta==4 && log.truncated,
+        "Travel lists only retained gate events in newest-first order, even after wrap")
+    log.offset=5
+    journey_cycle_filter(&log)
+    _,n=log_visible(&log)
+    test_require(log.filter==.All && log.offset==0 && n==36,"filter cycling wraps Travel to All and resets scroll")
+    journey_select_filter(&log,.Farm)
+    _,n=log_visible(&log)
+    test_require(n==18,"existing Farm filter preserves its own broad travel inclusion")
+    journey_select_filter(&log,.Trade)
+    _,n=log_visible(&log)
+    test_require(n==9 && log.offset==0,"existing Trade filter only lists its own entries")
+    journey_select_filter(&log,.Quest)
+    journey_cycle_filter(&log)
+    test_require(log.filter==.Travel && log.offset==0,"Travel follows Quests without changing other filters")
 }
 
 test_journey_pagination :: proc() {
@@ -280,7 +339,7 @@ test_journey_pagination :: proc() {
         locale_farm_glyphs_fit(log_event_text_vi({kind=.Item,item=.Snow_Turnip,delta=999}),16,398),
         "retention note and translated item event fit after log wraps")
     for filter in Journal_Filter {
-        test_require(locale_farm_glyphs_fit(LOG_LABELS_VI[filter],15,88),"Vietnamese daybook tab label fits")
+        test_require(locale_farm_glyphs_fit(LOG_LABELS_VI[filter],journey_filter_size(filter,true),LOG_TAB_TEXT_WIDTH),"Vietnamese daybook tab label fits")
     }
 }
 test_daybook_pad_ui :: proc() {
@@ -320,6 +379,20 @@ test_daybook_pad_ui :: proc() {
     test_require(rl.MeasureText(fmt.ctprintf("%s",en),12)<=room && rl.MeasureText(fmt.ctprintf("%s",pe),12)<=room &&
         vi_supported(vn) && vi_width(vn,12)<=room && vi_supported(pv) && vi_width(pv,12)<=room,
         "Both lines of the actual controller Daybook footer fit both loaded game fonts")
+    log_entry(&s.journey,{kind=.Gate,source=.Travel,day=6,delta=int(Area.Town)})
+    log_entry(&s.journey,{kind=.Gate,source=.Travel,day=6,delta=int(Area.Farm)})
+    qa_pad_simultaneous(&s,.LEFT_TRIGGER_1)
+    qa_pad_simultaneous(&s,.LEFT_TRIGGER_1)
+    trips,n:=log_visible(&s.journey)
+    test_require(s.journey.filter==.Travel && s.journey.offset==0 && n==2 &&
+        trips[0].delta==int(Area.Farm) && trips[1].delta==int(Area.Town),
+        "LB moves the real Daybook filter to Travel and preserves both crossing directions")
+    qa_press_key(&s,.TAB)
+    test_require(s.journey.filter==.All,"keyboard Tab wraps the real five-filter view")
+    travel:=log_tab(log_panel_rect(),int(Journal_Filter.Travel))
+    qa_click_screen(&s,{travel.x+12,travel.y+15})
+    test_require(s.game.panel==.Ledger && s.journey.filter==.Travel && s.journey.offset==0,
+        "clicking Travel opens its own filtered view without changing the game")
 }
 
 capture_daybook :: proc(o:Options) {
