@@ -100,7 +100,8 @@ click_guide_from_pause :: proc() {
     qa_click_screen(&s,click_guide_center(guide))
     selected:=s.game.panel==.Map && s.game.guide.show_help && s.pause_index==int(Pause_Choice.Guide)
     qa_click_screen(&s,click_guide_center(quest_close_rect(quest_panel_rect(true))))
-    test_require(accepted && selected && s.game.panel==.None && !s.game.guide.show_help &&
+    test_require(accepted && selected && s.game.panel==.Pause && !s.game.guide.show_help &&
+        s.pause_index==int(Pause_Choice.Guide) && s.game.clock==g.clock &&
         s.game.guide.pin==.Bed && s.game.inv==g.inv && s.game.plots==g.plots &&
         s.game.coins==g.coins && s.game.demo_mode && !pause_save_allowed(&s) &&
         !s.quit_requested && !s.photo_requested && transmute([size_of(Quest_State)]byte)s.game.quests==quests,
