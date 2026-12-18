@@ -659,12 +659,12 @@ Render_Frame_Pointer :: struct {
     reachable,fresh,key_fresh:bool,
 }
 
-art_pointer_pick :: proc(g: ^Game, camera: rl.Camera2D) -> (Target,rl.Vector2,bool) {
+art_pointer_pick :: proc(g: ^Game, camera: rl.Camera2D,notice:^rl.Rectangle=nil) -> (Target,rl.Vector2,bool) {
     // A stationary cursor is not a competing controller action. The input
     // handoff switches back immediately on the next real desktop edge.
     if pad_hint_ready() {return {},{},false}
     screen := rl.GetMousePosition()
-    return inspect_world_pointer(g,camera,screen)
+    return inspect_world_pointer(g,camera,screen,shown_notice=notice)
 }
 
 art_pointer_corner :: proc(x,y,dx,dy,n: f32, ink: rl.Color) {
@@ -787,7 +787,7 @@ art_forecast_weather :: proc(day: int, elapsed: f32, contrast:=false,preview:=St
     }
 }
 
-render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock:=f32(-1), clean:=false, walk:^Walk_Route=nil,full_view:=false,precision:=false,sky:=Studio_Weather.Live,pointer_hint:^Render_Frame_Pointer=nil,legacy_animals:=false,light_override:=f32(-1),weather_override:=f32(-1),chore_marker:=Farm_Chore_Marker{}) {
+render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock:=f32(-1), clean:=false, walk:^Walk_Route=nil,full_view:=false,precision:=false,sky:=Studio_Weather.Live,pointer_hint:^Render_Frame_Pointer=nil,legacy_animals:=false,light_override:=f32(-1),weather_override:=f32(-1),chore_marker:=Farm_Chore_Marker{},notice:^rl.Rectangle=nil) {
     if pointer_hint!=nil {pointer_hint^={}}
     town := g.area == .Town
     theme := 229 if town else 501
@@ -816,7 +816,7 @@ render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock
     reachable:bool
     if !clean && !precision {
         if chore_marker.target.kind==.None || !farm_chores_world_hit(farm_chores_world_mark(g,chore_marker,camera),rl.GetMousePosition()) {
-            hover,foot,reachable=art_pointer_pick(g,camera)
+            hover,foot,reachable=art_pointer_pick(g,camera,notice)
         }
         if pointer_hint!=nil {pointer_hint^={target=hover,foot=foot,reachable=reachable,fresh=true}}
         if hover.kind==.None && g.panel==.None {
@@ -1124,14 +1124,14 @@ art_fit_action_hint :: proc(dst: []u8, hint: cstring, use_click: bool, available
     return action_hint_fit_utf8(dst,hint,use_click,available,use_pad)
 }
 
-art_hud_hint :: proc(g: ^Game, camera: rl.Camera2D, sw, sh: f32,precision:=false,pointer_hint:^Render_Frame_Pointer=nil) {
+art_hud_hint :: proc(g: ^Game, camera: rl.Camera2D, sw, sh: f32,precision:=false,pointer_hint:^Render_Frame_Pointer=nil,notice:^HUD_Frame_Notice=nil) {
     if g.panel==.None && !precision {
         target:Target
         reachable:bool
         if pointer_hint!=nil && pointer_hint.fresh {
             target,reachable=pointer_hint.target,pointer_hint.reachable
         } else {
-            target,_,reachable=art_pointer_pick(g,camera)
+            target,_,reachable=art_pointer_pick(g,camera,&notice.rect if notice!=nil else nil)
         }
         using_pad:=pad_hint_ready()
         active:=target
@@ -1166,7 +1166,8 @@ art_hud_hint :: proc(g: ^Game, camera: rl.Camera2D, sw, sh: f32,precision:=false
             vi_draw(vn,i32((sw-f32(vi_width(vn,15)))*0.5),i32(zone.y+2),15,art_cream)
         } else {art_center(shown,sw/2,zone.y+7,17,art_cream)}
     }
-    if photo_receipt_current(g) {photo_receipt_draw(g,sw,HUD_PHOTO_RECEIPT_TOP)}
+    if notice!=nil {hud_frame_notice_paint(g,notice,sw)}
+    else if photo_receipt_current(g) {photo_receipt_draw(g,sw,HUD_PHOTO_RECEIPT_TOP)}
     else {hud_notice_draw(g,sw,sh)}
 }
 
@@ -1196,14 +1197,14 @@ art_hud_ledger :: proc(g: ^Game, sw: f32) {
     art_text(cstring(&stock[0]),x+84,43,14,art_cream)
 }
 
-render_hud :: proc(g: ^Game, camera: rl.Camera2D = {},precision:=false,pointer_hint:^Render_Frame_Pointer=nil) {
+render_hud :: proc(g: ^Game, camera: rl.Camera2D = {},precision:=false,pointer_hint:^Render_Frame_Pointer=nil,notice:^HUD_Frame_Notice=nil) {
     sw, sh := f32(rl.GetScreenWidth()), f32(rl.GetScreenHeight())
     if g.vi_ui {locale_hud_farm_draw(g)} else {art_hud_farm(g)}
     art_hud_profile(g)
     if g.vi_ui {locale_hud_time_draw(g,sw)} else {art_hud_time(g,sw)}
     art_hud_ledger(g,sw)
     art_hud_bottom(g,sw,sh)
-    art_hud_hint(g,camera,sw,sh,precision,pointer_hint)
+    art_hud_hint(g,camera,sw,sh,precision,pointer_hint,notice)
     if !precision {quest_waypoint_hud(g)}
 }
 

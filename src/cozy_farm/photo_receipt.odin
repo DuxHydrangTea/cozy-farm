@@ -82,9 +82,13 @@ photo_receipt_hit :: proc(g:^Game,p:rl.Vector2,sw,top:f32)->bool {
 
 photo_receipt_draw :: proc(g:^Game,sw,top:f32) {
     r,rows,count:=photo_receipt_layout(g,sw,top)
+    photo_receipt_paint(g,r,rows,count)
+}
+
+photo_receipt_paint :: proc(g:^Game,r:rl.Rectangle,rows:Vi_Guide_Rows,count:int) {
     if count<=0 {return}
     receipt:=&g.photo_receipt
-    x:=r.x
+    x,top:=r.x,r.y
     bg,ink:=BAG_CREAM,BAG_INK
     if g.high_contrast {bg,ink=SCENERY_HC_INK,SCENERY_HC_WHITE}
     art_round(r.x,r.y,r.width,r.height,0.23,bg)

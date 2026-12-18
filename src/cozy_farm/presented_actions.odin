@@ -12,11 +12,12 @@ hud_active_notice_rect :: proc(g:^Game,w,h:f32)->rl.Rectangle {
     return hud_notice_geometry(g,w,h).rect
 }
 
-record_presented_hud :: proc(s:^Session,chore:=rl.Rectangle{},world_chore:=Farm_Chore_World_Mark{})->Presented_HUD {
+record_presented_hud :: proc(s:^Session,chore:=rl.Rectangle{},world_chore:=Farm_Chore_World_Mark{},notice:^rl.Rectangle=nil)->Presented_HUD {
     g:=&s.game
     if g.panel!=.None || s.focus_active || s.fade>0 || s.window_pause.blocked {return {}}
     w,h:=rl.GetScreenWidth(),rl.GetScreenHeight()
-    return {notice=hud_active_notice_rect(g,f32(w),f32(h)),viewport={w,h},area=g.area,day=g.day,known=true,chore=chore,world_chore=world_chore}
+    shown:=notice^ if notice!=nil else hud_active_notice_rect(g,f32(w),f32(h))
+    return {notice=shown,viewport={w,h},area=g.area,day=g.day,known=true,chore=chore,world_chore=world_chore}
 }
 
 presented_hud_for_scene :: proc(s:^Session)->^Presented_HUD {

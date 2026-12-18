@@ -133,7 +133,10 @@ hud_notice_geometry :: proc(g:^Game,sw,sh:f32)->(n:Hud_Notice) {
 }
 
 hud_notice_draw :: proc(g:^Game,sw,sh:f32) {
-    n:=hud_notice_geometry(g,sw,sh)
+    hud_notice_paint(g,hud_notice_geometry(g,sw,sh),sw)
+}
+
+hud_notice_paint :: proc(g:^Game,n:Hud_Notice,sw:f32) {
     if n.count==0 {return}
     r:=n.rect
     paper,ink:=rl.Fade(art_cream,0.97),art_ink
