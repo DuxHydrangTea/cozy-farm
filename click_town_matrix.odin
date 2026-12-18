@@ -76,4 +76,5 @@ test_click_town_matrix :: proc() {
         order_offer(&s.game).status==.Ready && !order_at_market(&s.game) &&
         remote_first && !s.order_armed && click_town_matrix_no_trade(&s.game,&before),
         "click-matrix/town/remote Courier clicks neither arm nor deliver")
+    test_quest_conversation_one_frame()
 }

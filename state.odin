@@ -26,6 +26,7 @@ Game :: struct {
     save_locked:bool,
     save_token:Progress_Stamp,
     save_conflict_pending:bool,
+    last_protected_export:Progress_Stamp, // Runtime only; not part of Save_Data.
     avatar_dir:Avatar_Dir,
     high_contrast:bool,
     vi_ui:bool,

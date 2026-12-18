@@ -62,7 +62,9 @@ HOTBAR_PANEL_IMAGES = ("qa-custom-hotbar.png",)
 PROFILE_IMAGES = ("qa-profile-world.png", "qa-profile-overview.png")
 VI_GUIDE_IMAGES = ("qa-vi-ngay-dau.png", "qa-vi-cho.png", "qa-vi-luu.png")
 STUDIO_IMAGES = ("qa-studio-overlay.png", "qa-studio-clean.png")
-FESTIVAL_IMAGES = ("qa-festival-plaza.png", "qa-festival-board.png", "qa-festival-winter.png")
+FESTIVAL_IMAGES = ("qa-festival-plaza.png", "qa-festival-board.png", "qa-festival-winter.png",
+                   "qa-festival-next-after-close.png", "qa-festival-countdown-vi.png",
+                   "qa-quest-stock.png", "qa-quest-wallet.png", "qa-quest-wallet-exact.png")
 ORDER_IMAGES = ("qa-orders-ready.png", "qa-orders-confirm.png", "qa-orders-claimed.png")
 ROUTE_IMAGES = ("qa-route-town.png", "qa-route-farm.png", "qa-route-disabled.png")
 CHEST_IMAGES = ("qa-chest-world.png", "qa-chest-store.png", "qa-chest-take.png")
@@ -75,7 +77,8 @@ LOCALIZED_IMAGES = ("qa-locale-options-en.png", "qa-locale-options-vi.png", "qa-
 PRACTICE_IMAGES = ("qa-practice-board.png", "qa-practice-field.png", "qa-practice-market.png", "qa-practice-rest.png", "qa-practice-care.png")
 CONTROLS_IMAGES = ("qa-controls-explore.png", "qa-controls-farm.png", "qa-controls-town.png", "qa-controls-save.png")
 WINDOW_PAUSE_IMAGES = ("qa-window-away.png", "qa-window-ready.png", "qa-window-resumed.png")
-FOCUS_PRECISION_IMAGES = ("qa-focus-precision-single.png", "qa-focus-precision-off.png")
+FOCUS_PRECISION_IMAGES = ("qa-focus-precision-single.png", "qa-focus-precision-off.png",
+                          "qa-focus-fertilizer-eta.png")
 PANEL_PIN_IMAGES = ('qa-pin-orders.png', 'qa-pin-care.png', 'qa-pin-pantry.png')
 CHEST_REVIEW_IMAGES = ('qa-chest-warning.png', 'qa-chest-warning-confirm.png')
 STUDIO_WEATHER_IMAGES = ('qa-studio-sky-clear.png', 'qa-studio-sky-rain.png', 'qa-studio-sky-flurries.png')
@@ -921,7 +924,7 @@ def scoped_qa_directory_link(work: Path, stem: str, timeout: float, *, link_name
     target.mkdir()
     auxiliary_logs = set()
     if sys.platform == "win32":
-        bridge_log = work / "junction.log"
+        bridge_log = work / f"{stem}-junction.log"
         run_logged(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
                     '$ErrorActionPreference = "Stop"; '
                     f'New-Item -ItemType Junction -Path "{link.name}" '
@@ -1977,12 +1980,12 @@ def focus_precision_visual(executable: Path, work: Path, expected: tuple[int, in
     w, h = expected
     output, elapsed = run_logged([str(executable), "--qa-focus-precision", f"--width={w}", f"--height={h}"],
                                  work, work / "runtime.log", timeout)
-    verify_viewports(output, expected, 2)
+    verify_viewports(output, expected, len(FOCUS_PRECISION_IMAGES))
     if {p.name for p in work.iterdir()} != {"runtime.log", *FOCUS_PRECISION_IMAGES}:
         raise QAFailure("Focus precision preview created unexpected files")
     images = {name: inspect_png(work / name, expected) for name in FOCUS_PRECISION_IMAGES}
-    new, removed, light_lost = focus_palette_delta(*(work / k for k in FOCUS_PRECISION_IMAGES), expected)
-    if len(new) < 16 or len({i.pixel_sha256 for i in images.values()}) != 2:
+    new, removed, light_lost = focus_palette_delta(*(work / k for k in FOCUS_PRECISION_IMAGES[:2]), expected)
+    if len(new) < 16 or len({i.pixel_sha256 for i in images.values()}) != len(FOCUS_PRECISION_IMAGES):
         raise QAFailure("The selected Focus plot did not gain an actual gold cue")
     cue_x, cue_y = cluster_center(new)
     # The fixed two-plot fixture is separated by 56/67 pixels. Check suppressed old nearest marker to its west,
@@ -2007,9 +2010,12 @@ def focus_precision_replay(executable: Path, work: Path, timeout: float) -> dict
     output, elapsed = run_logged([str(executable), "--test-focus-precision", "--width=960", "--height=600"],
                                  work, work / "runtime.log", timeout)
     needed = ("nearest plot", "clicking the world cannot bypass", "click Next changes only selection",
-              "click Use acts on only the selected plot", "click Close cancels", "focus controls never save")
+              "click Use acts on only the selected plot", "click Close cancels", "focus controls never save",
+              "real E preserves a ripe crop when the matching stack is full",
+              "real mouse harvest also preserves a crop at capacity",
+              "freeing precisely one place lets E harvest again")
     checks = len(PASS_LINE.findall(output))
-    if (checks != 6 or not PASS_MARKER.search(output) or any(item not in output for item in needed)
+    if (checks != 9 or not PASS_MARKER.search(output) or any(item not in output for item in needed)
         or {p.name for p in work.iterdir()} != {"runtime.log"}):
         raise QAFailure("Focus card clicks did not verify next/use/close, world bypass and no progress writes")
     return {"reported_passes": checks, "elapsed_seconds": round(elapsed, 3), "native_input_replay": True,
@@ -2265,18 +2271,28 @@ CLICK_MATRIX_EXPECTED = {
 }
 
 
+CLICK_MATRIX_SUPPLEMENTAL = {
+    "NPC Enter and mouse in one real frame accept but cannot immediately deliver",
+    "NPC pad Confirm and mouse in one real frame deliver one slot only",
+}
+
+
 def click_matrix_replay(executable: Path, work: Path, timeout: float) -> dict:
     output, elapsed = run_logged([str(executable), "--test-click-matrix", "--width=960", "--height=600"],
                                  work, work / "runtime.log", timeout)
     rows = re.findall(r"^PASS click-matrix/([^\r\n]+)$", output, re.M)
     groups = {k: sum(row.startswith(k + "/") for row in rows) for k in ("farm", "town", "guide", "save", "view")}
-    if (len(rows) != 20 or set(rows) != CLICK_MATRIX_EXPECTED or len(PASS_LINE.findall(output)) != 20 or
+    supplemental = [line.removeprefix("PASS ") for line in PASS_LINE.findall(output)
+                    if not line.startswith("PASS click-matrix/")]
+    if (len(rows) != 20 or set(rows) != CLICK_MATRIX_EXPECTED or
+        len(supplemental) != 2 or set(supplemental) != CLICK_MATRIX_SUPPLEMENTAL or
         any(v != 4 for v in groups.values()) or not PASS_MARKER.search(output) or
         not re.search(r"(?i)\b(?:initializing|initialized) raylib\b", output) or
         {p.name for p in work.iterdir()} != {"runtime.log"}):
-        raise QAFailure(f"Expected 20 exact simulated mouse checks and zero game files, got {groups}")
+        raise QAFailure(f"Expected 20 exact matrix checks, 2 NPC safety checks and zero game files, got {groups}")
     return {"reported_passes": 20, "elapsed_seconds": round(elapsed, 3), "checks_per_group": groups,
-            "exact_case_labels": rows, "graphics_initialized": True, "simulated_mouse_frames": True,
+            "exact_case_labels": rows, "npc_single_action_checks": supplemental,
+            "graphics_initialized": True, "simulated_mouse_frames": True,
             "physical_mouse_verified": False, "unexpected_files_created": 0}
 
 
@@ -2472,6 +2488,10 @@ START_LOCALE_CHECK_COUNTS = {'localized practice heading and Demo disclaimer fit
  'Vietnamese Festival board uses the exact existing 09:30 to 18:15 schedule and keeps English default': 1,
  'Vietnamese Festival statuses respect exact start/end and winter rollover without fabricated dates': 1,
  'Vietnamese Festival labels fit the existing banner and board geometry': 1,
+ 'just before opening announces one game minute and the current festival': 1,
+ 'opening inclusive switches from countdown to exact time remaining': 1,
+ 'last open tick displays one game minute': 1,
+ "closing winter previews the spring fair but keeps today's real market quote": 1,
  'Vietnamese status columns show the exact source version': 5,
  'Vietnamese summary distinguishes missing, malformed, unsupported and unavailable saves': 1,
  'detected changes are relative to the session and recovery only starts after closing summary': 1,
@@ -3346,8 +3366,10 @@ def apply_rounds(args: argparse.Namespace) -> int:
     return highest
 
 
-FOCUSED_HEADLESS = ("gameplay", "practice-safety", "render-parity", "validators")
-FOCUSED_NATIVE = ("practice-ui", "practice-scenes")
+FOCUSED_SAVE_HEADLESS = ("save-backup", "save-export", "save-settings", "save-lease",
+                        "save-recovery", "save-path-guards", "profile-paths")
+FOCUSED_HEADLESS = ("gameplay", "practice-safety", "render-parity", "validators") + FOCUSED_SAVE_HEADLESS
+FOCUSED_NATIVE = ("practice-ui", "practice-scenes", "profile-isolation", "save-recovery-ui")
 
 
 def focused_gameplay(executable: Path, work: Path, timeout: float) -> dict:
@@ -3385,6 +3407,92 @@ def verify_executable_digest(executable: Path, expected: str) -> dict:
     return {"executable_sha256": actual, "unchanged_through_last_case": True}
 
 
+def compile_candidate(run: Path, override: Path | None, timeout: float) -> tuple[Path, dict]:
+    executable = run / ("cozy_farm.exe" if sys.platform == "win32" else "cozy_farm")
+    compiler = compiler_for(override)
+    details, _ = run_logged([str(compiler), "version"], run, run / "compiler.log", timeout)
+    version = next((line.strip() for line in details.splitlines() if line.strip()), "")
+    if not version:
+        raise QAFailure("Odin did not report a compiler version (see compiler.log)")
+    run_logged([str(compiler), "build", ".", f"-out:{executable}", "-o:speed"], ROOT, run / "build.log", timeout)
+    if not executable.is_file():
+        raise QAFailure("Compiler completed without generating the requested executable")
+    return executable, {"compiler_path": str(compiler), "compiler_version": version, "compiler_log": "compiler.log"}
+
+
+def build_only(run: Path, args: argparse.Namespace) -> int:
+    summary = {"scope": "build-only", "release_eligible": False, "timestamp_utc": run.name, "cases": {}}
+    try:
+        before = source_inputs()[1]
+        executable, compiler = compile_candidate(run, args.odin, args.timeout)
+        if source_inputs()[1] != before:
+            raise QAFailure("Odin sources changed during this build; rerun after the workspace is stable")
+        summary["cases"]["build"] = {
+            "status": "pass", "built_now": True, "executable": executable.name,
+            "executable_sha256": executable_digest(executable), "compiled_source_sha256": before, **compiler,
+        }
+        summary["status"] = "pass"
+        print(f"QA_EXECUTABLE={executable}", flush=True)
+    except (OSError, QAFailure) as exc:
+        summary["cases"]["build"] = {"status": "fail", "error": str(exc), "error_type": type(exc).__name__}
+        summary["status"] = "fail"
+        print(f"FAIL build: {exc}", file=sys.stderr)
+    atomic_json(run / "diagnostic.json", summary)
+    print(f"QA_DIAGNOSTIC=qa-results/{run.name}/diagnostic.json (not eligible for release)", flush=True)
+    return 0 if summary["status"] == "pass" else 1
+
+
+ROUND5_MARKER = "qa-round5-synthetic.marker"
+
+
+def round5_save_case(exe: Path, work: Path, name: str, timeout: float) -> dict:
+    """Only generate tiny fixtures under the guarded QA case directory."""
+    (work / ROUND5_MARKER).write_bytes(b"synthetic-round5-fixtures")
+    log = work / "runtime.log"
+    guard_targets = []
+    if name == "save-path-guards":
+        for stem, alias in (("main", "cozy-save.json"), ("backup", "qa-good-primary.json.bak"),
+                            ("options", "cozy-options.json")):
+            target, _, _ = scoped_qa_directory_link(work, stem, timeout, link_name=alias)
+            guard_targets.append(target)
+        control = work / "qa-good-primary.json"
+        control.write_bytes(b"synthetic primary bytes; not parsed")
+        flags, expected = ("--test-save-path-guards",), 5
+    elif name == "save-recovery-ui":
+        flags, expected = ("--test-save-safety-ui", "--width=960", "--height=600"), 12
+    else:
+        flags, expected = ("--test-save-safety",), 23
+    output, elapsed = run_logged([str(exe), *flags], work, log, timeout)
+    count = len(PASS_LINE.findall(output))
+    if count < expected or not PASS_MARKER.search(output):
+        raise QAFailure(f"Save safety verification incomplete in {name}")
+    if guard_targets and (any(list(target.iterdir()) for target in guard_targets) or
+                          control.read_bytes() != b"synthetic primary bytes; not parsed"):
+        raise QAFailure("A guarded redirect or the synthetic regular primary changed")
+    result = {"reported_passes": count, "elapsed_seconds": round(elapsed, 3), "synthetic_only": True}
+    if name == "save-recovery-ui":
+        image = "qa-recovery-preview.png"
+        result.update(image=image, metrics=asdict(inspect_png(work / image, (960, 600))))
+    return result
+
+
+def focused_save_case(exe: Path, work: Path, name: str, timeout: float) -> dict:
+    if name in ("save-recovery", "save-recovery-ui", "save-path-guards"):
+        return round5_save_case(exe, work, name, timeout)
+    if name == "save-lease":
+        return write_lease_case(exe, work, timeout)
+    if name in ("profile-paths", "profile-isolation"):
+        return profile_case(exe, work, "profile-path-validation" if name == "profile-paths" else "named-profile-isolation",
+                            timeout, save_schema=5)
+    flag = {"save-backup": "--test-save-backup", "save-export": "--test-save-export",
+            "save-settings": "--test-settings"}[name]
+    output, elapsed = run_logged([str(exe), flag], work, work / "runtime.log", timeout)
+    count = len(PASS_LINE.findall(output))
+    if not count or not PASS_MARKER.search(output):
+        raise QAFailure(f"{name} did not reach its pass marker")
+    return {"reported_passes": count, "elapsed_seconds": round(elapsed, 3), "synthetic_only": True}
+
+
 def run_focused(run: Path, args: argparse.Namespace) -> int:
     executable = args.exe.resolve() if args.exe else None
     summary = {"focused": True, "scope": "diagnostic", "release_eligible": False, "timestamp_utc": run.name,
@@ -3402,6 +3510,8 @@ def run_focused(run: Path, args: argparse.Namespace) -> int:
             case = lambda work: practice_case(executable, work, "practice-native-replay", args.timeout)
         elif name == "practice-scenes":
             case = lambda work: panel_case(executable, work, (960, 600), args.timeout, set(), practice=True)
+        elif name in FOCUSED_SAVE_HEADLESS or name in ("save-recovery-ui", "profile-isolation"):
+            case = lambda work: focused_save_case(executable, work, name, args.timeout)
         else:
             case = negative_case
         ok = output_case(summary, name, run / name, case) and ok
@@ -3418,6 +3528,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exe", type=Path, help="Test this existing game binary instead of building")
     parser.add_argument("--odin", type=Path, help="Use this exact odin or odin.exe compiler instead of searching PATH")
+    parser.add_argument("--build-only", action="store_true",
+                        help="Build and hash the game without running it (diagnostic, not release evidence)")
     parser.add_argument("--extended", action="store_true",
                         help="Include demo save isolation, 300k-frame simulation, panorama/rain/snow")
     for number, help_text in QA_ROUND_HELP.items():
@@ -3462,6 +3574,9 @@ def main() -> int:
             parser.error("Graphical focused suites require --focused-graphics and prohibit --skip-visual")
     elif args.focused_graphics:
         parser.error("--focused-graphics requires --focused")
+    if args.build_only and (args.exe or args.focused or args.self_test or required_round or args.extended or
+                            args.min_fps is not None or args.max_p95_ms is not None):
+        parser.error("--build-only cannot combine with test, matrix, or existing binary options")
     if args.odin is not None and (args.exe or args.focused or args.self_test):
         parser.error("--odin applies only when QA builds a new game binary")
     root = qa_results_directory(ROOT)
@@ -3473,6 +3588,8 @@ def main() -> int:
     if run.exists():
         parser.error("This run ID already exists; a QA run always uses a fresh directory")
     run.mkdir()
+    if args.build_only:
+        return build_only(run, args)
     if args.focused:
         return run_focused(run, args)
     if args.self_test:
@@ -3511,13 +3628,7 @@ def main() -> int:
     try:
         compiler_info = {}
         if not args.exe:
-            compiler = compiler_for(args.odin)
-            details, _ = run_logged([str(compiler), "version"], run, run / "compiler.log", args.timeout)
-            version = next((line.strip() for line in details.splitlines() if line.strip()), "")
-            if not version:
-                raise QAFailure("Odin did not report a compiler version (see compiler.log)")
-            compiler_info = {"compiler_path": str(compiler), "compiler_version": version, "compiler_log": "compiler.log"}
-            run_logged([str(compiler), "build", ".", f"-out:{executable}", "-o:speed"], ROOT, run / "build.log", args.timeout)
+            executable, compiler_info = compile_candidate(run, args.odin, args.timeout)
             if geometry_ok and source_inputs()[1] != summary["cases"]["geometry-source"]["source_sha256"]:
                 raise QAFailure("Odin sources changed during this build; rerun after the workspace is stable")
         if not executable.is_file():
@@ -3677,6 +3788,9 @@ def main() -> int:
         for name, flag in extra_cases.items():
             passed = output_case(summary, name, run / name, lambda work, flag=flag: extra_case(work, flag))
             ok = passed and ok
+        for name in ("save-recovery", "save-path-guards") if args.skip_visual else ("save-recovery", "save-path-guards", "save-recovery-ui"):
+            ok = output_case(summary, name, run / name,
+                             lambda work, case=name: round5_save_case(executable, work, case, args.timeout)) and ok
         save_schema = 5 if args.round20 else (4 if args.round18 else (3 if args.round12 else 2))
         if args.round4:
             def migration_case(work: Path) -> dict:

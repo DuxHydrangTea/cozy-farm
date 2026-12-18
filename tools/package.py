@@ -346,7 +346,8 @@ def load_inputs(report_path: Path, *, require_extended: bool, required_round: in
     require(report_path.name == "report.json" and report_path.is_relative_to(results_dir),
             "Use a report.json under this project's qa-results directory")
     report = load_json_object(report_path)
-    require(report.get("focused") is not True, "Focused QA is diagnostic; use a full QA matrix report")
+    require(report.get("focused") is not True and report.get("release_eligible") is not False,
+            "Build-only and focused QA are diagnostic; use a full QA matrix report for release")
     stamp = report.get("timestamp_utc", "")
     require(bool(STAMP.fullmatch(stamp)) and report_path.parent.name == stamp,
             "QA report timestamp does not match its run directory")
@@ -544,6 +545,9 @@ def load_inputs(report_path: Path, *, require_extended: bool, required_round: in
         click = cases.get("mouse-click-matrix", {})
         require(report.get("round38") is True and click.get("reported_passes") == 20 and
                 click.get("checks_per_group") == {k: 4 for k in ("farm", "town", "guide", "save", "view")} and
+                click.get("npc_single_action_checks") == [
+                    "NPC Enter and mouse in one real frame accept but cannot immediately deliver",
+                    "NPC pad Confirm and mouse in one real frame deliver one slot only"] and
                 click.get("graphics_initialized") is True and click.get("simulated_mouse_frames") is True and
                 click.get("physical_mouse_verified") is False and click.get("unexpected_files_created") == 0,
                 "R38 requires 20 exact native simulated mouse checks without extra game files")
@@ -575,7 +579,7 @@ def load_inputs(report_path: Path, *, require_extended: bool, required_round: in
         required += R41_CASES
     if required_round >= 42:
         locale = cases.get("start-vietnamese-headless", {})
-        require(report.get("round42") is True and locale.get("reported_passes") == 23 and
+        require(report.get("round42") is True and locale.get("reported_passes") == 27 and
                 locale.get("label_multiset_matches") is True and locale.get("native_window") is False and
                 locale.get("unexpected_files_created") == 0 and
                 all(set(cases.get(key, {}).get("images", {})) == {"qa-vi-lesson.png", "qa-vi-order.png",

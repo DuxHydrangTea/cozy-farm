@@ -56,18 +56,13 @@ pantry_source_label :: proc(m:Pantry_Ingredient)->cstring {
 }
 pantry_draw_ingredient :: proc(x,y:i32,m:Pantry_Ingredient) {
     if m.item==.None {return}
-    rl.DrawText(item_name(m.item),x,y,16,BAG_INK)
-    rl.DrawText(fmt.ctprintf("Bag %d/%d  |  Short %d",m.held,m.needed,m.missing),x+168,y,14,BAG_INK)
-    if m.missing>0 {
-        rl.DrawText(fmt.ctprintf("Chest covers %d  |  %d stored",m.chest_cover,m.in_chest),x+168,y+15,12,BAG_DEEP)
-    }
-    rl.DrawText(pantry_source_label(m),x+415,y,14,BAG_INK)
-    if m.source!=.Bag && (m.crop!=.None || m.beast!=.None) {
-        rl.DrawText(fmt.ctprintf("Ready %d  |  Growing/working %d",m.ready,m.working),x+415,y+15,12,BAG_DEEP)
-    }
-    if m.next_day>=0 {
-        rl.DrawText(fmt.ctprintf("Next: day %d +%ds",m.next_day,m.next_clock_seconds),x+624,y,12,BAG_INK)
-    }
+    copy:=pantry_ingredient_copy(m)
+    trade_fit_text(item_name(m.item),f32(x),f32(y),156,16,BAG_INK)
+    trade_fit_text(copy.need,f32(x+168),f32(y),233,14,BAG_INK)
+    trade_fit_text(copy.chest,f32(x+168),f32(y+15),233,12,BAG_DEEP)
+    trade_fit_text(copy.source,f32(x+415),f32(y),196,14,BAG_INK)
+    trade_fit_text(copy.progress,f32(x+415),f32(y+15),196,12,BAG_DEEP)
+    trade_fit_text(copy.eta,f32(x+624),f32(y),148,12,BAG_INK)
 }
 pantry_panel_draw :: proc(s:^Session) {
     r:=pantry_panel_rect();x,y:=i32(r.x),i32(r.y)
@@ -89,7 +84,7 @@ pantry_panel_draw :: proc(s:^Session) {
         rl.DrawText(item_name(recipe.output),i32(row.x)+42,i32(row.y)+4,16,ink)
         rl.DrawText(fmt.ctprintf("Level %d",forecast.unlock_level),i32(row.x)+269,i32(row.y)+5,14,ink)
         rl.DrawText(pantry_status_label(forecast.status),i32(row.x)+390,i32(row.y)+4,15,ink)
-        rl.DrawText(fmt.ctprintf("Max %d",forecast.max_batches),i32(row.x)+653,i32(row.y)+5,14,ink)
+        trade_fit_text(pantry_batch_copy(forecast),row.x+568,row.y+5,204,14,ink)
     }
     rl.DrawText("Ingredient check",x+27,y+259,18,BAG_DEEP)
     minus,plus:=pantry_quantity_rect(r,-1),pantry_quantity_rect(r,1)
@@ -97,9 +92,9 @@ pantry_panel_draw :: proc(s:^Session) {
     rl.DrawRectangleRounded(plus,0.25,6,BAG_SOFT)
     rl.DrawText("-",i32(minus.x)+11,i32(minus.y)+4,17,BAG_INK)
     rl.DrawText("+",i32(plus.x)+9,i32(plus.y)+4,17,BAG_INK)
-    rl.DrawText(fmt.ctprintf("%d batch%s",batches,"" if batches==1 else "es"),x+290,y+261,14,BAG_INK)
+    trade_fit_text(fmt.ctprintf("Plan %d",batches),f32(x+290),f32(y+261),86,14,BAG_INK)
     for m,i in plan.ingredients {pantry_draw_ingredient(x+28,y+296+37*i32(i),m)}
-    rl.DrawText("Chest stock needs a transfer. Forecast time is for the next unit only.",x+26,y+410,14,BAG_INK)
+    rl.DrawText("Planning only. Totals use your bag. Forecasts show the next unit.",x+26,y+410,14,BAG_INK)
     rl.DrawText("Up/Down: recipe | Left/Right: batches (Shift/RT: 5) | Click: select or +/- | J or Esc/B: close",x+26,y+443,14,BAG_INK)
 }
 capture_artisan_panels :: proc(o:Options) {

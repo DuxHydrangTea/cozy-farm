@@ -146,7 +146,7 @@ show_save_health :: proc(s:^Session) {
     s.save_health_checked=false
     s.save_health={}
     s.save_review_open=false
-    s.backup_until=0
+    backup_disarm(s)
     if !s.game.demo_mode {
         probe:=check_profile_read(&s.game)
         if probe!=.OK && probe!=.Missing {s.save_health={primary=.Unavailable,backup=.Unavailable}}

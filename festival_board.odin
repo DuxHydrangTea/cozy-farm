@@ -49,6 +49,24 @@ festival_vi_date :: proc(g:^Game)->string {
     return fmt.tprintf("Hôm nay: ngày %d | Lễ hội tiếp theo: ngày %d",g.day,next)
 }
 
+// Only event flavor follows the announced next date; live forecasts/prices do not.
+festival_board_lore :: proc(g:^Game)->Festival_Lore_Entry {
+    next:=festival_next_day(g)
+    return festival_lore_for_day(next if next>0 else g.day)
+}
+festival_countdown_minutes :: proc(g:^Game)->int {
+    phase:=festival_phase(g)
+    if phase!=.Before_Open && phase!=.Open {return -1}
+    limit:=FESTIVAL_OPEN if phase==.Before_Open else FESTIVAL_CLOSE
+    return max(1,festival_vi_minute(limit)-festival_vi_minute(g.clock))
+}
+festival_countdown :: proc(g:^Game,vi:bool)->string {
+    minutes:=festival_countdown_minutes(g)
+    if minutes<0 {return ""}
+    opens:=festival_phase(g)==.Before_Open
+    if vi {return fmt.tprintf("%s sau %d phút trong game","Mở" if opens else "Đóng",minutes)}
+    return fmt.tprintf("%s in %d in-game min","Opens" if opens else "Closes",minutes)
+}
 festival_board_draw :: proc(s:^Session) {
     g:=&s.game
     sx,sy:=rl.GetScreenWidth(),rl.GetScreenHeight()
@@ -57,12 +75,13 @@ festival_board_draw :: proc(s:^Session) {
     rl.DrawRectangleRounded({f32(x),f32(y),850,448},0.045,12,BAG_CREAM)
     rl.DrawRectangleRounded({f32(x+22),f32(y+20),806,97},0.17,12,BAG_DEEP)
     if g.vi_ui {
-        vi_draw(FESTIVAL_VI_HEADER,x+41,y+23,17,BAG_CREAM)
+        vi_draw("LỄ HỘI KẾ TIẾP" if festival_phase(g)==.Closed else FESTIVAL_VI_HEADER,x+41,y+23,17,BAG_CREAM)
         vi_draw(FESTIVAL_VI_PARTIAL,x+806-vi_width(FESTIVAL_VI_PARTIAL,14),y+25,14,BAG_CREAM)
     } else {
-        rl.DrawText("SEASONAL FESTIVALS",x+41,y+32,17,BAG_CREAM)
+        rl.DrawText("NEXT SEASONAL FESTIVAL" if festival_phase(g)==.Closed else "SEASONAL FESTIVALS",x+41,y+32,17,BAG_CREAM)
     }
-    rl.DrawText(festival_title(g),x+41,y+61,29,BAG_CREAM)
+    subject:=festival_board_lore(g)
+    rl.DrawText(subject.title,x+41,y+61,29,BAG_CREAM)
     if g.vi_ui {
         vi_draw(festival_vi_status(g),x+32,y+128,20,BAG_INK)
         vi_draw(festival_vi_schedule(),x+32,y+161,18,BAG_DEEP)
@@ -72,12 +91,14 @@ festival_board_draw :: proc(s:^Session) {
         rl.DrawText("Last day of each season  |  09:30 to 18:15  |  Town fountain",x+32,y+170,18,BAG_DEEP)
         rl.DrawText(fmt.ctprintf("Calendar day %d  /  Next finale: day %d",g.day,festival_next_day(g)),x+32,y+197,17,BAG_DEEP)
     }
+    countdown:=festival_countdown(g,g.vi_ui)
+    if len(countdown)>0 {locale_ui_text(g.vi_ui,fmt.ctprintf("%s",countdown),countdown,x+548,y+(132 if g.vi_ui else 140),13,BAG_INK)}
     rl.DrawRectangleRounded({f32(x+26),f32(y+226),798,145},0.12,10,BAG_SOFT)
-    quotes:=festival_lore(g)
+    quotes:=subject.lines
     rl.DrawText(fmt.ctprintf("Mira: %s",quotes[0]),x+43,y+239,17,BAG_INK)
     rl.DrawText(fmt.ctprintf("Theo: %s",quotes[1]),x+43,y+270,17,BAG_INK)
-    rl.DrawText(festival_farm_tip(g),x+43,y+304,18,BAG_DEEP)
-    rl.DrawText(festival_market_tip(g),x+43,y+336,18,BAG_DEEP)
+    rl.DrawText(fmt.ctprintf("Today: %s",festival_farm_tip(g)),x+43,y+304,16,BAG_DEEP)
+    rl.DrawText(fmt.ctprintf("Today: %s",festival_market_tip(g)),x+43,y+336,16,BAG_DEEP)
     if g.vi_ui {
         vi_draw(FESTIVAL_VI_NOTE,x+32,y+377,17,BAG_INK)
         vi_draw(FESTIVAL_VI_CLOSE,x+32,y+408,16,BAG_DEEP)
@@ -118,6 +139,23 @@ test_locale_festival :: proc() {
     for text in headings {fits=fits && vi_supported(text) && vi_width(text,17)<=370}
     for text in body {fits=fits && vi_supported(text) && vi_width(text,20)<=786}
     test_require(fits,"Vietnamese Festival labels fit the existing banner and board geometry")
+    test_festival_board_lookahead()
+}
+
+test_festival_board_lookahead :: proc() {
+    g:=Game{day=28,clock=FESTIVAL_OPEN-0.001}
+    test_require(festival_countdown_minutes(&g)==1 && string(festival_board_lore(&g).title)=="Frostbell Jubilee",
+        "just before opening announces one game minute and the current festival")
+    g.clock=FESTIVAL_OPEN
+    test_require(festival_countdown_minutes(&g)==525 && festival_phase(&g)==.Open,
+        "opening inclusive switches from countdown to exact time remaining")
+    g.clock=FESTIVAL_CLOSE-0.001
+    test_require(festival_countdown_minutes(&g)==1,"last open tick displays one game minute")
+    g.clock=FESTIVAL_CLOSE
+    test_require(festival_countdown_minutes(&g)==-1 && festival_next_day(&g)==35 &&
+        string(festival_board_lore(&g).title)=="Creekblossom Fair" &&
+        festival_market_reference(&g).item==.Snow_Turnip,
+        "closing winter previews the spring fair but keeps today's real market quote")
 }
 test_festival_ui :: proc(o:Options) {
     init_screen(o,true)
@@ -127,6 +165,10 @@ test_festival_ui :: proc(o:Options) {
     qa_press_key(&s,.U)
     test_require(s.game.panel==.Festival && festival_active(&s.game),"U opens the festival board while finale is active")
     test_require(s.game.day==g.day && s.game.clock==g.clock && s.game.player==g.player,"opening board holds clock and player")
+    time_left:=festival_countdown_minutes(&s.game)
+    qa_tick(&s,0.5)
+    test_require(festival_countdown_minutes(&s.game)==time_left && s.game.clock==g.clock,
+        "festival countdown remains stable while its real panel is open")
     test_require(s.game.inv==g.inv && s.game.plots==g.plots,"festival board makes no trade or farm change")
     test_require(profile_entry_status(SAVE_FILE,false)==.Missing,"viewing festival does not create a save")
     qa_press_key(&s,.ESCAPE)
@@ -147,4 +189,9 @@ capture_festival :: proc(o:Options) {
     qa_render_panel(&s,"qa-festival-board.png")
     s.game.day=28
     qa_render_panel(&s,"qa-festival-winter.png")
+    s.game.clock=FESTIVAL_CLOSE
+    qa_render_panel(&s,"qa-festival-next-after-close.png")
+    s.game.clock=FESTIVAL_OPEN-1;s.game.vi_ui=true
+    qa_render_panel(&s,"qa-festival-countdown-vi.png")
+    capture_quest_delivery_edges()
 }

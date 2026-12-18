@@ -67,10 +67,10 @@ save_current_profile :: proc(g:^Game)->Save_Status {
     if ready!=.OK {return ready}
     return save_progress_guarded(g,profile_save_path(g),&g.save_token)
 }
-snapshot_current_profile :: proc(g:^Game)->(string,Save_Status) {
+snapshot_current_profile :: proc(g:^Game,written:^Progress_Stamp=nil)->(string,Save_Status) {
     ready:=prepare_profile_save(g)
     if ready!=.OK {return "",ready}
-    return export_save_snapshot(g,profile_save_path(g))
+    return export_save_snapshot(g,profile_save_path(g),written)
 }
 
 

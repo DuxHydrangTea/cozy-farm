@@ -25,7 +25,10 @@ Settings_Envelope :: struct {
 
 // Independent from progress. The input driver must skip both reading and saving in demo.
 load_settings :: proc(path: string) -> (Game_Settings, Progress_Stamp, Save_Status) {
-    payload, state := save_read(path)
+    entry := profile_entry_status(path, false)
+    if entry == .Missing { return {}, {known = true}, entry }
+    if entry != .OK { return {}, {}, entry }
+    payload, state := save_read(path, SETTINGS_MAX_BYTES)
     if state == .Missing { return {}, {known = true}, state }
     if state != .OK { return {}, {}, state }
     defer delete(payload)

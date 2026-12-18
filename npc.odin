@@ -124,7 +124,7 @@ quest_ready_neighbor :: proc(g: ^Game, today_only := false) -> Quest_Waypoint {
     for board, who in g.quests.records {
         for q in board {
             if today_only && q.deadline != g.day do continue
-            if q.status == .Active && q.deadline >= g.day && q.deadline < due && has(g,q.item,q.qty) {
+            if q.deadline < due && quest_delivery_status(g,q)==.Ready {
                 best = .Mira if who == 0 else .Theo
                 due = q.deadline
             }
@@ -268,7 +268,7 @@ quest_journal_guide :: proc(g: ^Game) -> (Quest_Waypoint, cstring) {
 quest_guide_from_plan :: proc(g: ^Game, plan: ^Quest_Daily_Plan) -> (Quest_Waypoint, cstring) {
     if night(g.clock) {
         if plan.orders.ready>0 {
-            return .Bed,"Bed starts tomorrow. Deliver today's ready order before you sleep."
+            return plan.orders.first,"Deliver tonight's ready order before sleeping."
         }
         if plan.orders.due>0 {
             return .Bed,"Accepted orders expire tonight. Check them before you sleep."
@@ -485,11 +485,28 @@ quest_validate :: proc(g: ^Game) -> bool {
     return true
 }
 
+Quest_Delivery_Status :: enum {Unavailable, Expired, Bag_Short, Pouch_Full, Ready}
+
+quest_delivery_status :: proc(g:^Game,q:Quest_Record)->Quest_Delivery_Status {
+    if q.status==.Expired || (q.status==.Active && q.deadline<g.day) {return .Expired}
+    if q.status!=.Active || q.qty<=0 || q.qty>INV_LIMIT || q.item<=.None ||
+        int(q.item)>=len(g.inv) || q.reward<=0 || q.reward>Q_COINS_MAX {return .Unavailable}
+    if !has(g,q.item,q.qty) {return .Bag_Short}
+    if g.coins<0 || g.coins>Q_COINS_MAX-q.reward {return .Pouch_Full}
+    return .Ready
+}
+
+quest_offer_deadline :: proc(g:^Game,q:Quest_Record)->int {
+    if q.status!=.Offered || q.offer_day!=g.day || g.day<1 || g.day==max(int) {return 0}
+    return g.day+1
+}
+
 quest_accept :: proc(g: ^Game, npc, slot: int) -> bool {
     if npc < 0 || npc >= len(QUEST_NPCS) || slot < 0 || slot >= len(g.quests.records[npc]) do return false
     q := &g.quests.records[npc][slot]
-    if q.status != .Offered || q.offer_day != g.day do return false
-    q.status, q.deadline = .Active, g.day + 1
+    deadline:=quest_offer_deadline(g,q^)
+    if deadline==0 do return false
+    q.status, q.deadline = .Active, deadline
     tell(g, "Delivery accepted. Check M for the deadline.")
     return true
 }
@@ -497,7 +514,7 @@ quest_accept :: proc(g: ^Game, npc, slot: int) -> bool {
 quest_deliver :: proc(g: ^Game, npc, slot: int) -> bool {
     if npc < 0 || npc >= len(QUEST_NPCS) || slot < 0 || slot >= len(g.quests.records[npc]) do return false
     q := &g.quests.records[npc][slot]
-    if q.status != .Active || g.day > q.deadline || g.coins > Q_COINS_MAX - q.reward do return false
+    if quest_delivery_status(g,q^)!=.Ready do return false
     if !spend(g, q.item, q.qty) do return false
     g.coins += q.reward
     q.status, q.closed_day = .Complete, g.day
@@ -532,10 +549,25 @@ npc_nearest_point :: proc(g: ^Game, point: rl.Vector2, radius: f32) -> int {
     return found
 }
 
+quest_default_slot :: proc(g:^Game,npc:int)->int {
+    if npc<0 || npc>=len(g.quests.records) {return 0}
+    ready,active,offered:=-1,-1,-1
+    records:=&g.quests.records[npc]
+    for q,i in records^ {
+        status:=quest_delivery_status(g,q)
+        if status==.Ready && (ready<0 || q.deadline<records[ready].deadline) {ready=i}
+        if q.status==.Active && q.deadline>=g.day && (active<0 || q.deadline<records[active].deadline) {active=i}
+        if offered<0 && quest_offer_deadline(g,q)>0 {offered=i}
+    }
+    if ready>=0 {return ready}
+    if active>=0 {return active}
+    return max(0,offered)
+}
 npc_open :: proc(g: ^Game, index: int) {
     if g.area == .Town && index >= 0 && index < len(QUEST_NPCS) {
         g.npc_selected, g.panel = index, .NPC
-        g.guide.quest_slot = 0
+        g.guide.quest_slot = quest_default_slot(g,index)
+        g.guide.keyboard = true
     }
 }
 
@@ -567,8 +599,8 @@ quest_actor :: proc(at: rl.Vector2, tint: rl.Color, bob: f32) {
 quest_marker :: proc(g: ^Game, at: rl.Vector2, npc: int) {
     ready, offered := false, false
     for q in g.quests.records[npc] {
-        if q.status == .Active && q.deadline >= g.day && has(g, q.item, q.qty) do ready = true
-        if q.status == .Offered do offered = true
+        if quest_delivery_status(g,q)==.Ready do ready = true
+        if quest_offer_deadline(g,q)>0 do offered = true
     }
     color := Q_CREAM
     letter: cstring = "..."
@@ -643,12 +675,19 @@ quest_suggest_rect :: proc(r: rl.Rectangle) -> rl.Rectangle {
 }
 
 quest_action :: proc(g: ^Game, npc, slot: int) {
-    if slot < 0 || slot >= len(g.quests.records[npc]) do return
-    q := g.quests.records[npc][slot]
-    if q.status == .Offered {
-        quest_accept(g,npc,slot)
-    } else if q.status == .Active && has(g,q.item,q.qty) {
-        quest_deliver(g,npc,slot)
+    if npc<0 || npc>=len(g.quests.records) || slot<0 || slot>=len(g.quests.records[npc]) do return
+    q:=g.quests.records[npc][slot]
+    if q.status==.Offered {
+        if !quest_accept(g,npc,slot) {tell(g,"This offer is no longer available.")}
+        return
+    }
+    switch quest_delivery_status(g,q) {
+    case .Ready: _=quest_deliver(g,npc,slot)
+    case .Bag_Short: tell(g,"Bring the missing goods listed below the request.")
+    case .Pouch_Full: tell(g,"Free enough coin pouch space to collect the reward.")
+    case .Expired: tell(g,"This delivery deadline has passed.")
+    case .Unavailable:
+        if q.status!=.Complete {tell(g,"This request is not available.")}
     }
 }
 
@@ -737,32 +776,45 @@ quest_map_click :: proc(g: ^Game, r: rl.Rectangle, mouse: rl.Vector2) {
 }
 
 npc_panel_update :: proc(g: ^Game) {
-    is_map := g.panel == .Map
-    r := quest_panel_rect(is_map)
-    if is_map do quest_map_keys(g)
-    if !is_map {
-        i := g.npc_selected
-        if i >= 0 && i < len(QUEST_NPCS) {
-            if ui_up() || ui_down() || rl.IsKeyPressed(.TAB) {
-                g.guide.quest_slot = 1-clamp(g.guide.quest_slot,0,1)
-                g.guide.keyboard = true
-            }
-            if ui_accept() do quest_action(g,i,g.guide.quest_slot)
+    is_map:=g.panel==.Map
+    r:=quest_panel_rect(is_map)
+    if is_map {
+        quest_map_keys(g)
+        if rl.IsMouseButtonPressed(.LEFT) {
+            mouse:=rl.GetMousePosition()
+            if rl.CheckCollisionPointRec(mouse,quest_close_rect(r)) {quest_close_panel(g)}
+            else {quest_map_click(g,r,mouse)}
         }
-    }
-    if !rl.IsMouseButtonPressed(.LEFT) do return
-    mouse := rl.GetMousePosition()
-    if rl.CheckCollisionPointRec(mouse,quest_close_rect(r)) {
-        g.panel,g.npc_selected,g.guide.show_help,g.guide.show_roadmap,g.guide.show_profile_help,g.guide.show_photo_help = .None,-1,false,false,false,false
         return
     }
-    if is_map {quest_map_click(g,r,mouse); return}
-    i := g.npc_selected
-    if i < 0 || i >= len(QUEST_NPCS) do return
-    for slot in 0..<len(g.quests.records[i]) {
+    quest_conversation_input(g,r,ui_up() || ui_down() || rl.IsKeyPressed(.TAB),ui_accept(),
+        rl.IsMouseButtonPressed(.LEFT),rl.GetMousePosition())
+}
+quest_close_panel :: proc(g:^Game) {
+    g.panel,g.npc_selected,g.guide.show_help,g.guide.show_roadmap,g.guide.show_profile_help,g.guide.show_photo_help = .None,-1,false,false,false,false
+}
+quest_conversation_input :: proc(g:^Game,r:rl.Rectangle,cycle,confirm,click:bool,mouse:rl.Vector2) {
+    if click && rl.CheckCollisionPointRec(mouse,quest_close_rect(r)) {
+        quest_close_panel(g)
+        return
+    }
+    npc:=g.npc_selected
+    if npc<0 || npc>=len(g.quests.records) do return
+    if cycle {
+        g.guide.quest_slot=1-clamp(g.guide.quest_slot,0,1)
+        g.guide.keyboard=true
+    }
+    // Keyboard/pad confirm is one choice, even if a mouse button also fires.
+    if confirm {
+        g.guide.keyboard=true
+        quest_action(g,npc,g.guide.quest_slot)
+        return
+    }
+    if !click {return}
+    for slot in 0..<len(g.quests.records[npc]) {
         if !rl.CheckCollisionPointRec(mouse,quest_button_rect(r,slot)) do continue
-        g.guide.quest_slot,g.guide.keyboard = slot,false
-        quest_action(g,i,slot)
+        g.guide.quest_slot,g.guide.keyboard=slot,true
+        quest_action(g,npc,slot)
         return
     }
 }
@@ -788,8 +840,8 @@ quest_draw_conversation :: proc(g: ^Game, r: rl.Rectangle) {
     quest_text(person.greeting, r.x+24, r.y+88, 18, Q_INK)
     for q, slot in g.quests.records[i] {
         y := r.y+120+f32(slot)*94
-        status_fill := Q_PARCHMENT
-        if q.status == .Active && q.deadline >= g.day && has(g,q.item,q.qty) do status_fill = Q_READY
+        is_ready:=quest_delivery_status(g,q)==.Ready
+        status_fill:=Q_READY if is_ready else Q_PARCHMENT
         if g.guide.keyboard && g.guide.quest_slot == slot {
             rl.DrawRectangleRounded({r.x+18,y-2,r.width-36,84},0.19,6,Q_GOLD)
         }
@@ -800,12 +852,13 @@ quest_draw_conversation :: proc(g: ^Game, r: rl.Rectangle) {
         }
         quest_textf(r.x+36,y+13,20,Q_INK,"%d x %s  |  %d coins",q.qty,string(item_name(q.item)),q.reward)
         if q.status == .Active {
-            count := g.inv[q.item]
             quest_draw_active_line(g,q,r.x+36,y+43)
-            quest_button(quest_button_rect(r,slot),"Deliver",count>=q.qty && g.day<=q.deadline)
+            quest_button(quest_button_rect(r,slot),"Deliver",is_ready)
+        } else if deadline:=quest_offer_deadline(g,q); deadline>0 {
+            quest_textf(r.x+36,y+43,15,Q_MUTED,"Available  |  If accepted: due day %d",deadline)
+            quest_button(quest_button_rect(r,slot),"Accept")
         } else {
-            quest_text(quest_status_label(q.status), r.x+36,y+43,16,Q_MUTED)
-            if q.status == .Offered do quest_button(quest_button_rect(r,slot),"Accept")
+            quest_text(quest_status_label(q.status),r.x+36,y+43,16,Q_MUTED)
         }
     }
     quest_text("Bring the full order to this neighbor before the deadline.",r.x+24,r.y+349,16,Q_MUTED)
@@ -926,7 +979,7 @@ quest_draw_journal :: proc(g: ^Game, r: rl.Rectangle) {
             } else {
                 quest_textf(x+10,y+8,17,Q_INK,"%d x %s  |  %d coins",q.qty,string(item_name(q.item)),q.reward)
                 if q.status == .Active {
-                    if q.deadline==g.day && has(g,q.item,q.qty) && !plan.orders.assigned[npc][slot] {
+                    if q.deadline==g.day && quest_delivery_status(g,q)==.Ready && !plan.orders.assigned[npc][slot] {
                         quest_text("Not reserved: shared stock or coin space",x+10,y+31,14,Q_RED)
                     } else {
                         quest_draw_active_line(g,q,x+10,y+31)
@@ -1050,17 +1103,13 @@ quest_draw_rare_help :: proc(g: ^Game, r: rl.Rectangle) {
 }
 
 quest_draw_active_line :: proc(g: ^Game, q: Quest_Record, x, y: f32) {
-    count := g.inv[q.item]
-    if g.day > q.deadline {
-        quest_text("Deadline passed",x,y,15,Q_RED)
-    } else if count >= q.qty && g.day == q.deadline {
-        quest_text("Ready to deliver  |  Due tonight",x,y,15,Q_DARK)
-    } else if count >= q.qty {
-        quest_textf(x,y,15,Q_DARK,"Ready to deliver  |  Ends day %d",q.deadline)
-    } else if g.day == q.deadline {
-        quest_textf(x,y,15,Q_RED,"In bag: %d/%d  |  Due tonight",count,q.qty)
-    } else {
-        quest_textf(x,y,15,Q_MUTED,"In bag: %d/%d  |  Ends day %d",count,q.qty,q.deadline)
+    due:="Due tonight" if g.day==q.deadline else fmt.tprintf("Ends day %d",q.deadline)
+    switch quest_delivery_status(g,q) {
+    case .Ready: quest_textf(x,y,15,Q_DARK,"Ready to deliver  |  %s",due)
+    case .Pouch_Full: quest_textf(x,y,15,Q_RED,"Free %d coin space  |  %s",q.reward-(Q_COINS_MAX-g.coins),due)
+    case .Bag_Short: quest_textf(x,y,15,Q_RED,"Missing %d (%d/%d in bag)  |  %s",q.qty-g.inv[q.item],g.inv[q.item],q.qty,due)
+    case .Expired: quest_text("Deadline passed",x,y,15,Q_RED)
+    case .Unavailable: quest_text("Request unavailable",x,y,15,Q_MUTED)
     }
 }
 
@@ -1101,6 +1150,7 @@ test_quests :: proc() {
     test_quest_profile_help_layout()
     test_quest_photo_help()
     test_quest_walking_help()
+    test_quest_delivery_projection()
 }
 
 test_quest_due_today :: proc() {
@@ -1233,15 +1283,20 @@ test_quest_forecast :: proc() {
     test_require(suggested == .Mira,"daylight guide prioritizes a ready delivery")
     g.clock = DUSK
     suggested,_ = quest_journal_guide(&g)
-    test_require(suggested == .Bed && g.quests == before && g.day == 24,
-        "night guide recommends bed even with a due order without changing the quest or day")
-    g.guide.pin = suggested
-    g.area = .Town
-    point,label,ok := quest_waypoint_target(&g)
-    test_require(ok && point == GATE_TOWN && string(label) == "West gate","night guide routes home through the town gate")
-    g.area = .Farm
-    point,label,ok = quest_waypoint_target(&g)
-    test_require(ok && point == BED_POS && string(label) == "Bed","night guide retargets the actual farmhouse bed")
+    test_require(suggested==.Mira && g.quests==before && g.day==24,
+        "night guide pins an actually deliverable neighbor without changing the quest or day")
+    g.guide.pin=suggested
+    point,label,ok:=quest_waypoint_target(&g)
+    test_require(ok && point==GATE_FARM && string(label)=="East gate","night delivery routes through the east gate")
+    g.area=.Town
+    point,label,ok=quest_waypoint_target(&g)
+    test_require(ok && point==npc_position(&g,0) && string(label)=="Mira","night delivery targets the actual moving neighbor")
+    g.coins=Q_COINS_MAX-q.reward+1
+    suggested,_=quest_journal_guide(&g)
+    g.guide.pin=suggested
+    point,label,ok=quest_waypoint_target(&g)
+    test_require(suggested==.Bed && ok && point==GATE_TOWN && string(label)=="West gate",
+        "night guide routes back toward bed when the due order cannot pay")
     a,b: [112]byte
     test_require(quest_forecast_line(a[:],23,15) == "Today: Cloudy  |  Tomorrow: Flurries  |  Daylight",
         "winter forecast text predicts next-day flurries")
@@ -1299,8 +1354,7 @@ quest_due_reserve :: proc(g: ^Game) -> (out: Quest_Due_Reserve) {
         for q,slot in board {
             if q.status != .Active || q.deadline != g.day do continue
             out.due += 1
-            if q.qty<=0 || q.reward<=0 || !has(g,q.item,q.qty) do continue
-            if g.coins > Q_COINS_MAX-q.reward do continue
+            if quest_delivery_status(g,q)!=.Ready do continue
             eligible[count] = {q,npc,slot}
             count += 1
         }

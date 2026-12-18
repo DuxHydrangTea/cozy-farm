@@ -13,7 +13,6 @@ Trade_Recipe :: struct {
 }
 Trade_Upgrade :: struct {
     title: cstring,
-    unlocks: cstring,
     coins: int,
     materials: [3]Trade_Material,
 }
@@ -26,10 +25,10 @@ Trade_Upgrade :: struct {
     {.Moon_Preserve,4,{{.Moon_Plum,1},{.Pumpkin,1},{}}},
 }
 @(rodata) TRADE_UPGRADES := [?]Trade_Upgrade {
-    {"Creekside Extension","12 plots | duck pond | pumpkin seed",180,{{.Wheat,4},{.Egg,2},{}}},
-    {"Pasture Deed","20 plots | dairy barn | cheese | snow turnip seed",325,{{.Bread,2},{.Duck_Egg,2},{.Fertilizer,2}}},
-    {"Hillside Deed","28 plots | sheepfold | sunflower seed",520,{{.Cheese,2},{.Milk,2},{.Fertilizer,4}}},
-    {"Hollow Homestead","36 plots | apiary | wool cake | moon plum seed",790,{{.Cheese,3},{.Wool,3},{.Bread,3}}},
+    {"Creekside Extension",180,{{.Wheat,4},{.Egg,2},{}}},
+    {"Pasture Deed",325,{{.Bread,2},{.Duck_Egg,2},{.Fertilizer,2}}},
+    {"Hillside Deed",520,{{.Cheese,2},{.Milk,2},{.Fertilizer,4}}},
+    {"Hollow Homestead",790,{{.Cheese,3},{.Wool,3},{.Bread,3}}},
 }
 @(rodata) TRADE_SEEDS := [?]Item{
     .Wheat_Seed,.Berry_Seed,.Melon_Seed,.Pumpkin_Seed,.Snow_Turnip_Seed,.Sunflower_Seed,.Moon_Plum_Seed,
@@ -308,7 +307,7 @@ Trade_Receipt :: struct {
     kind: Trade_Receipt_Kind,
     item: Item,
     beast: Beast,
-    count, unit, total, stock: int,
+    count, unit, total, stock, level: int,
 }
 Trade_Market_Filter :: enum { All,Harvest,Pen,Prepared }
 Trade_View :: struct {
@@ -319,6 +318,7 @@ Trade_View :: struct {
     key: Trade_Row_Key,
     enter_held: bool,
     receipt: Trade_Receipt,
+    refusal: string,
 }
 trade_view: Trade_View
 
@@ -429,8 +429,7 @@ trade_seed_rows :: proc(g:^Game, m:^Trade_Menu,want:int) {
         n:=trade_batch_count(limits,want)
         action:=fmt.ctprintf("Buy %d  |  %d g",n,seed_price(i)*n)
         crop:=seed_crop(i)
-        batch:=trade_batch_hint(limits,"coins","bag room")
-        if !can_plant_crop(crop,g.day,g.level) { batch="Unavailable today" }
+        batch:=trade_seed_offer_hint(g,crop,limits)
         detail:=fmt.ctprintf("%d g each  |  Bag: %d  |  %s Lv.%d  |  %s",seed_price(i),g.inv[i],trade_seed_window(crop),crop_unlock(crop),batch)
         trade_push(m,{trade_item_caption(g,i),detail,i,.None,seed_reason(g,i,n),action,n,nil})
     }
@@ -644,7 +643,9 @@ trade_menu :: proc(g:^Game,want:=1,filter:=Trade_Market_Filter.All) -> Trade_Men
         if g.level>=0 && g.level<len(TRADE_UPGRADES) {
             u:=TRADE_UPGRADES[g.level]
             trade_push(&m,{fmt.ctprintf("%s    (%d g)",u.title,scaled_trade_price(u.coins)),trade_ingredients(g,u.materials),.None,.None,upgrade_reason(g),"Upgrade",1,nil})
-            trade_push(&m,{u.unlocks,"Higher levels also expand pen capacity.",.None,.None,"Preview",nil,1,nil})
+            unlocked:=trade_upgrade_unlocks(g.level+1)
+            trade_push(&m,{fmt.ctprintf("Level %d unlocks | %d plots",unlocked.level,unlocked.plots),
+                trade_unlock_names(unlocked),.None,.None,"Preview",nil,1,nil})
         }
     case .Recipes, .Processor:
         m.title="Farm Workshop"; m.flavor="Make goods here and sell them at the Harvest Exchange."
@@ -805,6 +806,7 @@ trade_activate_receipt :: proc(g:^Game,row:Trade_Row) -> Trade_Receipt {
         if !upgrade(g) { return {} }
         r.kind=.Upgrade
         r.stock=plot_capacity(g.level)
+        r.level=g.level
     case .Processor:
         if !craft(g,row.item,row.count) { return {} }
         r.kind=.Craft
@@ -822,19 +824,16 @@ trade_activate_receipt :: proc(g:^Game,row:Trade_Row) -> Trade_Receipt {
 trade_activate :: proc(g:^Game,row:Trade_Row) { _=trade_activate_receipt(g,row) }
 
 trade_receipt_label :: proc(r:Trade_Receipt) -> cstring {
-    if r.kind==.None { return nil }
-    name:=item_name(r.item)
-    verb:cstring
-    location:cstring="bag"
     switch r.kind {
     case .None: return nil
-    case .Buy: verb="Bought"
-    case .Sell: verb="Sold"
-    case .Craft: verb="Crafted"
-    case .Stock: verb="Bought"; name=beast_name(r.beast); location="pen"
-    case .Upgrade: verb="Bought"; name="farm upgrade"; location="plots now"
+    case .Craft: return fmt.ctprintf("Crafted %d x %s | In bag: %d",r.count,item_name(r.item),r.stock)
+    case .Stock: return fmt.ctprintf("Bought %s | Cost %d g | %d in pen",beast_name(r.beast),abs(r.total),r.stock)
+    case .Upgrade: return fmt.ctprintf("Farm level %d | Cost %d g | %d plots",r.level,abs(r.total),r.stock)
+    case .Buy,.Sell:
+        return fmt.ctprintf("%s %d x %s  |  %d g/unit  |  Total %+d g  |  bag %d",
+            "Bought" if r.kind==.Buy else "Sold",r.count,item_name(r.item),r.unit,r.total,r.stock)
     }
-    return fmt.ctprintf("%s %d x %s  |  %d g/unit  |  Total %+d g  |  %s %d",verb,r.count,name,r.unit,r.total,location,r.stock)
+    return nil
 }
 
 trade_dispatch :: proc(g:^Game,view:^Trade_View,menu:^Trade_Menu,shown,want:int,clicked,enter_pressed,enter_down:bool,mouse_row:int) {
@@ -843,8 +842,14 @@ trade_dispatch :: proc(g:^Game,view:^Trade_View,menu:^Trade_Menu,shown,want:int,
     target:=trade_activation(clicked,enter,mouse_row,view.focus,menu.count)
     if target<0 { return }
     trade_focus_select(view,menu,target,g.level)
-    receipt:=trade_activate_receipt(g,menu.rows[target])
-    if receipt.kind!=.None { view.receipt=receipt }
+    row:=menu.rows[target]
+    receipt:=trade_activate_receipt(g,row)
+    if receipt.kind!=.None {
+        view.receipt=receipt
+        view.refusal=""
+    } else {
+        view.refusal=row.reason if row.reason!="" else "Offer changed; choose the row again."
+    }
     after:=trade_menu(g,want,view.filter)
     trade_focus_reconcile(view,&after,shown,g.level)
 }
@@ -852,6 +857,7 @@ trade_dispatch :: proc(g:^Game,view:^Trade_View,menu:^Trade_Menu,shown,want:int,
 trade_filter_set :: proc(view:^Trade_View,g:^Game,shown,want:int,filter:Trade_Market_Filter) {
     if filter==view.filter { return }
     view.filter=filter
+    view.refusal=""
     view.offset=0
     filtered:=trade_menu(g,want,filter)
     trade_focus_reconcile(view,&filtered,shown,g.level)
@@ -892,9 +898,12 @@ shop_update :: proc(g:^Game) {
     }
     m:=trade_menu(g,want,trade_view.filter)
     if m.title==nil { return }
-    scroll:=int(rl.GetMouseWheelMove())
-    steer:=int(ui_down())-int(ui_up())
-    trade_prepare_focus(&trade_view,&m,shown,g.level,scroll,steer)
+    scroll:=trade_wheel_steps(rl.GetMouseWheelMove())
+    up,down:=ui_up(),ui_down()
+    steer:=int(down)-int(up)
+    if trade_navigate_frame(&trade_view,&m,shown,g.level,scroll,steer,up || down,enter_pressed,enter_down) {
+        return
+    }
     mouse_row:=-1
     if click {
         for i in 0..<min(shown,m.count-trade_view.offset) {
@@ -910,17 +919,21 @@ trade_draw_row :: proc(row:Trade_Row,r:rl.Rectangle,focused:bool) {
     if (hot || focused) && row.reason=="" { color={227,207,151,255} }
     if focused { rl.DrawRectangleRounded({r.x-2,r.y-2,r.width+4,r.height+4},0.2,7,TRADE_PINE) }
     rl.DrawRectangleRounded(r,0.2,7,color)
-    trade_text(row.title,r.x+12,r.y+7,18,TRADE_INK)
-    trade_text(row.detail,r.x+12,r.y+28,15,TRADE_INK)
+    rails:=trade_copy_rails(r)
+    trade_fit_text(row.title,rails.left,r.y+7,rails.title,18,TRADE_INK)
+    trade_fit_text(row.detail,rails.left,r.y+28,rails.detail,15,TRADE_INK)
+    label:=row.action
+    ink:=TRADE_PINE
     if row.reason!="" {
-        reason := row.alert
-        if reason==nil { reason=fmt.ctprintf("%s",row.reason) }
-        x:=r.x+r.width-12-f32(rl.MeasureText(reason,15))
-        rl.DrawCircle(c.int(x-9),c.int(r.y+14),3.5,TRADE_CLAY)
-        trade_text(reason,x,r.y+7,15,TRADE_INK)
-    } else {
-        x:=r.x+r.width-12-f32(rl.MeasureText(row.action,15))
-        trade_text(row.action,x,r.y+7,15,TRADE_PINE)
+        label=row.alert
+        if label==nil {label=fmt.ctprintf("%s",row.reason)}
+        ink=TRADE_INK
+    }
+    size:=trade_fitted_size(label,rails.action,15)
+    if size>0 {
+        x:=rails.right-f32(rl.MeasureText(label,size))
+        if row.reason!="" {rl.DrawCircle(c.int(x-8),c.int(r.y+14),3.5,TRADE_CLAY)}
+        trade_text(label,x,r.y+7,size,ink)
     }
 }
 
@@ -957,6 +970,17 @@ trade_quote_focus_item :: proc(g:^Game,view:^Trade_View,m:^Trade_Menu,r:rl.Recta
 }
 
 trade_draw_history :: proc(g:^Game,m:^Trade_Menu,r:rl.Rectangle) {
+    if trade_view.panel==g.panel && trade_view.refusal!="" {
+        rl.DrawRectangleRounded({r.x+20,r.y+55,r.width-40,24},0.30,5,{241,215,195,255})
+        if g.vi_ui {
+            caption:=fmt.tprintf("Không giao dịch. %s",trade_refusal_vi(trade_view.refusal))
+            vi_draw(caption,i32(r.x)+27,i32(r.y)+53,map_vi_size(caption,i32(r.width)-64,13),TRADE_INK)
+        } else {
+            caption:=fmt.ctprintf("No transaction: %s",trade_view.refusal)
+            trade_fit_text(caption,r.x+27,r.y+60,i32(r.width)-64,15,TRADE_INK)
+        }
+        return
+    }
     receipt:cstring
     if trade_view.panel==g.panel { receipt=trade_receipt_label(trade_view.receipt) }
     if receipt!=nil {

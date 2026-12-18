@@ -1,6 +1,7 @@
 package cozy_farm
 
 import "core:fmt"
+import "core:math"
 import "core:strings"
 
 focus_farm_action :: proc(g: ^Game, t: Target) -> cstring {
@@ -37,7 +38,7 @@ focus_plot_action :: proc(g: ^Game, index: int, item: Item) -> cstring {
         return fmt.ctprintf("Harvest %s",item_name(produce))
     case .Fertilize:
         if !has(g,.Fertilizer,1) do return "No fertilizer in bag"
-        return "Fertilize this crop"
+        return focus_fertilizer_forecast(g,p)
     case .None:
         if p.crop==.None {
             if emergency_seed_available(g) do return "Equip wheat seed for starter recovery"
@@ -50,6 +51,16 @@ focus_plot_action :: proc(g: ^Game, index: int, item: Item) -> cstring {
     return nil
 }
 
+focus_fertilizer_forecast :: proc(g:^Game,p:Plot)->cstring {
+    normal:=crop_work_left(g,p)
+    faster:=p
+    faster.fertilized=true
+    boosted:=crop_work_left(g,faster)
+    saved:=max(0,int(math.ceil(normal))-int(math.ceil(boosted)))
+    seconds,dawn:=grow_forecast(g,boosted)
+    return fmt.ctprintf("Fertilize: -%ds | ready dawn+%ds",saved,int(seconds)) if dawn else
+        fmt.ctprintf("Fertilize: -%ds | ready in %ds",saved,int(seconds))
+}
 focus_pen_action :: proc(g: ^Game, raw: int, choice: Item) -> cstring {
     if raw<=int(Beast.None) || raw>=len(BEAST_RULES) do return "Enclosure unavailable"
     kind := Beast(raw)
@@ -102,6 +113,7 @@ test_focus_farm_action :: proc() {
         "focus farm caption checks harvest capacity and locked plot without mutation")
     test_focus_farm_action_seeds()
     test_focus_farm_action_animals()
+    test_field_action_capacity_eta()
 
     gate := focus_farm_action(&g,{.Gate,0})
     workshop := focus_farm_action(&g,{.Process,0})
@@ -142,9 +154,31 @@ test_focus_farm_action_seeds :: proc() {
     g.inv[.Fertilizer]=1
     apply := focus_farm_action(&g,{.Plot,0})
     test_require(strings.contains(string(rescue),"free starter") && string(missing)=="No fertilizer in bag" &&
-        string(apply)=="Fertilize this crop" && !g.plots[0].fertilized &&
+        strings.contains(string(apply),"Fertilize: -") && !g.plots[0].fertilized &&
         g.inv[.Fertilizer]==1 && g.inv[.Wheat_Seed]==0 && focus_farm_caption_fits(rescue),
         "focus farm caption previews real starter rescue and fertilizer without using either")
+}
+
+test_field_action_capacity_eta :: proc() {
+    g:=new_game()
+    g.plots[0]={crop=.Wheat,growth=1}
+    g.inv[.Wheat]=INV_LIMIT
+    before:=g
+    test_require(strings.contains(string(farm_plot_hint(&g,0,.None)),"Bag full") &&
+        strings.contains(string(focus_plot_action(&g,0,.None)),"Bag full"),
+        "normal, mouse and focus harvest prompts agree on the exact full stack")
+    farm_plot(&g,0,.None)
+    test_require(g.plots==before.plots && g.inv==before.inv,"full-stack harvest preserves ripe crop and stock")
+    g.inv[.Wheat]-=1
+    test_require(string(farm_plot_hint(&g,0,.None))=="E  Harvest","one unit of space permits the same crop again")
+    farm_plot(&g,0,.None)
+    test_require(g.plots[0].crop==.None && g.inv[.Wheat]==INV_LIMIT,"one unit harvest fills the exact open space")
+    g.clock=DUSK-10;g.inv[.Fertilizer]=1
+    g.plots[0]={crop=.Wheat,growth=0.3}
+    projection:=focus_plot_action(&g,0,.Fertilizer)
+    test_require(strings.contains(string(projection),"-18s") && strings.contains(string(projection),"dawn+") &&
+        focus_farm_caption_fits(projection) && !g.plots[0].fertilized && g.inv[.Fertilizer]==1,
+        "preview shows fertilizer's current work saving and named dawn rollover without consuming")
 }
 
 test_focus_farm_action_animals :: proc() {

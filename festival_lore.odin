@@ -29,14 +29,16 @@ FESTIVAL_LORE_ENTRIES :: [4]Festival_Lore_Entry{
     }},
 }
 
+festival_lore_for_day :: proc(day:int)->Festival_Lore_Entry {
+    entries:=FESTIVAL_LORE_ENTRIES
+    return entries[season(day)]
+}
 festival_title :: proc(g: ^Game) -> cstring {
-    entries := FESTIVAL_LORE_ENTRIES
-    return entries[season(g.day)].title
+    return festival_lore_for_day(g.day).title
 }
 
 festival_lore :: proc(g: ^Game) -> [2]cstring {
-    entries := FESTIVAL_LORE_ENTRIES
-    return entries[season(g.day)].lines
+    return festival_lore_for_day(g.day).lines
 }
 
 test_festival_lore :: proc() {

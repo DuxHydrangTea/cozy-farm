@@ -31,7 +31,7 @@ named_save_path :: proc(directory, name: string) -> string {
 }
 
 // Call before a named load or health probe; returns .Missing if the directory has
-// not been created, without creating it. The existing main save path is unaffected.
+// not been created, without creating it. Main keeps its traditional filename.
 check_profile_read :: proc(g: ^Game) -> Save_Status {
     return profile_storage_status(g, PROFILE_DIRECTORY, false)
 }
@@ -44,7 +44,7 @@ prepare_profile_save :: proc(g: ^Game) -> Save_Status {
 
 profile_storage_status :: proc(g: ^Game, directory: string, write: bool) -> Save_Status {
     if g == nil || g.demo_mode { return .Protected }
-    if g.save_profile == "" || g.save_profile == "main" { return .OK }
+    if g.save_profile == "" || g.save_profile == "main" { return progress_files_status(SAVE_FILE) }
     if !valid_save_profile(g.save_profile) { return .Protected }
     status := profile_entry_status(directory, true)
     if status == .Missing && write {
@@ -56,7 +56,10 @@ profile_storage_status :: proc(g: ^Game, directory: string, write: bool) -> Save
 
     // Reparse/symlink checks prevent accidental redirection; this is not a
     // handle-relative sandbox or a defense against simultaneous filesystem races.
-    path := named_save_path(directory, g.save_profile)
+    return progress_files_status(named_save_path(directory, g.save_profile))
+}
+
+progress_files_status :: proc(path: string) -> Save_Status {
     primary := profile_entry_status(path, false)
     if primary != .OK && primary != .Missing { return primary }
     backup := profile_entry_status(fmt.tprintf("%s.bak", path), false)

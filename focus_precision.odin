@@ -56,6 +56,20 @@ test_focus_precision_ui :: proc(o:Options) {
     close:=focus_art_button(card,3)
     qa_click_screen(&s,{close.x+close.width/2,close.y+close.height/2})
     test_require(!s.focus_active && s.game.plots[1].crop==.Wheat,"click Close cancels without acting again")
+    s.game.demo_mode=true
+    s.game.player=plot_pos(1)
+    s.camera=fit_camera(s.game.player,s.game.player,1)
+    s.game.plots[1]={crop=.Wheat,growth=1};s.game.inv[.Wheat]=INV_LIMIT
+    qa_press_key(&s,.E)
+    test_require(s.game.plots[1].growth==1 && s.game.inv[.Wheat]==INV_LIMIT,
+        "real E preserves a ripe crop when the matching stack is full")
+    qa_click_world(&s,plot_pos(1))
+    test_require(s.game.plots[1].growth==1 && s.game.inv[.Wheat]==INV_LIMIT,
+        "real mouse harvest also preserves a crop at capacity")
+    s.game.inv[.Wheat]-=1
+    qa_press_key(&s,.E)
+    test_require(s.game.plots[1].crop==.None && s.game.inv[.Wheat]==INV_LIMIT,
+        "freeing precisely one place lets E harvest again")
     test_require(profile_entry_status(SAVE_FILE,false)==.Missing,"focus controls never save progress")
     fmt.println("QA_TEST_PASS")
 }
@@ -71,4 +85,8 @@ capture_focus_precision :: proc(o:Options) {
     qa_render_panel(&s,"qa-focus-precision-single.png")
     focus_cancel(&s)
     qa_render_panel(&s,"qa-focus-precision-off.png")
+    s.game.clock=DUSK-10;s.game.player=plot_pos(0)
+    s.game.plots[0]={crop=.Wheat,growth=0.3};s.game.inv[.Fertilizer]=1;s.game.tool_pin=.Fertilizer
+    focus_select(&s,1)
+    qa_render_panel(&s,"qa-focus-fertilizer-eta.png")
 }

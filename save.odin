@@ -44,14 +44,16 @@ save_game :: proc(g: ^Game, path: string) -> Save_Status {
 
 // User-triggered external copy. Does not read, rotate or replace the primary save or its backup.
 // Caller owns the returned path on success; the snapshot has the same portable JSON schema.
-export_save_snapshot :: proc(g: ^Game, primary_path: string) -> (string, Save_Status) {
+export_save_snapshot :: proc(g: ^Game, primary_path: string, written: ^Progress_Stamp = nil) -> (string, Save_Status) {
     if primary_path == "" { return "", .IO_Error }
     payload, status := save_payload(g)
     if status != .OK { return "", status }
     defer delete(payload)
     pattern := fmt.aprintf("%s.snapshot-*.json", os.stem(primary_path))
     defer delete(pattern)
-    return save_stage(primary_path, pattern, payload)
+    path, result := save_stage(primary_path, pattern, payload)
+    if written != nil && result == .OK { written^ = progress_stamp(payload) }
+    return path, result
 }
 
 save_payload :: proc(g: ^Game) -> ([]byte, Save_Status) {
@@ -142,21 +144,33 @@ load_backup :: proc(g: ^Game, path: string) -> Save_Status {
 
 // Explicit recovery only. Never replace a healthy or future-version primary.
 // An unreadable primary within the read limit is archived byte-for-byte first.
-restore_backup :: proc(g: ^Game, path: string) -> Save_Status {
+restore_backup :: proc(g: ^Game, path: string, review: Backup_Review = {}, stale: ^bool = nil) -> Save_Status {
+    if stale != nil { stale^ = false }
     lease, lock_status:=save_write_enter()
     if lock_status!=.OK {return lock_status}
     defer save_write_leave(lease)
     if path == "" { return .IO_Error }
+    if review.valid {
+        scope := progress_files_status(path)
+        if scope != .OK { return scope }
+    }
     backup_path := fmt.aprintf("%s.bak", path)
     defer delete(backup_path)
     recovery, read_status := save_read(backup_path)
-    if read_status != .OK { return read_status }
+    if read_status != .OK {
+        if stale != nil && review.valid { stale^ = true }
+        return read_status
+    }
     defer delete(recovery)
+    if review.valid && progress_stamp(recovery) != review.backup {
+        if stale != nil { stale^ = true }
+        return .Protected
+    }
     candidate := g^
     recovery_status := save_apply(&candidate, recovery)
     if recovery_status != .OK { return recovery_status }
 
-    protected := save_archive_invalid_primary(path)
+    protected := save_archive_invalid_primary(path, review, stale)
     if protected != .OK { return protected }
     status := save_write_atomic(path, recovery)
     if status != .OK { return status }
@@ -164,12 +178,21 @@ restore_backup :: proc(g: ^Game, path: string) -> Save_Status {
     return .OK
 }
 
-save_archive_invalid_primary :: proc(path: string) -> Save_Status {
+save_archive_invalid_primary :: proc(path: string, review: Backup_Review, stale: ^bool) -> Save_Status {
     original, read_status := save_read(path)
+    defer delete(original)
+    if review.valid {
+        observed: Progress_Stamp
+        if read_status == .Missing { observed = {known = true} }
+        if read_status == .OK { observed = progress_stamp(original) }
+        if observed != review.primary {
+            if stale != nil { stale^ = true }
+            return .Protected
+        }
+    }
     if read_status == .Missing { return .OK }
     if read_status == .Invalid { return .Protected }
     if read_status != .OK { return read_status }
-    defer delete(original)
     probe: Game
     status := save_apply(&probe, original)
     if status == .OK { return .Protected }
@@ -221,7 +244,7 @@ save_stage :: proc(path, pattern: string, payload: []byte) -> (string, Save_Stat
 }
 
 // Read a bounded regular file instead of trusting the size of an arbitrary input.
-save_read :: proc(path: string) -> ([]byte, Save_Status) {
+save_read :: proc(path: string, limit: int = SAVE_MAX_BYTES) -> ([]byte, Save_Status) {
     if path == "" { return nil, .IO_Error }
     file, err := os.open(path)
     if err == .Not_Exist { return nil, .Missing }
@@ -231,7 +254,7 @@ save_read :: proc(path: string) -> ([]byte, Save_Status) {
     info, stat_err := os.fstat(file, context.allocator)
     if stat_err != nil { return nil, .IO_Error }
     defer os.file_info_delete(info, context.allocator)
-    if info.type != .Regular || info.size < 0 || info.size > SAVE_MAX_BYTES { return nil, .Invalid }
+    if info.type != .Regular || info.size < 0 || info.size > i64(limit) { return nil, .Invalid }
     data, alloc_err := make([]byte, int(info.size))
     if alloc_err != nil { return nil, .IO_Error }
     if len(data) > 0 {

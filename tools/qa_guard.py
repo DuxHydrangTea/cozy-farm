@@ -8,12 +8,16 @@ import errno
 import json
 import os
 import subprocess
+import stat
 import sys
 import tempfile
+import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
+
+from qa_json import load_json_object
 
 BUSY_EXIT = 75
 _ENGINE: tuple[Path, Path] | None = None
@@ -39,6 +43,26 @@ def read_object(path: Path) -> dict | None:
     return value if isinstance(value, dict) else None
 
 
+METADATA_RETRY_SECONDS = (0.025, 0.05, 0.1, 0.2, 0.4)
+
+
+def retry_windows_metadata(operation, *, replace_target: Path | None = None):
+    """Let a transient Windows reader release share-deny-delete without hiding errors."""
+    for delay in METADATA_RETRY_SECONDS:
+        try:
+            return operation()
+        except OSError as exc:
+            code = getattr(exc, "winerror", None)
+            # MoveFileEx can report ERROR_ACCESS_DENIED for a reader that omitted
+            # SHARE_DELETE. Allow the bounded retry only for our ordinary metadata target.
+            replacing_regular_file = (code == 5 and replace_target is not None and
+                                      replace_target.is_file() and not replace_target.is_symlink())
+            if code not in (32, 33) and not replacing_regular_file:
+                raise
+            time.sleep(delay)
+    return operation()
+
+
 def atomic_json(path: Path, value: dict) -> None:
     fd, tempname = tempfile.mkstemp(prefix=".qa-state-", suffix=".tmp", dir=path.parent)
     temp = Path(tempname)
@@ -48,9 +72,9 @@ def atomic_json(path: Path, value: dict) -> None:
             handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
-        temp.replace(path)
+        retry_windows_metadata(lambda: temp.replace(path), replace_target=path)
     finally:
-        temp.unlink(missing_ok=True)
+        retry_windows_metadata(lambda: temp.unlink(missing_ok=True))
 
 
 def repository(root: Path) -> Path:
@@ -149,9 +173,32 @@ def child_records(object_value: dict | None) -> list[dict]:
     return rows
 
 
+def read_active_children(path: Path) -> list[dict]:
+    """Unlike optional owner hints, existing unreadable active evidence blocks launching."""
+    try:
+        info = retry_windows_metadata(path.lstat)
+    except FileNotFoundError:
+        return []
+    except OSError as exc:
+        raise ScopeError(f"Cannot read active-child evidence {path.name}; inspect before retrying") from exc
+    if not stat.S_ISREG(info.st_mode) or path.is_symlink():
+        raise ScopeError(f"Active-child evidence {path.name} must be a regular file")
+    try:
+        # Load only real, bounded UTF-8 JSON; preserve any ambiguous existing bytes.
+        value = load_json_object(path)
+        if not value:
+            raise ValueError("empty active-child evidence")
+        rows = child_records(value)
+        if not rows:
+            raise ValueError("active-child evidence records no observed process")
+        return rows
+    except (OSError, ValueError) as exc:
+        raise ScopeError(f"Malformed or unreadable active-child evidence {path.name}; inspect before retrying") from exc
+
+
 def save_child_records(active: Path, rows: list[dict]) -> None:
     if not rows:
-        active.unlink(missing_ok=True)
+        retry_windows_metadata(lambda: active.unlink(missing_ok=True))
     else:
         atomic_json(active, rows[0] if len(rows) == 1 else {"children": rows})
 
@@ -190,11 +237,11 @@ def lease(root: Path, role: str, *, test_directory: Path | None = None) -> Itera
             raise Busy(f"{role} already active (PID {owner.get('pid', 'unknown')}); try after it finishes") from exc
         try:
             if role == "engine":
-                for previous in child_records(read_object(active)):
+                for previous in read_active_children(active):
                     if still_running(previous):
                         raise Busy(f"previous QA child {previous.get('pid')} ({previous.get('label')}) is alive; "
                                    "will not start another process or terminate it")
-                active.unlink(missing_ok=True)
+                retry_windows_metadata(lambda: active.unlink(missing_ok=True))
                 if _ENGINE is not None:
                     raise ScopeError("Nested engine lease is not allowed")
                 _ENGINE = (root, active)
@@ -207,7 +254,7 @@ def lease(root: Path, role: str, *, test_directory: Path | None = None) -> Itera
             try:
                 current = read_object(owner_path)
                 if current and current.get("pid") == os.getpid():
-                    owner_path.unlink(missing_ok=True)
+                    retry_windows_metadata(lambda: owner_path.unlink(missing_ok=True))
             finally:
                 lock_byte(handle, release=True)
 
@@ -231,14 +278,15 @@ def tracked_child(command: list[str], *, cwd: Path, **kwargs: Any) -> Iterator[s
     """Retain every child in shared liveness evidence, including an intentional QA sibling."""
     engine = _ENGINE
     active = None
+    prior = []
     if engine is not None:
         root, active = engine
         check_child_scope(root, command, Path(cwd))
+        prior = read_active_children(active)
     with subprocess.Popen(command, cwd=cwd, **kwargs) as child:
         registered = False
         try:
             if active is not None:
-                prior = child_records(read_object(active))
                 live, creation = process_identity(child.pid)
                 record = {"pid": child.pid, "creation": creation, "observed_alive": live,
                           "label": Path(command[0]).name, "started_utc": utc_now()}
@@ -250,7 +298,7 @@ def tracked_child(command: list[str], *, cwd: Path, **kwargs: Any) -> Iterator[s
                 child.kill()  # Own synthetic child only, never an external or prior process.
                 child.wait()
             if active is not None and registered:
-                remaining = [r for r in child_records(read_object(active)) if r["pid"] != child.pid]
+                remaining = [r for r in read_active_children(active) if r["pid"] != child.pid]
                 save_child_records(active, remaining)
 
 

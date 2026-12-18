@@ -8,7 +8,8 @@ Pantry_Source :: enum {
 
 Pantry_Ingredient :: struct {
     item: Item,
-    needed, held, missing, in_chest, chest_cover, ready, working: int,
+    needed, held, missing, in_chest, chest_cover, remaining_after_chest, ready, working: int,
+    collectible, product_space, fertilizer_space: int,
     days_until_season, unlock_level: int,
     // First extra unit still to mature; currently ready units are counted separately.
     next_day, next_clock_seconds: int,
@@ -19,7 +20,7 @@ Pantry_Ingredient :: struct {
 
 Pantry_Plan :: struct {
     output: Item,
-    count, unlock_level, max_batches, output_room: int,
+    count, unlock_level, max_batches, output_room, workshop_batch: int,
     status: Pantry_Status,
     ingredients: [3]Pantry_Ingredient,
 }
@@ -105,6 +106,9 @@ pantry_beast_source :: proc(g: ^Game, r: ^Pantry_Ingredient, beast: Beast) {
         }
     }
     if r.ready>0 {
+        r.product_space=max(0,INV_LIMIT-g.inv[r.item])
+        r.fertilizer_space=max(0,INV_LIMIT-g.inv[.Fertilizer])
+        r.collectible=min(r.ready,min(r.product_space,r.fertilizer_space))
         r.source=.Collect
     } else if r.working>0 {
         r.source=.Producing
@@ -124,6 +128,7 @@ pantry_ingredient :: proc(g: ^Game, mat: Trade_Material, count: int, calendar: ^
     r.missing = max(0,r.needed-r.held)
     r.in_chest = g.stash[mat.item]
     r.chest_cover = min(r.missing,r.in_chest)
+    r.remaining_after_chest = r.missing-r.chest_cover
     if r.missing==0 {
         r.source=.Bag
         return
@@ -145,7 +150,10 @@ pantry_plan :: proc(g: ^Game, output: Item, count := 1) -> (p: Pantry_Plan) {
     p.unlock_level = recipe.level
     limits := trade_craft_limits(g,recipe)
     p.output_room = limits.room
-    if g.level>=recipe.level do p.max_batches = min(limits.room,limits.supply)
+    if g.level>=recipe.level {
+        p.max_batches = min(limits.room,limits.supply)
+        p.workshop_batch = trade_batch_max(limits)
+    }
     if count<=0 || count>INV_LIMIT {
         p.status = .Invalid_Count
         return

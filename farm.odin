@@ -318,7 +318,10 @@ farm_plot_hint :: proc(g: ^Game, index: int, item: Item, batch := false) -> cstr
         if preview != nil do return preview
     }
     p := g.plots[index]
-    if p.growth >= 1 do return "E  Harvest"
+    if p.growth>=1 {
+        if g.inv[crop_produce(p.crop)]>=INV_LIMIT do return "Bag full. Harvest will wait."
+        return "E  Harvest"
+    }
     if p.crop != .None {
         n, dawn := grow_forecast(g, crop_work_left(g, p))
         if item == .Fertilizer && !p.fertilized && has(g, item, 1) {
