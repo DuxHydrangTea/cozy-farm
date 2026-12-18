@@ -25,6 +25,7 @@ transient_frame :: proc(s:^Session,dt:f32) {
     if !(dt>0 && dt<1e8) {return}
     fx_step(s,dt)
     s.game.notice_t=max(0,s.game.notice_t-dt)
+    pause_window_notice_step(s,dt)
 }
 
 Capture_Viewport :: struct {w,h,rw,rh:i32}
@@ -45,10 +46,12 @@ capture_window_toggle :: proc(s:^Session)->bool {
         w,h:=borderless_display_units()
         if !borderless_layout_allowed(false,w,h) {
             tell(&s.game,borderless_refused_copy(s.game.vi_ui))
+            pause_window_record_outcome(s,false)
             return false
         }
     }
     s.capture.changed=true
+    pause_window_record_outcome(s,true)
     rl.ToggleBorderlessWindowed()
     return true
 }

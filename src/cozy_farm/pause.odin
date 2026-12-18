@@ -341,6 +341,7 @@ pause_quit_draw :: proc(s:^Session,r:rl.Rectangle,ink:rl.Color) {
 
 pause_draw :: proc(s:^Session) {
     r:=pause_rect()
+    defer pause_window_notice_draw(s,r)
     x,y:=i32(r.x),i32(r.y)
     paper,ink:=options_palette(s.game.high_contrast)
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{22,30,23,166})
