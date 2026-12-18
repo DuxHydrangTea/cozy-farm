@@ -3,7 +3,7 @@ package cozy_farm_runtime
 import "core:fmt"
 import rl "vendor:raylib"
 
-Town_Prop_Site :: enum {Stalls,Fountain,Planters,Waypost,Lanterns,Bulletin}
+Town_Prop_Site :: enum {Stalls,Fountain,Planters,Waypost,Lanterns,Bulletin,Bunting}
 
 town_prop_site_parse :: proc(raw:string)->(Town_Prop_Site,bool) {
     switch raw {
@@ -13,6 +13,7 @@ town_prop_site_parse :: proc(raw:string)->(Town_Prop_Site,bool) {
     case "waypost": return .Waypost,true
     case "lanterns": return .Lanterns,true
     case "bulletin": return .Bulletin,true
+    case "bunting": return .Bunting,true
     }
     return {},false
 }
@@ -25,6 +26,7 @@ town_prop_test_open :: proc(site:Town_Prop_Site)->bool {
     case .Waypost: return town_sign_assets_open()
     case .Lanterns: return town_lantern_assets_open()
     case .Bulletin: return town_sign_assets_open()
+    case .Bunting: return festival_bunting_assets_open()
     }
     return false
 }
@@ -37,6 +39,7 @@ town_prop_test_close :: proc(site:Town_Prop_Site) {
     case .Waypost: town_sign_assets_close()
     case .Lanterns: town_lantern_assets_close()
     case .Bulletin: town_sign_assets_close()
+    case .Bunting: festival_bunting_assets_close()
     }
 }
 
@@ -48,6 +51,7 @@ town_prop_test_anchor :: proc(site:Town_Prop_Site)->rl.Vector2 {
     case .Waypost: return town_waypost_anchor()
     case .Lanterns: return STALL_POS[0]+{-32,-43}
     case .Bulletin: return FESTIVAL_PLAZA_POINT
+    case .Bunting: return FOUNTAIN_POS
     }
     return {}
 }
@@ -61,6 +65,7 @@ town_prop_fixture_draw :: proc(site:Town_Prop_Site,g:^Game,camera:rl.Camera2D) {
     case .Waypost: town_waypost_draw(g,{})
     case .Lanterns:
     case .Bulletin: festival_bulletin_draw(g,{})
+    case .Bunting: if festival_decor_open_at(g,g.clock) {festival_draw_decor(g,0,{})}
     }
     rl.EndMode2D()
     if site==.Lanterns {art_lanterns(g,camera,0, g.clock)}
@@ -98,8 +103,9 @@ test_town_prop_art :: proc(o:Options) {
     test_require(target.id!=0,"town prop QA uses a private render texture")
     defer rl.UnloadRenderTexture(target)
     g:=new_game();g.demo_mode=true;g.area=.Town;g.day=2;g.clock=DUSK
-    before:=g
     site:=o.qa_town_prop
+    if site==.Bunting {g.day=7;g.clock=FESTIVAL_OPEN}
+    before:=g
     if site==.Fountain && o.qa_town_prop_expected {
         _=terrain_ground_assets_open()
         test_require(terrain_ground_texture(.Fountain_Stone).id!=0,"fountain QA holds the existing basin texture loaded before the first comparison")
@@ -117,6 +123,12 @@ test_town_prop_art :: proc(o:Options) {
         farm=town_prop_test_pixels(target,site,&g)
         g.area=.Town
     }
+    outside:[3]Town_Prop_Pixels
+    boundary:=[3]f32{FESTIVAL_OPEN-0.01,FESTIVAL_CLOSE,FESTIVAL_OPEN}
+    if site==.Bunting {
+        for c,i in boundary {g.clock=c;g.day=6 if i==2 else 7;outside[i]=town_prop_test_pixels(target,site,&g)}
+        g=before
+    }
     found:=town_prop_test_open(site)
     test_require(found==o.qa_town_prop_expected,"the exact optional art presence or absence matches this fixture")
     probe:=town_prop_test_pixels(target,site,&g)
@@ -129,6 +141,14 @@ test_town_prop_art :: proc(o:Options) {
         g.area=.Farm;g.clock=DUSK
         test_require(town_prop_test_pixels(target,site,&g)==farm,"the same loaded Town atlas never changes the Farm lighting pixels")
         g.area=.Town
+    }
+    if site==.Bunting {
+        for c,i in boundary {
+            g.clock=c;g.day=6 if i==2 else 7
+            test_require(outside[i]==town_prop_test_pixels(target,site,&g),
+                "Town flags leave the exact pre-opening, close and ordinary-day pixels alone")
+        }
+        g=before
     }
     town_prop_test_close(site)
     test_require(g==before && qa_window_is_hidden(),"rendering local art changes no simulation or window focus")
