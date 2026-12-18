@@ -29,6 +29,7 @@ Farm_Plot_Prompt :: struct {
     item:Item,
     eta:Farm_Work_ETA,
     fertilizer_saved:int,
+    regrows:bool,
 }
 
 farm_plot_fertilizer :: proc(g:^Game,p:Plot)->(eta:Farm_Work_ETA,saved:int) {
@@ -72,6 +73,7 @@ farm_plot_prompt :: proc(g:^Game,index:int,item:Item)->(v:Farm_Plot_Prompt) {
     v.item=crop_produce(p.crop)
     if p.growth>=1 {
         v.kind=.Ripe if g.inv[v.item]<INV_LIMIT else .Ripe_Full
+        v.regrows=farm_berry_regrows(g,p)
         return
     }
     if item==.Fertilizer {
@@ -97,7 +99,7 @@ farm_plot_hud_prompt :: proc(g:^Game,v:Farm_Plot_Prompt,pad_hint:bool)->cstring 
     case .Seed_Missing: return "Out of selected seed"
     case .Plant: return "E  Plant seed"
     case .Recover: return "E  Plant a free wheat seed"
-    case .Ripe: return "E  Harvest"
+    case .Ripe: return "E  Pick berry | bush regrows" if v.regrows else "E  Harvest"
     case .Ripe_Full: return "Bag full. Harvest will wait."
     case .Fertilize:
         if v.eta.seconds<0 {return "Not enough daylight, even with fertilizer"}
@@ -126,7 +128,7 @@ farm_plot_focus_prompt :: proc(g:^Game,v:Farm_Plot_Prompt)->cstring {
     case .Seed_Missing: return "No selected seed in bag"
     case .Plant: return fmt.ctprintf("Plant %s",item_name(crop_produce(v.crop)))
     case .Recover: return "Plant one free starter wheat seed"
-    case .Ripe: return fmt.ctprintf("Harvest %s",item_name(v.item))
+    case .Ripe: return "Pick berry; bush regrows" if v.regrows else fmt.ctprintf("Harvest %s",item_name(v.item))
     case .Ripe_Full: return "Bag full for this harvest"
     case .Fertilize: return farm_plot_focus_fertilizer(v.eta,v.fertilizer_saved)
     case .Fertilizer_Missing: return "No fertilizer in bag"
@@ -156,7 +158,7 @@ farm_plot_focus_vi :: proc(g:^Game,v:Farm_Plot_Prompt)->string {
     case .Seed_Missing: return fmt.tprintf("Túi không có %s",chest_vi_item(v.item))
     case .Plant: return fmt.tprintf("Gieo %s",chest_vi_item(v.item))
     case .Recover: return "Gieo một hạt lúa mì cứu trợ"
-    case .Ripe: return fmt.tprintf("Thu hoạch %s",chest_vi_item(v.item))
+    case .Ripe: return "Hái dâu; bụi dâu sẽ mọc lại" if v.regrows else fmt.tprintf("Thu hoạch %s",chest_vi_item(v.item))
     case .Ripe_Full: return fmt.tprintf("Túi đầy: %s vẫn đợi thu",chest_vi_item(v.item))
     case .Fertilize:
         if v.eta.seconds<0 {return "Bón phân cũng không kịp thu hôm nay"}
