@@ -262,7 +262,12 @@ chest_draw :: proc(s:^Session) {
         j:=start+i;item:=list.items[j];row:=chest_row(r,i);selected:=idx==j
         ink:=BAG_CREAM if selected else BAG_INK
         rl.DrawRectangleRounded(row,0.25,8,BAG_DEEP if selected else BAG_SOFT)
-        chest_locale_caption(vi,item_name(item),chest_vi_item(item) if vi else "",x+42,i32(row.y)+7,17,304,ink)
+        label:=item_name(item)
+        label_vi:=chest_vi_item(item) if vi else ""
+        width:=vi_width(label_vi,17) if vi else rl.MeasureText(label,17)
+        x_label:=f32(x+42)
+        shift:=item_icon_caption_offset(item,x_label,row.y+7,width,304)
+        chest_locale_caption(vi,label,label_vi,i32(x_label+shift),i32(row.y)+7,17,304-i32(shift),ink)
         rl.DrawText(fmt.ctprintf("%d",g.inv[item]),x+360,i32(row.y)+7,17,ink)
         rl.DrawText(fmt.ctprintf("%d",g.stash[item]),x+435,i32(row.y)+7,17,ink)
     }

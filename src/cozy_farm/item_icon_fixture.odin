@@ -67,6 +67,13 @@ test_item_icon_ui :: proc(o:Options) {
         trade_row_icon_item(.Market,.None)==.None &&
         market_outlook(&s.game,s.outlook_item).item==.Milk,
         "Market art follows the offered item and the Outlook follows its own focus")
+    s.game.panel=.Chest;s.game.area=.Farm;s.game.player=BED_POS
+    s.game.stash[.Egg]=34;s.game.stash[.Berry]=21
+    s.chest_deposit=true;s.game.high_contrast=true
+    qa_render_panel(&s,"qa-item-icons-chest.png")
+    list:=chest_items(&s)
+    test_require(s.game.stash[.Egg]==34 && s.game.stash[.Berry]==21 &&
+        chest_item_at(&list,0)!=.None,"painting the chest uses stocked items without transferring from either side")
     test_require(s.game.inv==g.inv && s.game.coins==g.coins && s.game.slot==g.slot,
         "painting item icons never changes stock, wallet or equipment")
     test_require(qa_window_is_hidden(),"optional item-art QA remained hidden")
