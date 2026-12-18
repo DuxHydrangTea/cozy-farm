@@ -6,7 +6,7 @@ import "core:strings"
 controls_nav_rows :: proc() -> [7]Control_Row {
     return {
         {"Move","WASD / Arrow keys","Stick / D-pad","In play. E / A interacts."},
-        {"Sprint","Hold Shift + move","Hold L3 + move","In play; release to walk."},
+        {"Sprint / slow step","Shift sprint / Alt slow","Hold L3 + move","Hold Alt for smaller steps."},
         {"Map and pin","M; Arrows + Enter","X; D-pad + A","Pin in Map, not in Guide. Click also works."},
         {"Walking line","N","LB + X","In play only; follows the active map pin."},
         {"Nearby target focus","Tab / Shift+Tab","LB + A; LB/RB cycle","Click Use, E/Enter/A: selected only. Esc/B."},
@@ -32,7 +32,7 @@ test_controls_nav :: proc() {
             "navigation controls fit their four ASCII columns")
     }
     test_require(string(rows[0].keys)=="WASD / Arrow keys" && string(rows[0].pad)=="Stick / D-pad" &&
-        string(rows[1].keys)=="Hold Shift + move" && string(rows[1].pad)=="Hold L3 + move",
+        string(rows[1].keys)=="Shift sprint / Alt slow" && string(rows[1].pad)=="Hold L3 + move",
         "navigation guide names movement and hold-to-sprint controls")
     test_require(string(rows[2].keys)=="M; Arrows + Enter" && string(rows[2].pad)=="X; D-pad + A" &&
         strings.contains(string(rows[2].note),"not in Guide"),
