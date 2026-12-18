@@ -5,7 +5,7 @@ import "core:os"
 import "core:testing"
 import rl "vendor:raylib"
 
-Farm_Structure_Art :: enum {House,Workshop,Chest}
+Farm_Structure_Art :: enum {House,Workshop,Chest,Coop}
 Farm_Structure_Sprite :: struct {
     path:cstring,
     width,height:i32,
@@ -21,6 +21,8 @@ Farm_Structure_Sprite :: struct {
         {13,1,137,121},{68.5,120},0.60,-8},
     .Chest={"assets/Buildings/House_Decor/Chest_Anim.png",96,16,
         {0,0,16,16},{8,15},2,7},
+    .Coop={"assets/Buildings/Buildings/Unique_Buildings/Coop/Coop_Base_Red.png",240,128,
+        {173,9,54,106},{27,106},0.86,-8},
 }
 @(private) farm_structure_atlases:[Farm_Structure_Art]Character_Atlas
 
@@ -70,6 +72,7 @@ farm_structure_art_headless_test :: proc(t:^testing.T) {
     for meta in FARM_STRUCTURE_ART {testing.expect(t,farm_structure_frame_valid(meta))}
     test_farm_workshop_sprite_access(t)
     test_farm_chest_sprite_access(t)
+    test_farm_coop_sprite_access(t)
     p:=BED_POS
     r:=farm_structure_bounds(.House,p)
     testing.expect(t,r.x>=p.x-40 && r.x+r.width<=p.x+40 &&
@@ -121,4 +124,31 @@ test_farm_chest_sprite_access :: proc(t:^testing.T) {
         walk_route_segment_clear(.Farm,BED_POS+{0,12},p) && g==before)
     g.area=.Town
     testing.expect(t,!farm_chest_near(&g))
+}
+
+farm_pen_structure_draw :: proc(kind:Beast,p:rl.Vector2,contrast:bool,view:Draw_View)->bool {
+    if kind==.Chicken {return farm_structure_draw(.Coop,p,contrast,view)}
+    return false
+}
+
+test_farm_coop_sprite_access :: proc(t:^testing.T) {
+    p:=pen_pos(.Chicken)
+    r:=farm_structure_bounds(.Coop,p)
+    testing.expect(t,FARM_STRUCTURE_ART[.Coop].source=={173,9,54,106} &&
+        r.x>=p.x-40 && r.x+r.width<=p.x+40 && abs(r.y+r.height-p.y+8)<0.001)
+    g:=new_game()
+    g.demo_mode=true
+    g.player=p+{0,66}
+    target:=target_at(&g,g.player)
+    testing.expect(t,beast_unlock(.Chicken)==0 && g.level==0 && target=={.Pen,int(Beast.Chicken)})
+    testing.expect(t,!world_blocks(.Farm,p+{0,71},p+{0,35}) && !farm_pen_structure_draw(.Chicken,p,true,{}))
+    farm_animals(&g,.Chicken,.None)
+    testing.expect(t,beast_count(&g,.Chicken)==0 && g.inv[.Egg]==0)
+    g.animals[0]={kind=.Chicken,progress=1}
+    testing.expect(t,farm_world_pen_readiness(&g)[.Chicken].cue==.Ready)
+    farm_animals(&g,.Chicken,.None)
+    testing.expect(t,g.inv[.Egg]==1 && g.animals[0].progress==0 && g.player==p+{0,66})
+    g.inv[.Wheat]=1
+    farm_animals(&g,.Chicken,.Wheat)
+    testing.expect(t,g.inv[.Wheat]==0 && g.animals[0].feed>0)
 }
