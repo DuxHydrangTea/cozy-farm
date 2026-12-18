@@ -2,6 +2,7 @@ package cozy_farm_runtime
 
 import "core:fmt"
 import "core:math"
+import "core:testing"
 import rl "vendor:raylib"
 
 Studio_State :: struct {
@@ -81,8 +82,9 @@ studio_step :: proc(s:^Session,dt:f32) {
     if mag>1 {slip/=mag}
     pan:=slip*(290*dt/q.camera.zoom)
     trigger:=int(pad_hold(.RIGHT_TRIGGER_2))-int(pad_hold(.LEFT_TRIGGER_2))
-    zoom_delta:=rl.GetMouseWheelMove()*0.13+f32(trigger)*dt*0.8
-    q.camera.zoom+=zoom_delta
+    inward:=rl.IsKeyPressed(.EQUAL) || rl.IsKeyPressed(.KP_ADD)
+    outward:=rl.IsKeyPressed(.MINUS) || rl.IsKeyPressed(.KP_SUBTRACT)
+    q.camera.zoom+=studio_zoom_delta(rl.GetMouseWheelMove(),trigger,dt,inward,outward)
     studio_pan_anchor(q,pan,w,h)
     reframed:=q.camera!=before || q.anchor!=old_anchor
     if reframed {q.toggle_bookmark_valid=false}
@@ -90,6 +92,29 @@ studio_step :: proc(s:^Session,dt:f32) {
     q.feedback=max(0,q.feedback-dt)
     q.window_refused=max(0,q.window_refused-dt)
     q.weather_elapsed=studio_weather_tick(q.weather_elapsed,dt,s.reduced_motion)
+}
+
+STUDIO_ZOOM_NOTCH :: f32(0.13)
+
+studio_zoom_delta :: proc(wheel:f32,trigger:int,dt:f32,inward,outward:bool)->f32 {
+    return (wheel+f32(int(inward)-int(outward)))*STUDIO_ZOOM_NOTCH+f32(trigger)*dt*0.8
+}
+
+// root-odin-test: studio_keyboard_zoom_test
+studio_keyboard_zoom_test :: proc(t:^testing.T) {
+    testing.expect(t,studio_zoom_delta(0,0,0.016,true,false)==STUDIO_ZOOM_NOTCH &&
+        studio_zoom_delta(0,0,0.016,false,true)==-STUDIO_ZOOM_NOTCH &&
+        studio_zoom_delta(0,0,0.016,true,true)==0,
+        "keyboard zoom steps once per press and opposite presses cancel")
+    original_inputs:=2*STUDIO_ZOOM_NOTCH+f32(0.5)*f32(0.8)
+    testing.expect(t,studio_zoom_delta(2,1,0.5,false,false)==original_inputs &&
+        studio_zoom_delta(2,1,0.5,true,true)==original_inputs,
+        "wheel and gamepad retain their existing zoom rates")
+    low:=rl.Camera2D{target={800,500},zoom=STUDIO_ZOOM_MIN+studio_zoom_delta(0,0,0,false,true)}
+    high:=rl.Camera2D{target={800,500},zoom=STUDIO_ZOOM_MAX+studio_zoom_delta(0,0,0,true,false)}
+    studio_bound(&low,960,600);studio_bound(&high,960,600)
+    testing.expect(t,low.zoom==STUDIO_ZOOM_MIN && high.zoom==STUDIO_ZOOM_MAX,
+        "keyboard zoom respects the same range as wheel and triggers")
 }
 
 studio_capture_intent :: proc(q:^Studio_State,fresh,changed:bool) {
@@ -185,6 +210,11 @@ test_photo_studio_ui :: proc(o:Options) {
     old_cam:=s.camera
     qa_press_key(&s,.RIGHT)
     test_require(s.studio.camera.target.x>old_cam.target.x && s.camera==old_cam,"camera pans independently of gameplay camera")
+    before_zoom:=s.studio.camera.zoom
+    qa_press_key(&s,.EQUAL)
+    test_require(s.studio.camera.zoom>before_zoom && !s.studio.shot,"equals zooms in without a capture")
+    qa_press_key(&s,.KP_SUBTRACT)
+    test_require(math.abs(s.studio.camera.zoom-before_zoom)<0.001 && !s.studio.shot,"numpad minus reverses zoom without a capture")
     qa_press_key(&s,.TAB)
     test_require(s.studio.anchor==0,"Tab selects first Farm landmark")
     qa_press_key(&s,.T)

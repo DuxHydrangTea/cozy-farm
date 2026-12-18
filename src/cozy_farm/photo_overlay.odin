@@ -139,7 +139,7 @@ photo_overlay_footer :: proc(r:rl.Rectangle,contrast:bool,sky_preview:=false) {
     photo_overlay_plate(r,contrast)
     ink:=SCENERY_HC_WHITE if contrast else art_cream
     x:=r.x+r.width/2
-    art_center("WASD / Arrows / Stick: Pan   Wheel / LT / RT: Zoom   Tab / RB: Subject",x,r.y+7,14,ink)
+    art_center("WASD/Arrows/Stick: Pan    Wheel/-/=/LT/RT: Zoom    Tab/RB: Subject",x,r.y+7,14,ink)
     if sky_preview {photo_overlay_weather_controls(r,ink)}
     else {art_center("T/LB Light   H/R3 Overlay   F2/A Photo   F11 Borderless   O/Esc/B Close",x,r.y+26,14,ink)}
 }
