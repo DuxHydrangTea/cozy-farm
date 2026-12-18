@@ -107,6 +107,9 @@ practice_icon_headless_test :: proc(t:^testing.T) {game.practice_icon_headless_t
 preferences_contrast_layout_test :: proc(t:^testing.T) {game.preferences_contrast_layout_test(t)}
 
 @(test)
+preferences_file_status_copy_test :: proc(t:^testing.T) {game.preferences_file_status_copy_test(t)}
+
+@(test)
 preferences_snapshot_test :: proc(t:^testing.T) {game.preferences_snapshot_test(t)}
 
 @(test)

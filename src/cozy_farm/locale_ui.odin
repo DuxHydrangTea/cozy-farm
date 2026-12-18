@@ -17,7 +17,8 @@ locale_preferences_status :: proc(s:^Session)->string {
         if options_changed(s) {return "Đang dùng thay đổi mới; chưa lưu cho lần sau."}
         return "Có hiệu lực ngay. Chọn Lưu tùy chọn để giữ cho lần sau."
     case .Invalid,.Protected,.Unsupported_Version,.IO_Error:
-        return "Không thể sửa tùy chọn. Đã giữ nguyên tệp gốc."
+        _,vi:=options_file_status_copy(s.settings_state)
+        return vi
     }
     return ""
 }

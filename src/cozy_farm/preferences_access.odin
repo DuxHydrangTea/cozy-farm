@@ -71,6 +71,25 @@ options_save_blocked :: proc(s:^Session)->bool {
     return !s.settings_token.known && (s.settings_state==.Invalid || s.settings_state==.Unsupported_Version)
 }
 
+options_file_status_copy :: proc(status:Save_Status)->(en:cstring,vi:string) {
+    switch status {
+    case .Invalid:
+        return "Options file is unreadable. Keep a copy before repairing it.",
+            "Tệp tùy chọn bị lỗi. Hãy giữ một bản sao trước khi sửa."
+    case .Unsupported_Version:
+        return "Options need a newer game build. The original file is unchanged.",
+            "Tùy chọn cần bản game mới hơn. Tệp gốc vẫn nguyên."
+    case .Protected:
+        return "Options file is protected or changed elsewhere. Reopen the game.",
+            "Tệp đã đổi hoặc được bảo vệ. Hãy mở lại game."
+    case .IO_Error:
+        return "Could not access options. Check the folder and try again.",
+            "Không thể mở tệp tùy chọn. Hãy kiểm tra thư mục rồi thử lại."
+    case .OK,.Missing,.Busy: return "",""
+    }
+    return "",""
+}
+
 options_palette :: proc(contrast:bool)->(paper,text:rl.Color) {
     if contrast {return SCENERY_HC_WHITE,SCENERY_HC_INK}
     return BAG_CREAM,BAG_INK
@@ -83,6 +102,30 @@ options_row_palette :: proc(selected,contrast:bool)->(paper,text:rl.Color) {
     }
     if selected {return BAG_DEEP,BAG_CREAM}
     return BAG_SOFT,BAG_INK
+}
+
+// root-odin-test: preferences_file_status_copy_test
+preferences_file_status_copy_test :: proc(t:^testing.T) {
+    s:=Session{game=new_game()}
+    states:=[4]Save_Status{.Invalid,.Unsupported_Version,.Protected,.IO_Error}
+    for state,i in states {
+        s.settings_state=state
+        en,vi:=options_file_status_copy(state)
+        testing.expect(t,en!=nil && len(string(en))>0 && len(vi)>0 &&
+            vi_supported(vi) && vi_width(vi,15)<=650 && vi_width(string(en),15)<=650 &&
+            string(options_status_text(&s))==string(en) && locale_preferences_status(&s)==vi,
+            "the selected error is distinct and fits the options panel in both languages")
+        for j in 0..<i {
+            other_en,other_vi:=options_file_status_copy(states[j])
+            testing.expect(t,string(en)!=string(other_en) && vi!=other_vi,"options errors have distinct guidance")
+        }
+    }
+    s.settings_state=.Busy
+    busy:=options_status_text(&s)
+    s.game.demo_mode=true
+    testing.expect(t,string(options_status_text(&s))!=string(busy) &&
+        options_save_blocked(&s) && s.settings_state==.Busy,
+        "demo help takes precedence without saving or changing the failure state")
 }
 
 // root-odin-test: preferences_snapshot_test
