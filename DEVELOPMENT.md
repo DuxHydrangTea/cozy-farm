@@ -28,25 +28,50 @@ Mốc đầu tiên: build khung đã đạt. Các phần cây trồng/vật nuô
   tracked entry; fixture paths remain visible to Git and release validation.
 
 
-## Optional local character art
+## Optional local art
 
-The optional player and town-character sprites use **Kenmi's Cute Fantasy
+The optional player, town-character and scenery-tree sprites use **Kenmi's Cute Fantasy
 Premium** art. Obtain your own copy from [Kenmi](https://kenmi-art.itch.io/cute-fantasy-rpg)
 and follow the license included with it. Keep only your own local pack under
-`assets/`, preserving its `Player/` and `NPCs (Premade)/` subfolders. For
+`assets/`, preserving its `Player/`, `NPCs (Premade)/` and `Trees/` subfolders. For
 ordinary desktop play the game checks its working folder first, then the
 executable's folder. No copying into source folders or compiling images into
 the executable is needed.
 
-Both sets use 64×64 cells: the six frames in each idle row (south, east,
+Both character sets use 64×64 cells: the six frames in each idle row (south, east,
 north), followed by the corresponding six-frame walk rows. West mirrors
 east. Optional art does not change movement, collision or saves. The original
 geometry remains the fallback wherever a required sheet is missing, invalid,
-or cannot be loaded. Do not add the
+or cannot be loaded. The farm and town use the full-tree frames of the oak,
+birch, spruce and fruit-tree sheets, with the same ground contacts as the
+original trees. For private visual checks, add `--qa-tree-assets` to
+`--qa-panorama`, `--qa-town` or `--qa-snow`; by default, QA captures keep
+the public fallback art.
+
+Do not add the
 download, its images (including modified copies), or generated sprites to Git,
 source exports or release ZIPs. Only `assets/.gitignore` is tracked in that
 folder. A source-only checkout and the portable release retain playable
 geometry without requiring the pack.
+
+## Terrain tile grid
+
+Use 16 x 16 source pixels per terrain cell for the local Cute Fantasy
+tilesheets. For example, Path_Middle.png and Water_Middle.png are single
+cells; FarmLand_Tile.png is a 7 x 8 atlas. Bridges, cliffs, waterfalls, trees,
+buildings, and animations can span multiple cells or have their own frames.
+Do not slice them on the assumption that each asset is one terrain cell.
+
+`src/cozy_farm/terrain_tile_grid.odin` converts compact atlas cells to source
+rectangles and translates between terrain cells and world coordinates.
+Each future map supplies its own world-space origin and scale; for example,
+a 32-world-unit cell uses 2 world units per source pixel. Pixel-art tile
+textures should use point filtering. Camera zoom still determines how many
+screen pixels those world units occupy.
+
+This is groundwork only: the existing procedural terrain remains in place.
+Do not use the terrain grid to snap old save positions, collision shapes,
+tree anchors, navigation samples, or crop-plot spacing.
 
 ## Vòng 01: danh sách 20 cải tiến
 

@@ -105,7 +105,8 @@ art_track :: proc(x, y, w, h: f32,view:Draw_View={}) {
     }
 }
 
-art_tree :: proc(x, y, scale: f32, hue: rl.Color) {
+art_tree :: proc(x,y,scale:f32,hue:rl.Color,kind:Scenery_Tree_Kind,season_index:int) {
+    if scenery_tree_sprite_draw(x,y,scale,kind,season_index) {return}
     art_shadow(x, y+12*scale, 40*scale)
     art_round(x-5*scale, y-19*scale, 10*scale, 33*scale, 0.4, art_umber)
     art_dot(x+2*scale, y-32*scale, 24*scale, art_leaf)
@@ -352,33 +353,6 @@ art_air :: proc(w, h: f32, t: f32, seed: int,view:Draw_View={}) {
         if !draw_view_hits(view,x-4,y-4,x+4,y+4) {continue}
         alpha := 0.26+0.21*math.sin(t*1.5+f32(i))
         art_dot(x,y,1.3+art_noise(i+853)*1.1,rl.Fade(art_cream,alpha))
-    }
-}
-
-// Perimeter details stay outside interaction lanes; the hub path links both row sets.
-art_edges :: proc(town: bool, season_index: int) {
-    colors := [4]rl.Color{{146,167,88,255},{131,159,78,255},{183,153,77,255},{142,161,114,255}}
-    leaf := colors[clamp(season_index,0,3)]
-    for col in 0..<15 {
-        x := 46+f32(col)*108
-        a := 0.72+art_noise(col+224)*0.35
-        art_tree(x,44+art_noise(col+431)*28,a,leaf)
-        art_tree(x,997-art_noise(col+622)*22,0.84+a*0.2,leaf)
-    }
-    for row in 0..<7 {
-        y := 130+f32(row)*122
-        if row == 3 || row == 4 { continue }
-        art_tree(40+art_noise(row+451)*31,y,0.88,leaf)
-        art_tree(WORLD_W-40-art_noise(row+480)*31,y,0.9,leaf)
-    }
-    // Low shrubs at the edge give the scene a readable frame without occluding play.
-    for i in 0..<31 {
-        x := 105+art_noise(i+802)*(WORLD_W-210)
-        y := 90+art_noise(i+652)*33
-        if i%2 != 0 { y = WORLD_H-y }
-        art_round(x-12,y-5,24,10,0.85,art_leaf)
-        art_dot(x-3,y-4,3,leaf)
-        if town { art_dot(x+4,y-3,2.3,art_gold) }
     }
 }
 

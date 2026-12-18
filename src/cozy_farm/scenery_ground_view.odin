@@ -69,9 +69,9 @@ lawn_draw_layout :: proc(layout:^Lawn_Layout,view:Draw_View) {
 }
 
 scenery_tree_view_bounds :: proc(x,y,scale:f32) -> (left,top,right,bottom:f32) {
-    // art_tree: canopy reaches x +/- 41s and y - 82s, with 40s shadow
-    // radius centered at y + 12s. art_dot/shadow truncate centers to i32,
-    // so keep a 2-unit margin. The trunk and highlights remain inside.
+    // Bounds contain all sprite silhouettes and the geometry fallback with
+    // its wider 40s shadow. Primitives truncate centers to i32, so keep a
+    // 2-unit margin. Cover art added to SCENERY_TREES with the test below.
     return x-41*scale-2,y-82*scale-2,x+41*scale+2,y+52*scale+2
 }
 
@@ -91,16 +91,24 @@ art_edges_view :: proc(town:bool,season_index:int,view:Draw_View) {
         north_y:=44+art_noise(col+431)*28
         south_y:=997-art_noise(col+622)*22
         south_scale:=0.84+a*0.2
-        if scenery_tree_in_view(view,x,north_y,a) {art_tree(x,north_y,a,leaf)}
-        if scenery_tree_in_view(view,x,south_y,south_scale) {art_tree(x,south_y,south_scale,leaf)}
+        if scenery_tree_in_view(view,x,north_y,a) {
+            art_tree(x,north_y,a,leaf,scenery_tree_kind(town,col+124),season_index)
+        }
+        if scenery_tree_in_view(view,x,south_y,south_scale) {
+            art_tree(x,south_y,south_scale,leaf,scenery_tree_kind(town,col+285),season_index)
+        }
     }
     for row in 0..<7 {
         y:=130+f32(row)*122
         if row==3 || row==4 {continue}
         west_x:=40+art_noise(row+451)*31
         east_x:=WORLD_W-40-art_noise(row+480)*31
-        if scenery_tree_in_view(view,west_x,y,0.88) {art_tree(west_x,y,0.88,leaf)}
-        if scenery_tree_in_view(view,east_x,y,0.9) {art_tree(east_x,y,0.9,leaf)}
+        if scenery_tree_in_view(view,west_x,y,0.88) {
+            art_tree(west_x,y,0.88,leaf,scenery_tree_kind(town,row+513),season_index)
+        }
+        if scenery_tree_in_view(view,east_x,y,0.9) {
+            art_tree(east_x,y,0.9,leaf,scenery_tree_kind(town,row+642),season_index)
+        }
     }
     for i in 0..<31 {
         x:=105+art_noise(i+802)*(WORLD_W-210)
@@ -125,6 +133,17 @@ scenery_ground_view_headless_test :: proc(t:^testing.T) {
                      scenery_tree_in_view(shadow,100,100,1) &&
                      !scenery_tree_in_view(away,100,100,1),
                      "tree bounds preserve canopy and shadow and skip remote trees")
+    scales:=[3]f32{0.72,1,1.06}
+    for sprite in SCENERY_TREES {
+        for scale in scales {
+            box,anchor:=scenery_tree_sprite_geometry(sprite,100,100,scale)
+            l,t0,r,b:=scenery_tree_view_bounds(100,100,scale)
+            testing.expect(t,box.x==100 && box.y==100+14*scale &&
+                             box.x-anchor.x>=l && box.x-anchor.x+box.width<=r &&
+                             box.y-anchor.y>=t0 && box.y-anchor.y+box.height<=b,
+                             "whole tree sprite fits the culling bounds and shares the trunk contact")
+        }
+    }
     testing.expect(t,scenery_tree_in_view(Draw_View{},100,100,1) &&
                      draw_view_hits(Draw_View{},20,20,24,24),
                      "untrusted/empty view retains every ground group")

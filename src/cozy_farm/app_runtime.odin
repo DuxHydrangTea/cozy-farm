@@ -43,7 +43,11 @@ run_game :: proc(options:Options,started:^bool=nil) -> Save_Status {
     if !launch_wait_drawable() {launch_graphics_unavailable(options.language);return .IO_Error}
     // Normal QA exports can pass a developer executable beside private art;
     // keep those replays on public fallback unless the explicit art probe is used.
-    if options.qa_frames==0 {_=player_character_assets_open()}
+    if options.qa_frames==0 {
+        _=player_character_assets_open()
+        _=scenery_tree_assets_open()
+    }
+    defer scenery_tree_assets_close()
     defer player_character_assets_close()
     if started!=nil {started^=true}
     s:=launch_session(options)

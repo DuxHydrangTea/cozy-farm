@@ -150,6 +150,12 @@ test_save_read :: proc() {
 run_capture :: proc(options:Options) {
     init_screen(options,true)
     defer rl.CloseWindow()
+    if options.qa_tree_assets {
+        loaded:=scenery_tree_assets_open()
+        fmt.printf("QA_TREE_ASSETS=%d/%d\n",loaded,len(SCENERY_TREES))
+        if loaded!=len(SCENERY_TREES) {os.exit(1)}
+    }
+    defer scenery_tree_assets_close()
     g:=new_game()
     g.coins=560;g.day=12;g.clock=190;g.level=4
     g.player={780,525}
