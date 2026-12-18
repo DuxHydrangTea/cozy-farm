@@ -80,6 +80,14 @@ REVIEWED_RUNTIME = {
             ('farm_bee_assets_open', '675d1dc0a04591734e3d08a4adac5e3420f596bf7548ae7dab1661db87bfa397'),
         ), ('assets/Animals/Bee/Bee_Flying_Animation.png',), ()),
     ),
+    'src/cozy_farm/farm_feed_trough.odin': (
+        ((
+            ('@atlas_type_declarations', '1'),
+            ('farm_feed_trough_assets_close', '7c73911f9e46813123e369bcf173475b195f85d4fb26a5176eb665b2f5e31fd2'),
+            ('farm_feed_trough_assets_open', 'b2000b4417d28fc3193f4011249d0ce41515b51b3bd9f0d3bc2ed5a27f9d8d2e'),
+            ('farm_feed_trough_draw', 'bc3d06d7195de5436686eae58530832bd92660d2aa92b3c0d1ce833b95009a1d'),
+        ), ('assets/Outdoor decoration/Water_Troughs.png',), ()),
+    ),
     # End reviewed Farm object sprite sites.
     'src/cozy_farm/town_lantern_art.odin': (
         ((

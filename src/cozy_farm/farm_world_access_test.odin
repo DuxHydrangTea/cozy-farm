@@ -91,6 +91,7 @@ test_farm_world_access :: proc(o:Options) {
     test_require(s.game.notice=="This crop will start growing again at dawn." && s.game.day==1,
         "ordinary dusk still forecasts a real next morning")
     report_farm_world_frames(o)
+    if o.qa_livestock_assets {test_farm_feed_trough_native()}
     test_require(profile_entry_status(SAVE_FILE,false)==.Missing,"farm access and visual fixtures never create progress")
     fmt.println("QA_TEST_PASS")
 }
@@ -159,4 +160,36 @@ report_farm_world_frames :: proc(o:Options) {
     farm_world_edge_frame(&g,edge,"qa-farm-access-edge-animal-cull.png",false)
     test_require(scenery_png_equal("qa-farm-access-edge-animal-full.png","qa-farm-access-edge-animal-cull.png"),
         "non-color readiness glyphs and animal shadows remain pixel-exact at a tight culling edge")
+}
+
+// Only the explicit private-art probe renders these extra no-save fixtures.
+test_farm_feed_trough_native :: proc() {
+    present:=farm_feed_trough_assets_open()
+    defer farm_feed_trough_assets_close()
+    fmt.printf("QA_FEED_TROUGH=%v\n",present)
+    g:=new_game()
+    g.demo_mode=true;g.day=4;g.level=4;g.clock=150
+    g.animals[0]={kind=.Cow}
+    p:=pen_pos(.Cow)
+    g.player=p+{0,66}
+    camera:=farm_world_test_camera(p+{-12,22},1.48)
+    farm_world_edge_frame(&g,camera,"qa-feed-trough-hungry.png",false)
+    r:=farm_feed_trough_bounds(.Cow)
+    edge:=farm_world_test_camera({r.x+5-f32(rl.GetScreenWidth())/(2*1.2),r.y},1.2)
+    farm_world_edge_frame(&g,edge,"qa-feed-trough-edge-full.png",true)
+    farm_world_edge_frame(&g,edge,"qa-feed-trough-edge-culled.png",false)
+    test_require(scenery_png_equal("qa-feed-trough-edge-full.png","qa-feed-trough-edge-culled.png"),
+        "Farm R5 empty trough is pixel-exact at the camera edge")
+    g.high_contrast=true
+    farm_world_edge_frame(&g,camera,"qa-feed-trough-contrast.png",false)
+    g.high_contrast=false
+    g.inv[.Wheat]=1
+    farm_animals(&g,.Cow)
+    test_require(!farm_feed_trough_needed(&g,.Cow) && g.inv[.Wheat]==0,
+        "Farm R5 native trough cue disappears after paying exactly one ration")
+    farm_world_edge_frame(&g,camera,"qa-feed-trough-fed.png",false)
+    g.level=beast_unlock(.Sheep);g.clock=190;g.animals[1]={kind=.Sheep}
+    p=pen_pos(.Sheep)
+    g.player=p+{0,66}
+    farm_world_edge_frame(&g,farm_world_test_camera(p+{-12,22},1.48),"qa-feed-trough-sheep.png",false)
 }

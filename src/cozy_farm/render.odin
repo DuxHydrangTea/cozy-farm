@@ -489,6 +489,7 @@ art_farm_scene :: proc(g: ^Game, t: f32, view:Draw_View={},clean:=false) {
         beast := Beast(raw)
         p := pen_pos(beast)
         art_pen(p.x,p.y,beast,g.level>=beast_unlock(beast),t,g.high_contrast,g.vi_ui,clean,view)
+        if !clean {_=farm_feed_trough_draw(g,beast,view)}
     }
     if !farm_structure_draw(.House,BED_POS,g.high_contrast,view) {
         art_mill(BED_POS.x,BED_POS.y,art_clay,nil)
