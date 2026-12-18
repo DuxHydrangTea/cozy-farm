@@ -219,9 +219,10 @@ special_quote :: proc(g:^Game) -> int {
     return normal+clamp(normal/10,1,TRADE_SPECIAL_MAX_BONUS)
 }
 
-sell_special :: proc(g:^Game,item:Item) -> bool {
+sell_special :: proc(g:^Game,item:Item,n:=1) -> bool {
     if item!=special_item(g) { tell(g,"That dish is not today's special."); return false }
-    if !trade_do_sale(g,item,1,special_quote(g)) { return false }
+    if n<1 || n>TRADE_BATCH {tell(g,"Invalid special quantity.");return false}
+    if !trade_do_sale(g,item,n,special_quote(g)) { return false }
     tell(g,"Faye bought today's prepared special.")
     return true
 }
@@ -320,7 +321,7 @@ TRADE_QUANTITY_CHANGED :: "Quantity changed; review the offer, then choose again
 shop_reset :: proc() {trade_view={focus=-1};trade_painted_quantity={}}
 
 trade_quote_changed :: proc(g:^Game,current:^Trade_Menu,filter:Trade_Market_Filter,target,want:int,shown:Trade_Painted_Quantity)->bool {
-    if !(g.panel==.Seeds || g.panel==.Market || g.panel==.Processor) ||
+    if !(g.panel==.Seeds || g.panel==.Market || g.panel==.Processor || g.panel==.Recipes) ||
         target<0 || target>=current.count || shown.panel!=g.panel ||
         shown.want<=0 || shown.want==want {return false}
     // Only on an activation plus a newly changed modifier. The idle path still
@@ -633,18 +634,19 @@ trade_recipe_rows :: proc(g:^Game, m:^Trade_Menu,want:int) {
     }
 }
 
-trade_special_row :: proc(g:^Game,m:^Trade_Menu) {
+trade_special_row :: proc(g:^Game,m:^Trade_Menu,want:int) {
     item:=special_item(g)
     quote:=special_quote(g)
     normal:=sell_price(g,item)
     title:=fmt.ctprintf("Today's special: %s",trade_item_caption(g,item))
     detail:=fmt.ctprintf("%d g Faye  |  %d g Market  |  +%d g per dish  |  Bag: %d",quote,normal,quote-normal,g.inv[item])
-    reason:=trade_sale_reason(g,item,1,quote)
+    n:=trade_stock_count(g,item,clamp(want,1,TRADE_BATCH),quote)
+    reason:=trade_sale_reason(g,item,n,quote)
     action:cstring
     alert:cstring
-    if reason=="" { action=fmt.ctprintf("Sell 1  |  +%d g",quote) }
+    if reason=="" { action=fmt.ctprintf("Sell %d  |  +%d g",n,quote*n) }
     if g.inv[item]<=0 { alert="Bring one prepared dish" }
-    trade_push(m,{title,detail,item,.None,reason,action,1,alert})
+    trade_push(m,{title,detail,item,.None,reason,action,n,alert})
 }
 
 trade_menu :: proc(g:^Game,want:=1,filter:=Trade_Market_Filter.All) -> Trade_Menu {
@@ -673,7 +675,7 @@ trade_menu :: proc(g:^Game,want:=1,filter:=Trade_Market_Filter.All) -> Trade_Men
         m.title="Farm Workshop"; m.flavor="Make goods here and sell them at the Harvest Exchange."
         if g.panel==.Recipes {
             m.title="Cookbook Stall"; m.flavor="Faye: I'll pay a little extra for today's dish."
-            trade_special_row(g,&m)
+            trade_special_row(g,&m,want)
         }
         trade_recipe_rows(g,&m,want)
     }
@@ -843,7 +845,7 @@ trade_activate_receipt :: proc(g:^Game,row:Trade_Row) -> Trade_Receipt {
         if !craft(g,row.item,row.count) { return {} }
         r.kind=.Craft
     case .Recipes:
-        if !sell_special(g,row.item) { return {} }
+        if !sell_special(g,row.item,row.count) { return {} }
         r.kind=.Sell
     }
     if r.kind==.None { return {} }
@@ -1611,6 +1613,7 @@ trade_tests :: proc() {
     trade_upgrade_tests()
     trade_guidance_tests()
     trade_special_tests()
+    test_faye_batch()
     trade_navigation_tests()
     trade_rare_tests()
     trade_sellout_focus_tests()
