@@ -3,7 +3,7 @@ package cozy_farm_runtime
 import "core:fmt"
 import rl "vendor:raylib"
 
-Town_Prop_Site :: enum {Stalls,Fountain,Planters,Waypost}
+Town_Prop_Site :: enum {Stalls,Fountain,Planters,Waypost,Lanterns}
 
 town_prop_site_parse :: proc(raw:string)->(Town_Prop_Site,bool) {
     switch raw {
@@ -11,6 +11,7 @@ town_prop_site_parse :: proc(raw:string)->(Town_Prop_Site,bool) {
     case "fountain": return .Fountain,true
     case "planters": return .Planters,true
     case "waypost": return .Waypost,true
+    case "lanterns": return .Lanterns,true
     }
     return {},false
 }
@@ -21,6 +22,7 @@ town_prop_test_open :: proc(site:Town_Prop_Site)->bool {
     case .Fountain: return town_fountain_object_assets_open()
     case .Planters: return town_planter_assets_open()
     case .Waypost: return town_sign_assets_open()
+    case .Lanterns: return town_lantern_assets_open()
     }
     return false
 }
@@ -31,6 +33,7 @@ town_prop_test_close :: proc(site:Town_Prop_Site) {
     case .Fountain: town_fountain_object_assets_close()
     case .Planters: town_planter_assets_close()
     case .Waypost: town_sign_assets_close()
+    case .Lanterns: town_lantern_assets_close()
     }
 }
 
@@ -40,6 +43,7 @@ town_prop_test_anchor :: proc(site:Town_Prop_Site)->rl.Vector2 {
     case .Fountain: return FOUNTAIN_POS
     case .Planters: return TOWN_PLANTER_FEET[0]
     case .Waypost: return town_waypost_anchor()
+    case .Lanterns: return STALL_POS[0]+{-32,-43}
     }
     return {}
 }
@@ -51,14 +55,17 @@ town_prop_fixture_draw :: proc(site:Town_Prop_Site,g:^Game,camera:rl.Camera2D) {
     case .Fountain: art_town_plaza(FOUNTAIN_POS.x,FOUNTAIN_POS.y,0.2,g.high_contrast)
     case .Planters: town_planters_draw(g,{})
     case .Waypost: town_waypost_draw(g,{})
+    case .Lanterns:
     }
     rl.EndMode2D()
+    if site==.Lanterns {art_lanterns(g,camera,0, g.clock)}
 }
 
 Town_Prop_Pixels :: struct {all,border:u64}
 
 town_prop_test_pixels :: proc(target:rl.RenderTexture2D,site:Town_Prop_Site,g:^Game)->Town_Prop_Pixels {
-    camera:=rl.Camera2D{target=town_prop_test_anchor(site),offset={112,130},zoom=1}
+    at:=BED_POS+{-24,-37} if site==.Lanterns && g.area==.Farm else town_prop_test_anchor(site)
+    camera:=rl.Camera2D{target=at,offset={112,130},zoom=1}
     rl.BeginTextureMode(target)
     rl.ClearBackground(rl.BLACK)
     town_prop_fixture_draw(site,g,camera)
@@ -97,12 +104,27 @@ test_town_prop_art :: proc(o:Options) {
     g.high_contrast=true
     reference_hc:=town_prop_test_pixels(target,site,&g)
     g.high_contrast=false
+    dawn,farm:Town_Prop_Pixels
+    if site==.Lanterns {
+        g.clock=434
+        dawn=town_prop_test_pixels(target,site,&g)
+        g.area=.Farm;g.clock=DUSK
+        farm=town_prop_test_pixels(target,site,&g)
+        g.area=.Town
+    }
     found:=town_prop_test_open(site)
     test_require(found==o.qa_town_prop_expected,"the exact optional art presence or absence matches this fixture")
     probe:=town_prop_test_pixels(target,site,&g)
     g.high_contrast=true
     probe_hc:=town_prop_test_pixels(target,site,&g)
     g.high_contrast=false
+    if site==.Lanterns {
+        g.clock=434
+        test_require(town_prop_test_pixels(target,site,&g)==dawn,"Town lamps remain dark before the existing dusk curve")
+        g.area=.Farm;g.clock=DUSK
+        test_require(town_prop_test_pixels(target,site,&g)==farm,"the same loaded Town atlas never changes the Farm lighting pixels")
+        g.area=.Town
+    }
     town_prop_test_close(site)
     test_require(g==before && qa_window_is_hidden(),"rendering local art changes no simulation or window focus")
     test_require((probe.all!=reference.all)==found && reference_hc==probe_hc,

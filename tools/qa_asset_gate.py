@@ -72,6 +72,16 @@ REVIEWED_RUNTIME = {
        'assets/Buildings/House_Decor/Chest_Anim.png'),
       ()),),
     # End reviewed Farm object sprite sites.
+    'src/cozy_farm/town_lantern_art.odin': (
+        ((
+            ('@atlas_type_declarations', '1'),
+            ('town_lantern_assets_close', '8a69f79534b38249b34ed0987f6a5b826a865b2b9608b693616778c0941f1b4d'),
+            ('town_lantern_assets_open', 'c1c9da9ec55375c03f780395193744a912a8b37d6ef3c21018b38227a0cbdc5a'),
+            ('town_lantern_object', '2d38c9746d862e20b06f866e1c92651daec908de27d921cc51205a68fc4ec708'),
+        ), (
+            'assets/Outdoor decoration/Lantern.png',
+        ), ('DrawTexturePro',)),
+    ),
     'src/cozy_farm/town_sign_art.odin': (
         ((
             ('@atlas_type_declarations', '1'),
@@ -104,8 +114,8 @@ REVIEWED_RUNTIME = {
     ),
     'src/cozy_farm/town_prop_qa.odin': (
         ((
-            ('test_town_prop_art', '110c50ea9057868a7e4d1104b6a69824bebaa79e1d8bc53832f6664d00ed9f3e'),
-            ('town_prop_test_pixels', '7f45bdda9061b959ce60a604dc1b5c1a65822b7a7da93a7fa1fef149fe1c389a'),
+            ('test_town_prop_art', 'f796847fa604a536891ad2e251710aa119ee11f387d6ddaefe11cc5dc1d4f4f7'),
+            ('town_prop_test_pixels', '244a27b381f419e5e29a2e7910dd18c998ef1b5c1d3492c5c0f70ed2c0f774f5'),
         ), (
         ), ('BeginTextureMode', 'EndTextureMode', 'LoadImageFromTexture', 'LoadRenderTexture', 'UnloadImage', 'UnloadRenderTexture')),
     ),

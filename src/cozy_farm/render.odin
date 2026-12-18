@@ -729,11 +729,11 @@ art_lanterns :: proc(g: ^Game, camera: rl.Camera2D, elapsed,light_clock:f32) {
     if strength <= 0 { return }
     if g.area==.Town {
         for p in STALL_POS {
-            art_glowing_lamp({p.x-32,p.y-43},camera,elapsed,strength)
+            town_lantern_object({p.x-32,p.y-43},camera,elapsed,strength,g.high_contrast)
         }
-        art_glowing_lamp({GATE_TOWN.x+27,GATE_TOWN.y-37},camera,elapsed,strength)
-        art_glowing_lamp({735,421},camera,elapsed,strength)
-        art_glowing_lamp({882,421},camera,elapsed,strength)
+        town_lantern_object({GATE_TOWN.x+27,GATE_TOWN.y-37},camera,elapsed,strength,g.high_contrast)
+        town_lantern_object({735,421},camera,elapsed,strength,g.high_contrast)
+        town_lantern_object({882,421},camera,elapsed,strength,g.high_contrast)
     } else {
         stations := [2]rl.Vector2{BED_POS,PROCESS_POS}
         for p in stations {
