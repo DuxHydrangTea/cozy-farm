@@ -1,4 +1,4 @@
-"""Isolated native checks for approved optional object art. No pack bytes are read or copied."""
+"""Isolated native checks for optional object art, with no pack bytes in the render fixtures."""
 
 from __future__ import annotations
 
@@ -41,6 +41,7 @@ PROBES = {
     "chicken": Probe("assets/Animals/Chicken/Chicken_01.png", (256, 512), (13, 10, 19, 16), (14, 21, 18, 24), (620, 430)),
 }
 OBJECTS = frozenset(PROBES)
+FALLBACK_CASES = ("missing", "corrupt", "wrong_size")
 CASE_READY = {
     "missing": frozenset(),
     "corrupt": frozenset(),
@@ -179,11 +180,14 @@ def prepare_candidate(exe: Path, work: Path) -> tuple[Path, str]:
     return local, digest
 
 
-def synthetic_cases(exe: Path, work: Path, timeout: float) -> dict[str, dict]:
+def synthetic_cases(exe: Path, work: Path, timeout: float, *, case_names: tuple[str,...] | None=None) -> dict[str, dict]:
+    if case_names is not None and case_names != FALLBACK_CASES:
+        raise qa.QAFailure("synthetic atlas QA requires the complete matrix or the exact fallback subset")
     local, digest = prepare_candidate(exe, work)
     fallback: bytes | None = None
     cases: dict[str, dict] = {}
-    for name, ready in CASE_READY.items():
+    for name in tuple(CASE_READY) if case_names is None else case_names:
+        ready = CASE_READY[name]
         case = work / name
         expected = make_case(case, name)
         out, _ = qa.run_logged([str(local), "--test-object-atlas-hidden", "--width=960", "--height=600"],
