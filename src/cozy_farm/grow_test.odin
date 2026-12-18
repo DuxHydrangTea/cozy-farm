@@ -102,6 +102,7 @@ test_growth_round_two :: proc() {
     test_growth_batch_diagnostics()
     test_farm_ledger_paid_residue()
     test_favorite_rations()
+    test_courier_feed_reserve()
 }
 
 test_growth_batch_diagnostics :: proc() {
@@ -281,4 +282,37 @@ test_favorite_rations :: proc() {
     test_require(reloaded.inv[.Duck_Egg]==2 && reloaded.inv[.Fertilizer]==2,"favorite feed still awards exactly one pair per duck")
     farm_animals(&reloaded,.Duck,.Wheat)
     test_require(reloaded.animals[0].feed==76 && reloaded.inv[.Wheat]==0,"explicit universal wheat keeps ordinary timing")
+}
+test_courier_feed_reserve :: proc() {
+    g:=new_game()
+    g.day=ORDER_OPEN_DAY
+    g.level=2
+    amount:=order_amount_for(g.day,.Wheat)
+    g.inv[.Wheat]=amount
+    g.inv[.Pumpkin]=2
+    for _ in 0..<4 {test_require(add_animal(&g,.Cow),"Courier reserve fixture adds a cow")}
+    test_require(order_offer(&g).status==.Ready && animal_food(&g,.Cow,.None)==.Pumpkin &&
+        animal_food(&g,.Cow,.Wheat)==.Wheat && strings.contains(string(farm_pen_hint(&g,.Cow)),"Pumpkin"),
+        "automatic feed previews a substitute for ready Courier wheat while explicit wheat remains available")
+    farm_animals(&g,.Cow)
+    test_require(g.inv[.Wheat]==amount && g.inv[.Pumpkin]==1 && g.animals[0].feed==92,
+        "real single action matches the safe substitute preview")
+    g.inv[.Wheat]+=1
+    g.inv[.Pumpkin]=2
+    plan:=pen_batch_plan(&g,.Cow,.None)
+    test_require(plan.enough && plan.costs[.Wheat]==1 && plan.costs[.Pumpkin]==2,
+        "batch consumes only surplus wheat plus enough substitute food while ready order is protected")
+    farm_animals(&g,.Cow,.None,true)
+    test_require(g.inv[.Wheat]==amount && g.inv[.Pumpkin]==0 && order_offer(&g).status==.Ready,
+        "real mixed batch leaves the Courier ready to deliver")
+    for &a in g.animals {a={kind=.Cow}}
+    before:=g.inv
+    farm_animals(&g,.Cow,.None,true)
+    if amount<4 {
+        test_require(g.inv==before && g.animals[0].feed==0,"insufficient batch never spends reserved crop partially")
+    }
+    test_require(animal_food(&g,.Cow,.None)==.Wheat,"with no alternative, ready stock remains usable for a single feed")
+    farm_animals(&g,.Cow,.Wheat)
+    test_require(g.inv[.Wheat]==amount-1 && g.animals[0].feed==92,
+        "explicit option spends the order crop even without another available feed")
 }
