@@ -150,3 +150,19 @@ locale_hud_headless_test :: proc(t:^testing.T) {
                      "both area labels, maximum date/coins and full time fit")
 }
 
+
+locale_hud_stall_copy :: proc(scratch:[]u8,index:int,reachable:bool,device:Hud_Action_Device)->string {
+    name:=focus_stall_vi(index)
+    if name=="" {name="quầy"}
+    if !reachable {return fmt.bprintf(scratch,"Hãy lại gần: %s",name)}
+    prefix:="E" if device==.Keyboard else ("A" if device==.Controller else "Nhấp")
+    return fmt.bprintf(scratch,"%s: mở %s",prefix,name)
+}
+
+locale_hud_stall_draw :: proc(zone:rl.Rectangle,index:int,reachable:bool,device:Hud_Action_Device) {
+    scratch:[96]u8
+    copy:=locale_hud_stall_copy(scratch[:],index,reachable,device)
+    size:=i32(15)
+    if vi_width(copy,size)>i32(zone.width)-24 {size=13}
+    vi_draw(copy,i32(zone.x)+max(8,(i32(zone.width)-vi_width(copy,size))/2),i32(zone.y+2),size,art_cream)
+}

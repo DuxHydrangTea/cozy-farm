@@ -69,7 +69,9 @@ hud_range_hint :: proc(target:Target)->cstring {
     case .Bed: return "Move closer to the farmhouse"
     case .Process: return "Move closer to the workshop"
     case .Pen: return "Move closer to the enclosure"
-    case .Stall: return "Move closer to the stall"
+    case .Stall:
+        name:=focus_stall_label(target.index)
+        return "Move closer to the stall" if name==nil else fmt.ctprintf("Move closer: %s",name)
     case .NPC: return "Move closer to talk"
     case .Festival_Board: return "Move closer to the festival bulletin"
     }
@@ -92,7 +94,9 @@ hud_target_action :: proc(g:^Game,target:Target,reachable,bulk:bool,device:Hud_A
     case .Gate: raw="E  Visit Shop Town" if g.area==.Farm else "E  Return to the farm"
     case .Bed: raw=hud_bed_hint(g)
     case .Process: raw="E  Use the workshop"
-    case .Stall: raw="E  Open stall"
+    case .Stall:
+        name:=focus_stall_label(target.index)
+        raw="E  Open stall" if name==nil else fmt.ctprintf("E  Open %s",name)
     case .NPC: raw="E  Talk"
     case .Festival_Board: raw="E  Read festival bulletin"
     }
