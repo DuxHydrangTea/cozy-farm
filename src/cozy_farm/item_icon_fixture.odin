@@ -126,6 +126,21 @@ test_item_icon_ui :: proc(o:Options) {
         hotbar_item_sprite_allowed(.Berry,true,false) &&
         !hotbar_item_sprite_allowed(.Berry,true,true) && bar.game.inv==g.inv,
         "asset hotbar preserves assigned seed initials, high contrast, and exact stock")
+    supply_game:=g
+    supply_game.panel=.Market;supply_game.area=.Town;supply_game.player=STALL_POS[3]+{0,62}
+    supply_game.inv={};supply_game.coins=500;supply_game.high_contrast=true
+    supply_game.animals[0]={kind=.Chicken};supply_game.animals[1]={kind=.Duck};supply_game.animals[2]={kind=.Cow}
+    supplies:=Session{game=supply_game,camera=fit_camera(supply_game.player,supply_game.player,1)}
+    shop_reset()
+    supplies.game.day=1
+    qa_render_panel(&supplies,"qa-item-icons-supply-eggs.png")
+    supplies.game.day=2;supplies.game.vi_ui=true
+    qa_render_panel(&supplies,"qa-item-icons-supply-duck-unchanged.png")
+    supplies.game.day=3
+    qa_render_panel(&supplies,"qa-item-icons-supply-milk.png")
+    test_require(market_supply_offer(&supplies.game).item==.Milk && supplies.game.market_supply_day==0 &&
+        supplies.game.inv==supply_game.inv && supplies.game.coins==supply_game.coins,
+        "drawing a Market supply row does not buy the item or consume the daily stamp")
     test_require(qa_window_is_hidden(),"optional item-art QA remained hidden")
     fmt.println("QA_TEST_PASS")
 }

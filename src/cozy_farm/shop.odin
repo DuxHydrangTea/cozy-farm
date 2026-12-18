@@ -1076,8 +1076,11 @@ trade_draw_row :: proc(row:Trade_Row,r:rl.Rectangle,focused:bool,barter_vi:bool,
     }
     if vi && supply.item!=.None {
         title:=fmt.tprintf("Nguyên liệu hôm nay: %s",chest_vi_item(supply.item))
-        field_draft_text(true,"",title,rails.left,r.y+7,f32(rails.title),17,TRADE_INK)
-        field_draft_text(true,"","Mỗi ngày mua tối đa một món",rails.left,r.y+28,f32(rails.detail),14,TRADE_INK)
+        detail:=market_supply_owner_caption(supply,true)
+        room:=min(rails.title-vi_width(title,17),rails.detail-vi_width(detail,14))
+        shift:=item_icon_caption_offset(market_supply_icon_item(supply),rails.left,r.y+12,0,room)
+        field_draft_text(true,"",title,rails.left+shift,r.y+7,f32(rails.title)-shift,17,TRADE_INK)
+        field_draft_text(true,"",detail,rails.left+shift,r.y+28,f32(rails.detail)-shift,14,TRADE_INK)
         action:=fmt.tprintf("Mua 1 | %d xu",supply.price) if row.reason=="" else trade_refusal_vi(row.reason)
         field_draft_text(true,"",action,rails.right-f32(rails.action),r.y+7,f32(rails.action),14,TRADE_PINE)
         return
@@ -1121,7 +1124,7 @@ trade_draw_row :: proc(row:Trade_Row,r:rl.Rectangle,focused:bool,barter_vi:bool,
         field_draft_text(true,"",action,rails.right-f32(rails.action),r.y+7,f32(rails.action),14,TRADE_PINE)
         return
     }
-    trade_draw_row_icon(&rails,row,r,icon)
+    trade_draw_row_icon(&rails,row,r,market_supply_icon_item(supply) if supply.item!=.None else icon)
     trade_fit_text(row.title,rails.left,r.y+7,rails.title,18,TRADE_INK)
     trade_fit_text(row.detail,rails.left,r.y+28,rails.detail,15,TRADE_INK)
     label:=row.action
@@ -1272,7 +1275,7 @@ shop_draw :: proc(g:^Game) {
         trade_draw_row(row,trade_row_rect(r,i),focused,g.vi_ui && g.panel==.Seeds && row.item==.Wheat,g.inv[.Wheat],
             seed_bundle_offer(g) if g.vi_ui && g.panel==.Seeds && row.item==.None else Seed_Bundle_Offer{},
             courier_deed_quote(g) if g.vi_ui && g.panel==.Tools && row.item!=.None else Courier_Deed{},
-            market_supply_offer(g) if g.vi_ui && g.panel==.Market && row.item==.None else Market_Supply_Offer{},
+            market_supply_offer(g) if g.panel==.Market && row.item==.None else Market_Supply_Offer{},
             g.vi_ui,trade_row_icon_item(g.panel,row.item))
     }
     if m.count==0 {
