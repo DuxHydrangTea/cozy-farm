@@ -20,6 +20,9 @@ commit_localized_outcomes_test :: proc(t:^testing.T) {game.commit_localized_outc
 controller_mouse_hint_test :: proc(t:^testing.T) {game.controller_mouse_hint_test(t)}
 
 @(test)
+controls_active_device_copy_test :: proc(t:^testing.T) {game.controls_active_device_copy_test(t)}
+
+@(test)
 controls_chip_headless_test :: proc(t:^testing.T) {game.controls_chip_headless_test(t)}
 
 @(test)

@@ -1,6 +1,7 @@
 package cozy_farm_runtime
 
 import "core:fmt"
+import "core:testing"
 import rl "vendor:raylib"
 
 Control_Row :: struct {action, keys, pad, note: cstring}
@@ -56,6 +57,30 @@ controls_vi_chrome :: proc() -> Controls_VI_Chrome {
     }
 }
 
+controls_device_caption :: proc(using_pad:bool)->(en:cstring,vi:string) {
+    if using_pad {return "Now using: controller","Đang dùng: tay cầm"}
+    return "Now using: keyboard / mouse","Đang dùng: phím / chuột"
+}
+
+controls_device_caption_rect :: proc(r:rl.Rectangle)->rl.Rectangle {
+    return {r.x+r.width-328,r.y+20,257,30}
+}
+
+// root-odin-test: controls_active_device_copy_test
+controls_active_device_copy_test :: proc(t:^testing.T) {
+    r:=rl.Rectangle{41,56,878,488}
+    chip:=controls_device_caption_rect(r)
+    desk_en,desk_vi:=controls_device_caption(false)
+    pad_en,pad_vi:=controls_device_caption(true)
+    testing.expect(t,string(desk_en)!=string(pad_en) && desk_vi!=pad_vi &&
+        vi_supported(desk_vi) && vi_supported(pad_vi) &&
+        vi_width(desk_vi,14)<=i32(chip.width)-20 && vi_width(pad_vi,14)<=i32(chip.width)-20,
+        "both available devices have a distinct text label in both languages")
+    testing.expect(t,!rl.CheckCollisionRecs(chip,read_panel_close_rect(r)) &&
+        !rl.CheckCollisionRecs(chip,controls_tab_rect(r,3)) && chip.x>r.x+420,
+        "current input fits at 960 by 600 without overlapping title, close, or tabs")
+}
+
 controls_draw :: proc(s:^Session) {
     r:=controls_rect();x,y:=i32(r.x),i32(r.y);i0:=clamp(s.control_index,0,3)
     vi:=s.game.vi_ui
@@ -70,6 +95,11 @@ controls_draw :: proc(s:^Session) {
         rl.DrawText("CONTROLS",x+25,y+15,26,theme.ink)
         rl.DrawText("Reference only. Rows describe actions but do not trigger them.",x+26,y+52,17,theme.secondary)
     }
+    using_pad:=pad_hint_ready()
+    mode:=controls_device_caption_rect(r)
+    mode_en,mode_vi:=controls_device_caption(using_pad)
+    rl.DrawRectangleRounded(mode,0.35,8,theme.selected)
+    locale_ui_text(vi,mode_en,mode_vi,i32(mode.x)+11,i32(mode.y)+5,14,theme.selected_text)
     names:=[4]cstring{"Explore","Farm","Town","Save & options"}
     for label,i in names {
         tab:=controls_tab_rect(r,i);active:=i==i0
@@ -81,8 +111,8 @@ controls_draw :: proc(s:^Session) {
     }
     headings:=[4]cstring{"Action","Keys / mouse","Controller","Scope"}
     columns:=[4]i32{34,239,420,571}
-    controls_input_chip(r.x+216,r.y+147,32,19,false,false,s.game.high_contrast)
-    controls_input_chip(r.x+397,r.y+147,32,19,true,false,s.game.high_contrast)
+    controls_input_chip(r.x+216,r.y+147,32,19,false,!using_pad,s.game.high_contrast)
+    controls_input_chip(r.x+397,r.y+147,32,19,true,using_pad,s.game.high_contrast)
     for label,i in headings {
         if vi {vi_draw(chrome.headings[i],x+columns[i],y+132,15,theme.ink)}
         else {rl.DrawText(label,x+columns[i],y+140,15,theme.ink)}
