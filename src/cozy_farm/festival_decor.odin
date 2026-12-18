@@ -53,6 +53,10 @@ festival_bunting :: proc(p:rl.Vector2,t:f32,palette:Festival_Decor_Palette,contr
         clr:=palette.flag if i%2==0 else palette.accent
         ink:=palette.thread
         if contrast {ink=SCENERY_HC_INK}
+        if festival_bunting_sprite({x,y},t,i,contrast) {
+            art_dot(x,y-1.0,1.45,clr) // The seasonal thread beads remain visible.
+            continue
+        }
         if i%2==0 {
             rl.DrawTriangle({x-6,y},{x,y+13},{x+6,y},ink)
             rl.DrawTriangle({x-4.3,y+1},{x,y+10},{x+4.3,y+1},clr)
@@ -93,6 +97,10 @@ festival_petals :: proc(p:rl.Vector2,t:f32,palette:Festival_Decor_Palette) {
         tint:=palette.light if i%3==0 else palette.flag
         art_dot(x,y,1.35+art_noise(505+i)*0.55,rl.Fade(tint,0.76))
     }
+}
+
+festival_decor_open_at :: proc(g:^Game,clock:f32)->bool {
+    return festival_day(g) && clock>=FESTIVAL_OPEN && clock<FESTIVAL_CLOSE
 }
 
 festival_draw_decor :: proc(g:^Game,elapsed:f32,view:Draw_View={}) {

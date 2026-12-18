@@ -810,7 +810,7 @@ render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock
     if town {
         art_town_scene(g,elapsed,view)
         fair_clock:=g.clock if festival_clock<0 else festival_clock
-        if festival_day(g) && fair_clock>=FESTIVAL_OPEN && fair_clock<FESTIVAL_CLOSE {festival_draw_decor(g,elapsed,view)}
+        if festival_decor_open_at(g,fair_clock) {festival_draw_decor(g,elapsed,view)}
     } else {
         art_farm_scene(g,elapsed,view,clean)
         farm_chest_draw_world(g,elapsed,clean,view)

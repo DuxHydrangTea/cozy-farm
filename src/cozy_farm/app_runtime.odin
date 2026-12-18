@@ -66,6 +66,7 @@ run_game :: proc(options:Options,started:^bool=nil) -> Save_Status {
         planters:=town_planter_assets_open()
         signs:=town_sign_assets_open()
         lanterns:=town_lantern_assets_open()
+        _=festival_bunting_assets_open()
         object_art=local_object_art_snapshot(trees,chicken,town_bench_atlas.texture.id!=0)
         local_object_art_extend(&object_art,structures,crops,int(icons),
             int(stalls)+int(fountain)+int(planters)+int(signs)+int(lanterns),livestock)
@@ -73,6 +74,7 @@ run_game :: proc(options:Options,started:^bool=nil) -> Save_Status {
     defer farm_structure_assets_close()
     defer item_icon_assets_close()
     defer town_lantern_assets_close()
+    defer festival_bunting_assets_close()
     defer town_sign_assets_close()
     defer town_planter_assets_close()
     defer town_fountain_object_assets_close()

@@ -60,6 +60,16 @@ _RESOURCE_PREFIX = (
 # Values are procedure token hashes and the exact per-module local PNG paths,
 # not hashes or bytes of the licensed art.
 REVIEWED_RUNTIME = {
+    'src/cozy_farm/festival_bunting_art.odin': (
+        ((
+            ('@atlas_type_declarations', '1'),
+            ('festival_bunting_assets_close', '0d13b58ed95549e04cbd4d110a42498b78b141af463a44e16818d8fa5595540d'),
+            ('festival_bunting_assets_open', 'd3f61da58fdb25dcdd4733e67d2af2b2fe9c67fb54c4d7687f9a0f9346d06da6'),
+            ('festival_bunting_sprite', '98043a3e8b2187a5ce22174305173c3ca3ff0f3e4a2b488963a190ff727e5ac1'),
+        ), (
+            'assets/Outdoor decoration/Outdoor_Decor_Animations/Other_Animations/Pole_and_Bunting_1_Anim.png',
+        ), ()),
+    ),
     # Reviewed optional Farm object sprite sites; do not admit terrain here.
     'src/cozy_farm/farm_structure_art.odin': (((('@atlas_type_declarations', '1'),
        ('farm_structure_assets_close', '4f110120b9d123acb8b13b1566cbf037b770e20fc66544c0819b2c509585c6a9'),
@@ -118,7 +128,7 @@ REVIEWED_RUNTIME = {
     ),
     'src/cozy_farm/town_prop_qa.odin': (
         ((
-            ('test_town_prop_art', 'f796847fa604a536891ad2e251710aa119ee11f387d6ddaefe11cc5dc1d4f4f7'),
+            ('test_town_prop_art', '32df56f792eb4fa6ecdddad98cd9e0d1718b1679e11a7d75b3f16ed8e5d86f16'),
             ('town_prop_test_pixels', '244a27b381f419e5e29a2e7910dd18c998ef1b5c1d3492c5c0f70ed2c0f774f5'),
         ), (
         ), ('BeginTextureMode', 'EndTextureMode', 'LoadImageFromTexture', 'LoadRenderTexture', 'UnloadImage', 'UnloadRenderTexture')),
