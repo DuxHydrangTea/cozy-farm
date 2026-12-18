@@ -48,6 +48,18 @@ map_waypoint_vi :: proc(pin:Quest_Waypoint)->string {
     return ""
 }
 
+
+map_location_copy :: proc(g:^Game,pin:Quest_Waypoint)->(cstring,string) {
+    #partial switch pin {
+    case .Bed:
+        if quest_roadmap_chest_pinned(g) {return "Farmhouse chest","Rương cạnh nhà"}
+        return "Farmhouse","Nhà nông trại"
+    case .Kitchen: return "Workshop","Xưởng"
+    case .Hive: return "Apiary","Tổ ong"
+    case: return quest_waypoint_label(pin),map_waypoint_vi(pin)
+    }
+}
+
 // The world-space target is still resolved by quest_waypoint_target. This
 // presentation model only names that route, not a different navigable point.
 map_route_copy :: proc(g:^Game)->(en:cstring,vi:string,active:bool) {
@@ -65,9 +77,7 @@ map_route_copy :: proc(g:^Game)->(en:cstring,vi:string,active:bool) {
         return en,vi,true
     }
     pin:=g.guide.pin
-    chest:=pin==.Bed && quest_roadmap_chest_pinned(g)
-    final:cstring="Farmhouse chest" if chest else quest_waypoint_label(pin)
-    final_vi:="Rương cạnh nhà" if chest else map_waypoint_vi(pin)
+    final,final_vi:=map_location_copy(g,pin)
     area,_:=quest_landmark(g,pin)
     if area!=g.area {
         gate:=Quest_Waypoint.Farm_Gate if g.area==.Farm else Quest_Waypoint.Town_Gate
@@ -207,6 +217,7 @@ map_pin_palette :: proc(active,contrast:bool)->(ink,fill:rl.Color) {
 
 // root-odin-test: map_route_locale_test
 map_route_locale_test :: proc(t:^testing.T) {
+    test_map_farm_structure_names(t)
     widths:=[2]f32{920,1000}
     for width in widths {
         r:=rl.Rectangle{20,35,width,530}
@@ -297,4 +308,33 @@ map_pin_caption_notice_test :: proc(t:^testing.T) {
     testing.expect(t,map_travel_notice(.Pin_Updated,false,true)!=map_travel_notice(.Pin_Updated,false,false) &&
         map_travel_notice(.Pin_Updated,true,true)!=map_travel_notice(.Pin_Updated,true,false),
         "controller notices name the controller binding rather than N")
+}
+
+test_map_farm_structure_names :: proc(t:^testing.T) {
+    g:=new_game()
+    pins:=[3]Quest_Waypoint{.Bed,.Kitchen,.Hive}
+    positions:=[3]rl.Vector2{BED_POS,PROCESS_POS,APIARY_POS}
+    want:=[3]string{"Farmhouse","Workshop","Apiary"}
+    for pin,i in pins {
+        g.guide.pin=pin
+        g.guide.focus=pin
+        en,vi:=map_location_copy(&g,pin)
+        area,loc:=quest_landmark(&g,pin)
+        before:=g
+        testing.expect(t,string(en)==want[i] && vi_supported(vi) && area==.Farm && loc==positions[i])
+        line,_,active:=map_route_copy(&g)
+        testing.expect(t,active && string(line)==fmt.tprintf("Pinned: %s",want[i]) && g==before)
+    }
+    g.guide.pin=.Bed
+    g.guide.roadmap_pin={pin=.Bed,action=.Fetch_Ingredient,item=.Honey,count=1}
+    en,vi:=map_location_copy(&g,.Bed)
+    _,chest:=quest_landmark(&g,.Bed)
+    testing.expect(t,string(en)=="Farmhouse chest" && vi_supported(vi) && chest==FARM_CHEST_POS)
+    g.area=.Town
+    g.guide.pin=.Kitchen
+    _,shop:=quest_landmark(&g,.Kitchen)
+    leg,_,reachable:=quest_waypoint_target(&g)
+    cross,_,active:=map_route_copy(&g)
+    testing.expect(t,shop==PROCESS_POS && leg==GATE_TOWN && reachable && active &&
+        string(cross)=="Pinned: Workshop | First: West gate" && string(quest_waypoint_label(.Kitchen))=="Kitchen")
 }

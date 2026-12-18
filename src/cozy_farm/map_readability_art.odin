@@ -104,8 +104,7 @@ map_view_marks :: proc(g:^Game,views:[2]rl.Rectangle,temporary:=Farm_Chore_Marke
                 (g.guide.keyboard && row.mark==g.guide.focus)
             if important!=(pass==0) {continue}
             idx:=int(row.area)
-            en:=quest_waypoint_label(row.mark)
-            vi:=map_waypoint_vi(row.mark)
+            en,vi:=map_location_copy(g,row.mark)
             size:=i32(13)
             width:=rl.MeasureText(en,size) if !g.vi_ui else vi_width(vi,size)
             height:=size+2 if !g.vi_ui else vi_line_height(size)
