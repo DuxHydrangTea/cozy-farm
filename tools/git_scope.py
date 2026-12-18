@@ -9,6 +9,10 @@ from source_layout import is_odin_source
 _RELEASE_BINARY = "cozy_farm.exe"
 _RELEASE_DOCS = frozenset({"README.md", "DEVELOPMENT.md"})
 _RELEASE_METADATA = frozenset({".gitignore"})
+# Approved development documentation is selected exactly, never by folder recursion.
+DEVELOPER_GUIDE_PATHS = frozenset({
+    "AGENTS.md", "docs/agent-skills/README.md", "docs/agent-skills/LICENSE", "docs/agent-skills/NOTICE",
+})
 # Existing vetted fixtures are deliberately named. Future dedicated synthetic
 # fixtures must use the qa-fixture- prefix; mere placement in fixtures is not enough.
 _MIGRATION_FIXTURES = frozenset(f"qa-migration-v{n}.json" for n in range(1, 5))
@@ -33,7 +37,8 @@ def _components(path: str) -> list[str]:
 
 
 def _allowed(parts: list[str], include_exe: bool) -> bool:
-    if is_odin_source("/".join(parts)):
+    path = "/".join(parts)
+    if path in DEVELOPER_GUIDE_PATHS or is_odin_source(path):
         return True
     if len(parts) == 1:
         name = parts[0]
@@ -97,7 +102,7 @@ def self_test() -> int:
         "src/cozy_farm/save.odin", "src/cozy_farm/main.odin", "odin_test_forwarders.odin", ".gitignore",
         "tools/qa.py", "tools/fixtures/qa-migration-v4.json",
         "tools/fixtures/qa-fixture-restore.marker", "tools/fixtures/qa-fixture-bounds.json",
-        "tools/fixtures/qa-fixture-probe-notes.txt",
+        "tools/fixtures/qa-fixture-probe-notes.txt", *sorted(DEVELOPER_GUIDE_PATHS),
     ]
     result = release_stage_paths(good, include_exe=False)
     check(result == good and result is not good, "preserve caller order without returning its list")
@@ -125,6 +130,8 @@ def self_test() -> int:
         "screenshots/portrait.odin", "COZY_FARM.exe", "cozy_farm.exe.bak", "cozy_farm",
         "src/other/main.odin", "src/cozy_farm/extra/main.odin", "Src/cozy_farm/main.odin",
         "src/Cozy_Farm/main.odin", "src/cozy_farm/NUL.odin", "src/cozy_farm/cozy-save.json",
+        "docs/agent-skills/private-notes.md", "docs/agent-skills/install.ps1",
+        "docs/agent-skills/sub/README.md", "docs/AGENTS.md", "agents.md",
     ):
         rejected(["main.odin", path])
     return assertions

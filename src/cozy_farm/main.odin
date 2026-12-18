@@ -215,6 +215,7 @@ get_options :: proc() -> Options {return parse_launch_options(os.args[1:])}
 parse_launch_options :: proc(args:[]string) -> Options {
     o:=Options{w=1280,h=720}
     for a in args {
+        prior_mode:=o.mode
         switch a {
         case "--help","-h": o.mode=.Help
         case "--version": o.mode=.Version
@@ -421,6 +422,7 @@ parse_launch_options :: proc(args:[]string) -> Options {
                 if ok {o.language=language} else {launch_invalid(&o,.Language)}
             } else {launch_invalid(&o,.Unknown)}
         }
+        if launch_information_conflict(prior_mode,o.mode) {launch_invalid(&o,.Diagnostic_Conflict)}
     }
     if o.choose_farm && (o.profile_name!="" || o.practice || o.demo_mode) {launch_invalid(&o,.Choose_Conflict)}
     if o.practice && o.profile_name!="" {launch_invalid(&o,.Practice_Conflict)}

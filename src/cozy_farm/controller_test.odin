@@ -72,6 +72,7 @@ test_virtual_controller :: proc(o:Options) {
     fmt.println("QA_TEST_PASS")
 }
 test_player_capture :: proc(o:Options) {
+    qa_require_photo_fixture()
     init_screen(o,true)
     defer rl.CloseWindow()
     g:=new_game()

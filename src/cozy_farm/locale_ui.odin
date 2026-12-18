@@ -23,6 +23,13 @@ locale_preferences_status :: proc(s:^Session)->string {
 }
 
 test_localized_ui :: proc(o:Options) {
+    test_require(qa_cli_fixture_owned(QA_LOCALIZED_UI_MARKER,QA_LOCALIZED_UI_OWNER) &&
+        profile_entry_status(SETTINGS_FILE,false)==.Missing &&
+        profile_entry_status(SAVE_FILE,false)==.Missing &&
+        profile_entry_status(SAVE_FILE+".bak",false)==.Missing &&
+        profile_entry_status(PROFILE_DIRECTORY,true)==.Missing,
+        "localized UI replay requires its synthetic marker and unused farm and options paths")
+    save_write_fixture_scope()
     init_screen(o,true)
     defer rl.CloseWindow()
     g:=new_game()

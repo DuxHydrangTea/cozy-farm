@@ -119,6 +119,8 @@ test_game :: proc() {
     fmt.println("QA_TEST_PASS")
 }
 test_save_write :: proc() {
+    test_require(qa_cli_fixture_owned(QA_PERSISTENCE_MARKER,QA_PERSISTENCE_OWNER),
+        "save-write requires an explicitly owned synthetic persistence fixture")
     g:=new_game()
     farm_plot(&g,0,.Wheat_Seed)
     world_step(&g,45)
@@ -126,12 +128,19 @@ test_save_write :: proc() {
     g.area=.Town;g.player={438,493}
     g.inv[.Egg]=11
     test_require(add_animal(&g,.Chicken),"save fixture animal")
-    test_require(save_game(&g,SAVE_FILE)==.OK,"isolated save written")
+    payload,status:=save_payload(&g)
+    defer if payload!=nil {delete(payload)}
+    test_require(status==.OK && qa_create_persistence_fixture(payload)==.OK,
+        "isolated save written without replacing an existing fixture")
     fmt.println("QA_TEST_PASS")
 }
 test_save_read :: proc() {
+    test_require(qa_cli_fixture_owned(QA_PERSISTENCE_MARKER,QA_PERSISTENCE_OWNER) &&
+        profile_entry_status(QA_PERSISTENCE_SAVE,false)==.OK &&
+        profile_entry_status(QA_PERSISTENCE_SAVE+".bak",false)==.Missing,
+        "save-read requires only the owned synthetic persistence fixture")
     g:=new_game()
-    test_require(load_game(&g,SAVE_FILE)==.OK,"save restored in new process")
+    test_require(load_game(&g,QA_PERSISTENCE_SAVE)==.OK,"save restored in new process")
     test_require(g.day==3 && g.clock==512 && g.coins==303 && g.level==2,"progress and nighttime restored")
     test_require(g.area==.Town && g.player=={438,493} && g.slot==5,"location and hotbar restored")
     test_require(g.inv[.Egg]==11 && g.plots[0].crop==.Wheat && g.plots[0].growth>0 && g.animals[0].kind==.Chicken,"stock, crop progress and animals restored")

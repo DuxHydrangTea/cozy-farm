@@ -24,6 +24,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 from qa_guard import (QA_LOG_LIMIT, LogBudgetExceeded, atomic_json, cap_log_evidence,
                       guarded, qa_results_directory, run_tracked_to_log, tracked_child)
+from qa_json import load_json_bound
 from release_provenance import candidate_snapshot
 from source_layout import NESTED_ODIN, SourceLayoutError, read_odin_sources
 from playtest_report import (
@@ -69,6 +70,12 @@ CASE_IMAGES = {
 }
 COMPACT_RESOLUTION = (960, 600)
 DEMO_SAVE_FIXTURE = b"COZY FARM ISOLATED DEMO SAVE FIXTURE\n"
+DIAGNOSTIC_FIXTURES = {
+    "persistence": ("qa-persistence-synthetic.marker", b"cozy-fixture-persistence-v1"),
+    "localized-ui": ("qa-localized-ui-synthetic.marker", b"cozy-fixture-localized-ui-v1"),
+    "photo": ("qa-photo-synthetic.marker", b"cozy-fixture-photo-v1"),
+}
+PERSISTENCE_FIXTURE_SAVE = "qa-persistence-save.json"
 PANEL_IMAGES = ("qa-shop.png", "qa-inventory.png", "qa-map.png")
 NIGHT_PANEL_IMAGES = ("qa-night-shop.png", "qa-night-help.png")
 RARE_BAG_IMAGES = ("qa-rare-bag.png",)
@@ -178,6 +185,46 @@ RESOLUTIONS = ((1280, 720), (1920, 1080))
 
 class QAFailure(Exception):
     pass
+
+
+def start_diagnostic_fixture(work: Path, kind: str) -> None:
+    """Mark an owned, fresh workspace for one native diagnostic."""
+    marker, payload = DIAGNOSTIC_FIXTURES[kind]
+    if work.resolve(strict=True) != work or any(work.iterdir()):
+        raise QAFailure("Diagnostic fixture requires a fresh, unredirected case directory")
+    with (work / marker).open("xb") as handle:
+        handle.write(payload)
+
+
+def check_diagnostic_contents(folder: Path, files: set[str], directories: set[str] = frozenset()) -> None:
+    if folder.resolve(strict=True) != folder:
+        raise QAFailure("Diagnostic output directory was redirected")
+    children = {entry.name: entry for entry in folder.iterdir()}
+    if children.keys() != files | directories:
+        raise QAFailure("Diagnostic left an unexpected file tree")
+    for name, path in children.items():
+        expected = stat.S_IFDIR if name in directories else stat.S_IFREG
+        if stat.S_IFMT(path.lstat().st_mode) != expected or path.resolve(strict=True) != path:
+            raise QAFailure("Diagnostic output was redirected or not an ordinary file")
+
+
+def check_diagnostic_fixture(work: Path, kind: str, files: set[str],
+                             directories: set[str] = frozenset()) -> None:
+    marker, payload = DIAGNOSTIC_FIXTURES[kind]
+    check_diagnostic_contents(work, files | {marker}, directories)
+    with (work / marker).open("rb") as handle:
+        if handle.read(len(payload) + 1) != payload:
+            raise QAFailure("Diagnostic changed its synthetic marker")
+
+
+def one_diagnostic_photo(work: Path, pattern: str) -> Path:
+    check_diagnostic_fixture(work, "photo", {"runtime.log"}, {"screenshots"})
+    folder = work / "screenshots"
+    names = [path.name for path in folder.iterdir()]
+    if len(names) != 1 or re.fullmatch(pattern, names[0]) is None:
+        raise QAFailure("Diagnostic must produce exactly one expected PNG")
+    check_diagnostic_contents(folder, set(names))
+    return folder / names[0]
 
 
 @dataclass
@@ -760,6 +807,36 @@ def main_exit_case(executable: Path, work: Path, name: str, timeout: float, *, s
     return detail
 
 
+def persistence_case(executable: Path, work: Path, timeout: float) -> dict:
+    start_diagnostic_fixture(work, "persistence")
+    result = {}
+    names = {PERSISTENCE_FIXTURE_SAVE}
+    prior = None
+    for step in ("write", "read"):
+        log = f"{step}.log"
+        output, duration = run_logged([str(executable), f"--test-save-{step}"], work, work / log, timeout)
+        if not PASS_MARKER.search(output):
+            raise QAFailure(f"Missing QA_TEST_PASS marker (see {log})")
+        names.add(log)
+        check_diagnostic_fixture(work, "persistence", names)
+        try:
+            document, raw = load_json_bound(work / PERSISTENCE_FIXTURE_SAVE, limit=128 * 1024)
+        except ValueError as exc:
+            raise QAFailure(str(exc)) from exc
+        farm = document.get("farm")
+        if not isinstance(farm, dict) or (
+            document.get("version"), farm.get("day"), farm.get("clock"), farm.get("coins")
+        ) != (5, 3, 512, 303):
+            raise QAFailure("Persistence did not round-trip the exact isolated V5 fixture")
+        if prior is not None and raw != prior:
+            raise QAFailure("Fresh persistence reader changed the synthetic fixture bytes")
+        prior = raw
+        result[f"{step}_seconds"] = round(duration, 3)
+        result[f"{step}_reported_passes"] = len(PASS_LINE.findall(output))
+    return {**result, "synthetic_fixture_marker": True, "fresh_read_unchanged": True,
+            "fixture_sha256": hashlib.sha256(prior).hexdigest()}
+
+
 def round6_case(executable: Path, work: Path, name: str, timeout: float, virtual_min: int = 13) -> dict:
     log = work / "runtime.log"
     if name == "unknown-cli":
@@ -775,6 +852,8 @@ def round6_case(executable: Path, work: Path, name: str, timeout: float, virtual
                 "no_game_files_created": True, "elapsed_seconds": round(elapsed, 3)}
     expected = (1280, 720)
     flag = "--test-controller" if name == "virtual-controller" else "--test-photo"
+    if flag == "--test-photo":
+        start_diagnostic_fixture(work, "photo")
     output, elapsed = run_logged(
         [str(executable), flag, "--width=1280", "--height=720"], work, log, timeout,
     )
@@ -786,16 +865,13 @@ def round6_case(executable: Path, work: Path, name: str, timeout: float, virtual
             raise QAFailure(f"Virtual controller did not run the {virtual_min} expected checks or left a game file")
         detail.update(simulated_frame_input=True, physical_controller_verified=False, save_files_created=0)
         return detail
-    if "Cozy photo saved:" not in output or {p.name for p in work.iterdir()} != {"runtime.log", "screenshots"}:
-        raise QAFailure("F2 did not create only the isolated screenshots folder")
-    folder = work / "screenshots"
-    photos = list(folder.iterdir())
-    if len(photos) != 1 or not photos[0].is_file() or not re.fullmatch(r"cozy-photo-[A-Za-z0-9_-]+[.]png", photos[0].name):
-        raise QAFailure("F2 must write exactly one cozy-photo-*.png and no other files")
-    if virtual_min == 16 and not re.fullmatch(r"cozy-photo-day[0-9]{6}-(farm|town)-[A-Za-z0-9_-]+[.]png", photos[0].name):
-        raise QAFailure("R7 photo filename should include the day and Farm/Town area")
-    detail.update(asdict(inspect_png(photos[0], expected)),
-                  image=f"screenshots/{photos[0].name}", save_files_created=0, actual_f2_input=True)
+    if "Cozy photo saved:" not in output:
+        raise QAFailure("F2 did not log the isolated screenshot")
+    pattern = (r"cozy-photo-day[0-9]{6}-(farm|town)-[A-Za-z0-9_-]+[.]png" if virtual_min == 16
+               else r"cozy-photo-[A-Za-z0-9_-]+[.]png")
+    photo = one_diagnostic_photo(work, pattern)
+    detail.update(asdict(inspect_png(photo, expected)), image=f"screenshots/{photo.name}",
+                  save_files_created=0, actual_f2_input=True, synthetic_fixture_marker=True)
     return detail
 
 
@@ -1230,26 +1306,20 @@ def photo_storage_case(executable: Path, work: Path, timeout: float) -> dict:
 
 def photo_studio_replay(executable: Path, work: Path, timeout: float) -> dict:
     expected = (1280, 720)
+    start_diagnostic_fixture(work, "photo")
     output, elapsed = run_logged([str(executable), "--test-photo-studio", "--width=1280", "--height=720"],
                                  work, work / "runtime.log", timeout)
     needed = ("camera pans independently", "preview light does not change game clock", "F2 requests one composed capture",
               "composed capture is consumed once", "restores previous camera", "never advances farm simulation")
     count = len(PASS_LINE.findall(output))
     if (count < 14 or not PASS_MARKER.search(output) or "Cozy photo saved:" not in output or
-        any(item not in output for item in needed) or {p.name for p in work.iterdir()} != {"runtime.log", "screenshots"}):
-        raise QAFailure("Studio replay did not verify explicit composed capture, immutability, and clean working directory")
-    folder = work / "screenshots"
-    if not folder.is_dir() or folder.resolve() != folder:
-        raise QAFailure("Composed capture directory escaped the isolated test")
-    photos = list(folder.iterdir())
-    if len(photos) != 1 or not photos[0].is_file() or photos[0].is_symlink() or not re.fullmatch(
-        r"cozy-photo-day000001-farm-studio-[A-Za-z0-9_-]+[.]png", photos[0].name
-    ):
-        raise QAFailure("Studio must write exactly one unlinked composed day1 Farm PNG")
-    metrics = inspect_png(photos[0], expected)
+        any(item not in output for item in needed)):
+        raise QAFailure("Studio replay did not verify explicit composed capture and immutability")
+    photo = one_diagnostic_photo(work, r"cozy-photo-day000001-farm-studio-[A-Za-z0-9_-]+[.]png")
+    metrics = inspect_png(photo, expected)
     return {"reported_passes": count, "elapsed_seconds": round(elapsed, 3), "native_input_replay": True,
             "farm_state_unchanged": True, "save_files_created": 0, "preferences_created": 0,
-            "images": {photos[0].relative_to(work).as_posix(): asdict(metrics)}}
+            "synthetic_fixture_marker": True, "images": {photo.relative_to(work).as_posix(): asdict(metrics)}}
 
 
 def photo_studio_captures(executable: Path, work: Path, expected: tuple[int, int], timeout: float) -> dict:
@@ -1723,6 +1793,7 @@ def locale_settings_replay(executable: Path, work: Path, timeout: float) -> dict
 
 
 def localized_ui_replay(executable: Path, work: Path, timeout: float) -> dict:
+    start_diagnostic_fixture(work, "localized-ui")
     output, elapsed = run_logged([str(executable), "--test-localized-ui", "--width=960", "--height=600"],
                                  work, work / "runtime.log", timeout)
     required = ("English remains the default", "language is distinct from the save row",
@@ -1731,11 +1802,13 @@ def localized_ui_replay(executable: Path, work: Path, timeout: float) -> dict:
                 "previews English without rewriting", "saved Vietnamese preference stays")
     count = len(PASS_LINE.findall(output))
     settings_path = work / "cozy-options.json"
-    if (count < 8 or not PASS_MARKER.search(output) or any(item not in output for item in required) or
-        {p.name for p in work.iterdir()} != {"runtime.log", settings_path.name}):
+    if count < 8 or not PASS_MARKER.search(output) or any(item not in output for item in required):
         raise QAFailure("Language switch did not prove default/preview/explicit save and fresh language-only reload")
-    raw = settings_path.read_bytes()
-    settings = json.loads(raw)
+    check_diagnostic_fixture(work, "localized-ui", {"runtime.log", settings_path.name})
+    try:
+        settings, raw = load_json_bound(settings_path, limit=128 * 1024)
+    except ValueError as exc:
+        raise QAFailure(str(exc)) from exc
     if settings != {"version": 3, "preferences": {
         "reduced_motion": False, "overview": False, "high_contrast": False, "diagnostics": False,
         "bar_custom": False, "bar_layout": [0] * 9, "vietnamese_ui": True,
@@ -1743,7 +1816,8 @@ def localized_ui_replay(executable: Path, work: Path, timeout: float) -> dict:
         raise QAFailure("Explicit change did not leave exactly V3 Vietnamese=true and all default nonlanguage options")
     return {"reported_passes": count, "elapsed_seconds": round(elapsed, 3), "native_input_replay": True,
             "options_version": 3, "saved_vietnamese": True, "settings_sha256": hashlib.sha256(raw).hexdigest(),
-            "settings_files_created": 1, "save_files_created": 0, "unsaved_english_preview_preserved_file": True}
+            "settings_files_created": 1, "save_files_created": 0, "unsaved_english_preview_preserved_file": True,
+            "synthetic_fixture_marker": True}
 
 
 PRACTICE_FARM_LOG_MARKERS = (
@@ -2198,7 +2272,7 @@ CONTROLLER_MATRIX_EXPECTED = {
     "town/plain Y still opens Bag without a trade",
     "nav/LB+X exclusively toggles the pinned walking line, plain X opens Map",
     "nav/Start opens the Field Guide from Map and B closes without changing the pin or quest",
-    "nav/RB+A reopens enabled Demo Practice, B cancels, and A starts the chosen lesson",
+    "nav/RB+A reopens Demo Practice, B cancels, first A previews, and a fresh A starts",
     "nav/RB+A cannot reset a real profile or open Practice in unflagged Demo",
     "save/rb-b-controls-beats-pause",
     "save/save-tab-a-is-read-only",
@@ -4180,19 +4254,8 @@ def main() -> int:
                 result["market_outlook_checks"] = counts
             return result
         ok = output_case(summary, "gameplay", run / "gameplay", logic_case) and geometry_ok and graphics_gate_ok
-        def persistence_case(work: Path) -> dict:
-            durations = {}
-            for step in ("write", "read"):
-                output, duration = run_logged(
-                    [str(executable), f"--test-save-{step}"],
-                    work, work / f"{step}.log", args.timeout,
-                )
-                if not PASS_MARKER.search(output):
-                    raise QAFailure(f"Missing QA_TEST_PASS marker (see {step}.log)")
-                durations[f"{step}_seconds"] = round(duration, 3)
-                durations[f"{step}_reported_passes"] = len(PASS_LINE.findall(output))
-            return durations
-        passed = output_case(summary, "persistence", run / "persistence", persistence_case)
+        passed = output_case(summary, "persistence", run / "persistence",
+                             lambda work: persistence_case(executable, work, args.timeout))
         ok = passed and ok
         def extra_case(work: Path, flag: str) -> dict:
             if flag == "--test-demo":

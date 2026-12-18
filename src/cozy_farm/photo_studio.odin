@@ -173,6 +173,7 @@ test_studio_camera :: proc() {
 }
 
 test_photo_studio_ui :: proc(o:Options) {
+    qa_require_photo_fixture()
     init_screen(o,true)
     defer rl.CloseWindow()
     g:=new_game()

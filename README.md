@@ -8,20 +8,22 @@ Game nông trại 2D nhìn từ trên xuống, viết bằng Odin và `vendor:ra
 
 1. Nếu chưa có Odin, tải từ [hướng dẫn chính thức của Odin](https://odin-lang.org/docs/install/). Trên Windows, cài Visual Studio Build Tools với **Desktop development with C++**, gồm MSVC và Windows SDK. Thêm thư mục Odin vào `PATH`, rồi mở PowerShell mới và chạy `odin version`. Bản phân phối Odin có sẵn `vendor:raylib`, không cần cài thêm Raylib.
 2. Mở PowerShell ngay trong thư mục `cozy-farm`.
-3. Chạy:
+3. Chạy thử bản mã nguồn bằng Demo:
 
 ~~~powershell
-odin run .
+odin run . -out:cozy_farm-demo.exe -- --demo
 ~~~
 
-Biên dịch một file `.exe` để chạy lại mà không cần biên dịch:
+Hoặc biên dịch một bản phát triển để mở lại mà không cần biên dịch:
 
 ~~~powershell
-odin build . -o:speed -out:cozy_farm.exe
-.\cozy_farm.exe
+odin build . -o:speed -out:cozy_farm-dev.exe
+.\cozy_farm-dev.exe --demo
 ~~~
 
-Chọn cửa sổ 1920×1080: `.\cozy_farm.exe --width=1920 --height=1080`. Kích thước nhỏ nhất là 960×600; dùng `--help` để xem tham số, `--version` để xem phiên bản. Dùng `--demo` để thử mà không đọc hoặc ghi tiến trình; `--reduced-motion` giảm chuyển động trang trí ngay từ lúc mở.
+Git bỏ qua bản phát triển `cozy_farm-dev.exe`. Tên trong bản ZIP vẫn là `cozy_farm.exe`. Demo không đọc hay ghi tiến trình hoặc tùy chọn. Chỉ bỏ `--demo` khi muốn chơi có lưu; game dùng hồ sơ trong thư mục làm việc hiện tại.
+
+Ví dụ thử cửa sổ 1920×1080: `.\cozy_farm-dev.exe --demo --width=1920 --height=1080`. Kích thước nhỏ nhất là 960×600; dùng `--help` để xem tham số, `--version` để xem phiên bản. `--reduced-motion` giảm chuyển động trang trí ngay từ lúc mở.
 
 Mở bằng `--lang=vi` hoặc `--lang=en` để chọn ngôn ngữ cho lần chạy này, kể cả màn hình chọn hồ sơ. Muốn đổi lâu dài, đổi trong **F4** rồi chủ động lưu tuỳ chọn; cờ dòng lệnh không tự ghi đè thiết lập đã lưu.
 
