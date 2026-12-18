@@ -449,15 +449,17 @@ art_farm_plots :: proc(g: ^Game,view:Draw_View={},clean:=false) {
     farm_world_sign(.Field,624,392,g.vi_ui,g.high_contrast)
 }
 
-art_apiary :: proc(p: rl.Vector2, t: f32, unlocked: bool, contrast:=false,vi:=false,clean:=false) {
+art_apiary :: proc(p: rl.Vector2, t: f32, unlocked: bool, contrast:=false,vi:=false,clean:=false,view:Draw_View={}) {
     art_shadow(p.x,p.y,25)
     art_rect(p.x-11,p.y-30,4,27,art_umber)
     art_rect(p.x+7,p.y-30,4,27,art_umber)
-    art_round(p.x-19,p.y-44,38,29,0.4,art_gold)
-    art_line(p.x-17,p.y-34,p.x+17,p.y-34,2,art_umber)
-    art_line(p.x-17,p.y-25,p.x+17,p.y-25,2,art_umber)
-    art_round(p.x-23,p.y-49,46,9,0.4,art_umber)
-    art_round(p.x-5,p.y-21,10,3,0.57,art_deep)
+    if !farm_structure_draw(.Hive,p,contrast,view) {
+        art_round(p.x-19,p.y-44,38,29,0.4,art_gold)
+        art_line(p.x-17,p.y-34,p.x+17,p.y-34,2,art_umber)
+        art_line(p.x-17,p.y-25,p.x+17,p.y-25,2,art_umber)
+        art_round(p.x-23,p.y-49,46,9,0.4,art_umber)
+        art_round(p.x-5,p.y-21,10,3,0.57,art_deep)
+    }
     if !unlocked {
         if clean {art_locked(p.x+27,p.y-31)}
         else {farm_world_unlock_badge(p.x+26,p.y-31,.Bee,vi,contrast)}
@@ -500,7 +502,7 @@ art_farm_scene :: proc(g: ^Game, t: f32, view:Draw_View={},clean:=false) {
         scenery_workshop(PROCESS_POS)
     }
     farm_world_sign(.Workshop,PROCESS_POS.x,PROCESS_POS.y-117,g.vi_ui,g.high_contrast)
-    art_apiary(APIARY_POS,t,g.level>=beast_unlock(.Bee),g.high_contrast,g.vi_ui,clean)
+    art_apiary(APIARY_POS,t,g.level>=beast_unlock(.Bee),g.high_contrast,g.vi_ui,clean,view)
     art_gate(GATE_FARM.x,GATE_FARM.y,"TO TOWN",1,g.high_contrast,g.vi_ui,view)
 }
 

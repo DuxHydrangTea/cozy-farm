@@ -5,7 +5,7 @@ import "core:os"
 import "core:testing"
 import rl "vendor:raylib"
 
-Farm_Structure_Art :: enum {House,Workshop,Chest,Coop,Barn}
+Farm_Structure_Art :: enum {House,Workshop,Chest,Coop,Barn,Hive}
 Farm_Structure_Sprite :: struct {
     path:cstring,
     width,height:i32,
@@ -25,6 +25,8 @@ Farm_Structure_Sprite :: struct {
         {173,9,54,106},{27,106},0.86,-8},
     .Barn={"assets/Buildings/Buildings/Unique_Buildings/Barn/Barn_Base_Blue.png",128,144,
         {13,14,102,117},{51,117},0.78,-8},
+    .Hive={"assets/Animals/Bee/Bee_Hive.png",16,16,
+        {3,1,11,14},{5.5,14},2.8,-11},
 }
 @(private) farm_structure_atlases:[Farm_Structure_Art]Character_Atlas
 
@@ -76,6 +78,7 @@ farm_structure_art_headless_test :: proc(t:^testing.T) {
     test_farm_chest_sprite_access(t)
     test_farm_coop_sprite_access(t)
     test_farm_barn_sprite_access(t)
+    test_farm_hive_sprite_access(t)
     p:=BED_POS
     r:=farm_structure_bounds(.House,p)
     testing.expect(t,r.x>=p.x-40 && r.x+r.width<=p.x+40 &&
@@ -175,4 +178,24 @@ test_farm_barn_sprite_access :: proc(t:^testing.T) {
     testing.expect(t,farm_world_pen_readiness(&g)[.Cow].cue==.Ready)
     farm_animals(&g,.Cow,.None)
     testing.expect(t,g.inv[.Milk]==1 && g.animals[0].progress==0 && g.player==p+{0,66})
+}
+
+test_farm_hive_sprite_access :: proc(t:^testing.T) {
+    p:=APIARY_POS
+    r:=farm_structure_bounds(.Hive,p)
+    testing.expect(t,FARM_STRUCTURE_ART[.Hive].source=={3,1,11,14} &&
+        r.x>=p.x-23 && r.x+r.width<=p.x+23 && abs(r.y+r.height-p.y+11)<0.001)
+    g:=new_game()
+    g.demo_mode=true
+    g.level=beast_unlock(.Bee)-1
+    g.player=p+{0,35}
+    testing.expect(t,pen_pos(.Bee)==p && target_at(&g,g.player)=={.Pen,int(Beast.Bee)} &&
+        !farm_structure_draw(.Hive,p,true,{}) && walk_route_find(.Farm,FARM_START,p).found)
+    farm_animals(&g,.Bee,.None)
+    testing.expect(t,g.inv[.Honey]==0 && beast_count(&g,.Bee)==0)
+    g.level=beast_unlock(.Bee)
+    g.animals[0]={kind=.Bee,progress=1}
+    testing.expect(t,farm_world_pen_readiness(&g)[.Bee].cue==.Ready)
+    farm_animals(&g,.Bee,.None)
+    testing.expect(t,g.inv[.Honey]==1 && g.animals[0].progress==0 && g.player==p+{0,35})
 }
