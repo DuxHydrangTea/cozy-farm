@@ -1,6 +1,7 @@
 package cozy_farm_runtime
 
 import "core:math"
+import "core:testing"
 import rl "vendor:raylib"
 
 farm_chest_body :: proc(x,y,size:f32,contrast:bool) {
@@ -39,9 +40,19 @@ farm_chest_icon :: proc(x,y,size:f32,contrast:=false) {
     farm_chest_body(x,y,size,contrast)
 }
 
+farm_chest_draw_visible :: proc(view:Draw_View,p:rl.Vector2)->bool {
+    sprite:=farm_structure_bounds(.Chest,p)
+    // The radius-24 shadow extends farther than the lid and glint. Reserve
+    // two pixels for integer primitive rounding and keep the entire sprite
+    // envelope, including future animation frames that share its footprint.
+    return draw_view_hits(view,min(p.x-26,sprite.x-2),min(p.y-24,sprite.y-2),
+        max(p.x+26,sprite.x+sprite.width+2),max(p.y+33,sprite.y+sprite.height+2))
+}
+
 farm_chest_draw_world :: proc(g:^Game,elapsed:f32,clean:=false,view:Draw_View={}) {
     if g==nil || g.area!=.Farm {return}
     p:=FARM_CHEST_POS
+    if !farm_chest_draw_visible(view,p) {return}
     art_shadow(p.x,p.y+7,24)
     if !farm_structure_draw(.Chest,p,g.high_contrast,view) {
         farm_chest_icon(p.x,p.y-2,34,g.high_contrast)
@@ -53,3 +64,22 @@ farm_chest_draw_world :: proc(g:^Game,elapsed:f32,clean:=false,view:Draw_View={}
     if glint>0 {art_dot(p.x-1,p.y-3,1.1,rl.Fade(art_cream,0.77*glint))}
 }
 
+// root-odin-test: farm_chest_cull_headless_test
+farm_chest_cull_headless_test :: proc(t:^testing.T) {
+    p:=FARM_CHEST_POS
+    shadow:=Draw_View{left=p.x+21,top=p.y,bottom=p.y+14,right=p.x+39,valid=true}
+    bottom:=Draw_View{left=p.x-7,top=p.y+28,bottom=p.y+50,right=p.x+7,valid=true}
+    lid:=Draw_View{left=p.x-2,top=p.y-25,bottom=p.y-19,right=p.x+2,valid=true}
+    off:=Draw_View{left=p.x+30,top=p.y,bottom=p.y+14,right=p.x+55,valid=true}
+    testing.expect(t,farm_chest_draw_visible(shadow,p) && farm_chest_draw_visible(bottom,p) &&
+        farm_chest_draw_visible(lid,p) && !farm_chest_draw_visible(off,p),
+        "union retains sprite/lid and fallback shadow edges, but excludes objects beyond their margin")
+    testing.expect(t,farm_chest_draw_visible({},p) &&
+        farm_chest_draw_visible({left=5,right=1,top=8,bottom=9,valid=true},p),
+        "untrusted camera bounds fail open")
+    g:=new_game()
+    g.player=p+{FARM_CHEST_RADIUS,0}
+    before:=g
+    testing.expect(t,!farm_chest_draw_visible(off,p) && farm_chest_near(&g) && g==before,
+        "pure visibility neither mutates nor controls user interaction")
+}
