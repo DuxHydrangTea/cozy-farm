@@ -96,6 +96,7 @@ care_draw :: proc(s:^Session) {
             continue
         }
         rl.DrawText(fmt.ctprintf("%d / %d",st.housed,st.capacity),x+283,py,17,ink)
+        _=farm_care_nest_draw({f32(x+385),r0.y+17},st,g.high_contrast)
         rl.DrawText(fmt.ctprintf("%d",st.ready),x+404,py,17,ink)
         rl.DrawText(fmt.ctprintf("%d",st.hungry),x+530,py,17,ink)
         rl.DrawText(fmt.ctprintf("%d",st.working),x+650,py,17,ink)
@@ -155,7 +156,11 @@ test_care_ui :: proc(o:Options) {
 capture_care :: proc(o:Options) {
     init_screen(o,true)
     defer rl.CloseWindow()
-    if o.qa_livestock_assets {fmt.printf("QA_CARE_HAY=%v\n",farm_care_hay_assets_open())}
+    if o.qa_livestock_assets {
+        fmt.printf("QA_CARE_HAY=%v\n",farm_care_hay_assets_open())
+        fmt.printf("QA_CARE_NEST=%v\n",farm_care_nest_assets_open())
+    }
+    defer farm_care_nest_assets_close()
     defer farm_care_hay_assets_close()
     g:=new_game();g.level=3;g.clock=449;g.day=12
     g.animals[0]={.Chicken,0,1};g.animals[1]={.Chicken,0,0};g.animals[2]={.Duck,57,0.25};g.animals[3]={.Cow,0,0.6}
@@ -163,6 +168,20 @@ capture_care :: proc(o:Options) {
     s:=Session{game=g,camera=fit_camera(g.player,g.player,1),elapsed=3.4}
     s.game.panel=.Animal_Care
     qa_render_panel(&s,"qa-care-ready.png")
+    if o.qa_livestock_assets {
+        eggs:=s
+        eggs.game.inv[.Egg]=INV_LIMIT
+        qa_render_panel(&eggs,"qa-care-nest-blocked.png")
+        eggs.game.level=4;eggs.care_index=2
+        eggs.game.animals={}
+        eggs.game.animals[0]={kind=.Cow,progress=1}
+        eggs.game.animals[1]={kind=.Sheep,progress=1}
+        eggs.game.animals[2]={kind=.Chicken,feed=20,progress=0.25}
+        qa_render_panel(&eggs,"qa-care-nest-ineligible.png")
+        eggs.game.level=0
+        eggs.game.animals[3]={kind=.Duck,progress=1}
+        qa_render_panel(&eggs,"qa-care-nest-locked.png")
+    }
     s.care_index=1
     qa_render_panel(&s,"qa-care-dawn.png")
     s.care_index=4
