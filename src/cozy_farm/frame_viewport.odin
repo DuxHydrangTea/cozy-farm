@@ -24,6 +24,7 @@ frame_invalidate_drawable :: proc(s:^Session,last:^Frame_Viewport_Stamp) {
     s.presented_npcs={}
     s.window_pause.resume_view={}
     s.order_armed=false
+    s.pantry_withdraw_review={}
     backup_disarm(s)
     commit_cancel_intent(s)
 }

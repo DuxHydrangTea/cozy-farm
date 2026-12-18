@@ -10,21 +10,36 @@ pantry_quantity_rect :: proc(r:rl.Rectangle,delta:int)->rl.Rectangle {
 }
 pantry_preview_count :: proc(s:^Session)->int {return clamp(s.pantry_batches,1,PANTRY_PREVIEW_MAX)}
 pantry_change_count :: proc(s:^Session,delta:int) {
+    s.pantry_withdraw_review={}
     s.pantry_batches=clamp(pantry_preview_count(s)+delta,1,PANTRY_PREVIEW_MAX)
 }
 pantry_panel_update :: proc(s:^Session) {
     count:=len(TRADE_RECIPES)
-    s.pantry_index=(clamp(s.pantry_index,0,count-1)+int(ui_down())-int(ui_up())+count)%count
+    move:=int(ui_down())-int(ui_up())
     delta:=int(ui_right())-int(ui_left())
-    if delta!=0 {pantry_change_count(s,delta*(5 if bulk_held() else 1))}
-    if !frame_mouse_pressed(.LEFT) {return}
-    cursor:=rl.GetMousePosition();r:=pantry_panel_rect()
-    if rl.CheckCollisionPointRec(cursor,pantry_quantity_rect(r,-1)) {pantry_change_count(s,-1);return}
-    if rl.CheckCollisionPointRec(cursor,pantry_quantity_rect(r,1)) {pantry_change_count(s,1);return}
-    for i in 0..<count {
-        if rl.CheckCollisionPointRec(cursor,pantry_panel_row(r,i)) {s.pantry_index=i;return}
+    next:=(clamp(s.pantry_index,0,count-1)+move+count)%count
+    if next!=s.pantry_index {
+        s.pantry_index=next
+        s.pantry_withdraw_review={}
     }
+    if delta!=0 {pantry_change_count(s,delta*(5 if bulk_held() else 1))}
+    if move!=0 || delta!=0 {return}
+    clicked:=frame_mouse_pressed(.LEFT)
+    cursor:=rl.GetMousePosition();r:=pantry_panel_rect()
+    if clicked {
+        if rl.CheckCollisionPointRec(cursor,pantry_quantity_rect(r,-1)) {pantry_change_count(s,-1);return}
+        if rl.CheckCollisionPointRec(cursor,pantry_quantity_rect(r,1)) {pantry_change_count(s,1);return}
+        for i in 0..<count {
+            if rl.CheckCollisionPointRec(cursor,pantry_panel_row(r,i)) {
+                s.pantry_index=i;s.pantry_withdraw_review={}
+                return
+            }
+        }
+        if rl.CheckCollisionPointRec(cursor,pantry_withdraw_rect(r)) {pantry_withdraw_accept(s);return}
+    }
+    if ui_accept() {pantry_withdraw_accept(s)}
 }
+
 pantry_status_label :: proc(status:Pantry_Status)->cstring {
     switch status {
     case .Ready: return "Ready at workshop"
@@ -120,8 +135,8 @@ pantry_panel_draw :: proc(s:^Session) {
     vi:=s.game.vi_ui
     field_draft_text(vi,"ARTISAN PANTRY","KHO CÔNG THỨC",f32(x+25),f32(y+22),570,29,BAG_INK)
     panel_pin_draw(s,r)
-    field_draft_text(vi,"Read only. Craft at the workshop with items in your bag.",
-        "Chỉ xem. Dùng đồ trong túi để làm món ở xưởng.",f32(x+25),f32(y+61),768,15,BAG_INK)
+    field_draft_text(vi,"Plan ingredients here. Craft at the workshop.",
+        "Xem nguyên liệu ở đây, làm món tại xưởng.",f32(x+25),f32(y+61),768,15,BAG_INK)
     pad:=pad_hint_ready()
     batches:=pantry_preview_count(s)
     selected:=clamp(s.pantry_index,0,len(TRADE_RECIPES)-1)
@@ -147,6 +162,7 @@ pantry_panel_draw :: proc(s:^Session) {
     rl.DrawText("-",i32(minus.x)+11,i32(minus.y)+4,17,BAG_INK)
     rl.DrawText("+",i32(plus.x)+9,i32(plus.y)+4,17,BAG_INK)
     field_draft_text(vi,fmt.tprintf("Plan %d",batches),fmt.tprintf("Mẻ %d",batches),f32(x+290),f32(y+261),86,14,BAG_INK)
+    pantry_withdraw_draw(s,r,pad)
     for m,i in plan.ingredients {pantry_draw_ingredient(x+28,y+296+37*i32(i),m,vi,pad)}
     shared,shopping:=pantry_capacity_copy(plan.capacity,vi)
     inputs:=pantry_shared_inputs_copy(plan.capacity,vi)
@@ -241,5 +257,6 @@ test_artisan_pantry_ui :: proc(o:Options) {
     test_require(pantry_preview_count(&s)==1,"batch selection never reaches zero")
     qa_press_key(&s,.ESCAPE)
     test_require(s.game.panel==.None,"back closes artisan preview")
+    test_pantry_exact_withdraw_ui()
     fmt.println("QA_TEST_PASS")
 }

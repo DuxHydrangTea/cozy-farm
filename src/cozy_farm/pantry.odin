@@ -286,6 +286,7 @@ test_pantry_chest :: proc() {
 }
 
 test_artisan_pantry :: proc() {
+    test_pantry_exact_withdraw()
     g := Game{day=1,level=1,coins=40}
     p := pantry_plan(&g,.Berry_Tart,2)
     test_require(p.status==.Short && p.unlock_level==1 && p.ingredients[0].item==.Berry &&
