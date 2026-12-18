@@ -77,6 +77,10 @@ hud_range_hint :: proc(target:Target)->cstring {
 }
 
 hud_target_action :: proc(g:^Game,target:Target,reachable,bulk:bool,device:Hud_Action_Device)->cstring {
+    if target.kind==.NPC {
+        label,_:=hud_neighbor_prompt(g,target,reachable,device)
+        if label!=nil {return label}
+    }
     if !reachable {return hud_range_hint(target)}
     raw:cstring
     switch target.kind {
