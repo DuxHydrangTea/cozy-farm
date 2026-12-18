@@ -72,6 +72,14 @@ REVIEWED_RUNTIME = {
        'assets/Buildings/Buildings/Unique_Buildings/Coop/Coop_Base_Red.png',
        'assets/Buildings/House_Decor/Chest_Anim.png'),
       ()),),
+    'src/cozy_farm/farm_bee_sprite.odin': (
+        ((
+            ('@atlas_type_declarations', '1'),
+            ('art_farm_bee_sprite', 'beeb50aa2cf679c6f12a97f7518bf857630b2825e415bdb101c0229e56b05511'),
+            ('farm_bee_assets_close', '429c8032093c1a850b61514d6ea85e27af2dd59e74d9c0f372db373f8812f659'),
+            ('farm_bee_assets_open', '675d1dc0a04591734e3d08a4adac5e3420f596bf7548ae7dab1661db87bfa397'),
+        ), ('assets/Animals/Bee/Bee_Flying_Animation.png',), ()),
+    ),
     # End reviewed Farm object sprite sites.
     'src/cozy_farm/town_lantern_art.odin': (
         ((

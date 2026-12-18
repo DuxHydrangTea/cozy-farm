@@ -56,6 +56,7 @@ test_game :: proc() {
     test_farm_livestock_duck()
     test_farm_livestock_cow()
     test_farm_livestock_sheep()
+    test_farm_bee_sprite()
     test_scenery_town_view()
     test_focus_farm_action()
     test_focus_town_action()
@@ -217,10 +218,12 @@ run_capture :: proc(options:Options) {
     if options.qa_livestock_assets {
         loaded:=farm_livestock_assets_open()
         fmt.printf("QA_LIVESTOCK_ASSETS=%d\n",loaded)
+        fmt.printf("QA_BEE_SPRITE=%v\n",farm_bee_assets_open())
         fmt.printf("QA_DUCK_SPRITE=%v QA_COW_SPRITE=%v QA_SHEEP_SPRITE=%v\n",
             farm_livestock_asset_ready(.Duck),farm_livestock_asset_ready(.Cow),farm_livestock_asset_ready(.Sheep))
     }
     defer farm_livestock_assets_close()
+    defer farm_bee_assets_close()
     g:=new_game()
     g.coins=560;g.day=12;g.clock=190;g.level=4
     g.player={780,525}

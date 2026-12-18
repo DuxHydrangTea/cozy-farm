@@ -58,6 +58,10 @@ motion. Optional cows use the side walk/idle rows of
 `assets/Animals/Cow/Cow_01.png` and keep the original barn shelter state.
 Optional sheep use `assets/Animals/Sheep/Sheep_01.png`, with their own shorter
 foot anchor and independent geometry fallback.
+Owned bees use four 16 x 16 flight frames from
+`assets/Animals/Bee/Bee_Flying_Animation.png` without changing their orbit or
+night shelter. `--qa-livestock-assets` reports `QA_BEE_SPRITE` separately; a
+missing bee sheet does not affect the other sprites or their readiness badges.
 Use `--qa-livestock-assets` with a private Farm capture to compare load
 and fallback; no pack art is ever shipped.
 The farm and town use the full-tree frames of the oak,

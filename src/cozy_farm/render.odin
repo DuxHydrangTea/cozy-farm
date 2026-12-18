@@ -610,9 +610,11 @@ art_farm_animals :: proc(g: ^Game, t: f32,legacy_animals:=false,view:Draw_View={
         if !art_animal_visible(p,view) {continue}
         cue:=farm_world_animal_cue(a,g.clock)
         if a.kind == .Bee {
-            art_dot(p.x,p.y,4,art_gold)
-            art_line(p.x,p.y-3,p.x,p.y+3,1.5,art_ink)
-            art_dot(p.x+2,p.y-3,2,rl.Fade(art_cream,0.8))
+            if !art_farm_bee_sprite(p,t,i,!night(g.clock),g.high_contrast) {
+                art_dot(p.x,p.y,4,art_gold)
+                art_line(p.x,p.y-3,p.x,p.y+3,1.5,art_ink)
+                art_dot(p.x+2,p.y-3,2,rl.Fade(art_cream,0.8))
+            }
             if clean {
                 if a.progress>=1 {art_dot(p.x,p.y-11,2.3,art_gold)}
             } else {farm_world_badge(cue,p.x,p.y-11,5.5,g.high_contrast)}
