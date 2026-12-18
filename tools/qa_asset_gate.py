@@ -68,6 +68,23 @@ REVIEWED_RUNTIME = {
       ('assets/Buildings/Buildings/Houses/Wood/House_1_Wood_Base_Red.png',),
       ()),),
     # End reviewed Farm object sprite sites.
+    'src/cozy_farm/town_prop_qa.odin': (
+        ((
+            ('test_town_prop_art', '8c1192f5f04006cc8b800b196d58d9405b37594f486b68d3d903efe1fcbda8d9'),
+            ('town_prop_test_pixels', '7f45bdda9061b959ce60a604dc1b5c1a65822b7a7da93a7fa1fef149fe1c389a'),
+        ), (
+        ), ('BeginTextureMode', 'EndTextureMode', 'LoadImageFromTexture', 'LoadRenderTexture', 'UnloadImage', 'UnloadRenderTexture')),
+    ),
+    'src/cozy_farm/town_stall_art.odin': (
+        ((
+            ('@atlas_type_declarations', '1'),
+            ('town_stall_assets_close', 'fea74fe95a9c7e3d5b747f72a5c9e58547c4942d68a5c7db4824275fe0c69382'),
+            ('town_stall_assets_open', 'e14611b1672ee5de24f357277259f9f6184e5b1a0f417c6686f4857065283766'),
+            ('town_stall_sprite', 'ebbffe0318a970e0d812303485af4ea32bb050f33114f4c5a5bb09ec9dd76bd9'),
+        ), (
+            'assets/Buildings/Buildings/Unique_Buildings/Stalls/Market_Stalls.png',
+        ), ()),
+    ),
     'src/cozy_farm/character_player.odin': (
         ((
             ('@atlas_type_declarations', '2'),

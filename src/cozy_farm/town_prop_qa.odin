@@ -1,0 +1,93 @@
+package cozy_farm_runtime
+
+import "core:fmt"
+import rl "vendor:raylib"
+
+Town_Prop_Site :: enum {Stalls}
+
+town_prop_site_parse :: proc(raw:string)->(Town_Prop_Site,bool) {
+    switch raw {
+    case "stalls": return .Stalls,true
+    }
+    return {},false
+}
+
+town_prop_test_open :: proc(site:Town_Prop_Site)->bool {
+    switch site {
+    case .Stalls: return town_stall_assets_open()
+    }
+    return false
+}
+
+town_prop_test_close :: proc(site:Town_Prop_Site) {
+    switch site {
+    case .Stalls: town_stall_assets_close()
+    }
+}
+
+town_prop_test_anchor :: proc(site:Town_Prop_Site)->rl.Vector2 {
+    switch site {
+    case .Stalls: return STALL_POS[0]
+    }
+    return {}
+}
+
+town_prop_fixture_draw :: proc(site:Town_Prop_Site,g:^Game,camera:rl.Camera2D) {
+    rl.BeginMode2D(camera)
+    switch site {
+    case .Stalls: town_stall_object(STALL_POS[0],0,g.high_contrast)
+    }
+    rl.EndMode2D()
+}
+
+Town_Prop_Pixels :: struct {all,border:u64}
+
+town_prop_test_pixels :: proc(target:rl.RenderTexture2D,site:Town_Prop_Site,g:^Game)->Town_Prop_Pixels {
+    camera:=rl.Camera2D{target=town_prop_test_anchor(site),offset={112,130},zoom=1}
+    rl.BeginTextureMode(target)
+    rl.ClearBackground(rl.BLACK)
+    town_prop_fixture_draw(site,g,camera)
+    rl.EndTextureMode()
+    frame:=rl.LoadImageFromTexture(target.texture)
+    test_require(frame.data!=nil,"isolated prop render is readable in memory")
+    defer rl.UnloadImage(frame)
+    out:=Town_Prop_Pixels{1469598103934665603,1469598103934665603}
+    for y in i32(0)..<frame.height {
+        for x in i32(0)..<frame.width {
+            c:=rl.GetImageColor(frame,x,frame.height-1-y)
+            n:=u64(c.r)|(u64(c.g)<<8)|(u64(c.b)<<16)|(u64(c.a)<<24)
+            out.all=(out.all~n)*1099511628211
+            if x<90 || x>=134 || y<82 || y>=164 {out.border=(out.border~n)*1099511628211}
+        }
+    }
+    return out
+}
+
+test_town_prop_art :: proc(o:Options) {
+    init_screen(o,true,true)
+    test_require(qa_window_is_hidden(),"town prop probe stays hidden and never receives focus")
+    defer rl.CloseWindow()
+    target:=rl.LoadRenderTexture(224,180)
+    test_require(target.id!=0,"town prop QA uses a private render texture")
+    defer rl.UnloadRenderTexture(target)
+    g:=new_game();g.demo_mode=true;g.area=.Town;g.day=2;g.clock=DUSK
+    before:=g
+    site:=o.qa_town_prop
+    reference:=town_prop_test_pixels(target,site,&g)
+    g.high_contrast=true
+    reference_hc:=town_prop_test_pixels(target,site,&g)
+    g.high_contrast=false
+    found:=town_prop_test_open(site)
+    test_require(found==o.qa_town_prop_expected,"the exact optional art presence or absence matches this fixture")
+    probe:=town_prop_test_pixels(target,site,&g)
+    g.high_contrast=true
+    probe_hc:=town_prop_test_pixels(target,site,&g)
+    g.high_contrast=false
+    town_prop_test_close(site)
+    test_require(g==before && qa_window_is_hidden(),"rendering local art changes no simulation or window focus")
+    test_require((probe.all!=reference.all)==found && reference_hc==probe_hc,
+        "normal sprite pixels change only when the asset loads; high contrast stays on original art")
+    test_require(town_prop_test_pixels(target,site,&g)==reference,"closing the atlas restores every fallback pixel")
+    fmt.printf("QA_TOWN_PROP=%v PRIVATE_FIXTURE=%v\\n",site,found)
+    fmt.println("QA_TEST_PASS")
+}
