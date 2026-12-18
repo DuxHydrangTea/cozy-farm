@@ -282,17 +282,105 @@ def prove_crop_sheets(exe:Path,work:Path,timeout:float)->dict:
             "stage_probes_per_image":20,"cases":list(CROP_VARIANTS),"anchored_native_pixels":True}
 
 
+ICON_SHEET = "assets/Icons/Outline/Food_Icons_Outline.png"
+PLANTER_SHEET = "assets/Buildings/House_Decor/Planters.png"
+ICON_CELLS=(
+    ("wheat",0,48),("wheat_seed",16,48),("berry",0,176),("berry_seed",16,176),
+    ("pumpkin",0,96),("pumpkin_seed",16,96),("sunflower",0,128),("sunflower_seed",16,128),
+    ("egg",96,16),("milk",112,144),("cheese",96,128),
+)
+UI_OBJECT_OUTPUTS={"qa-r5-ui-objects-default.png","qa-r5-ui-objects-contrast.png"}
+UI_OBJECT_STATES={
+    "missing":frozenset(), "corrupt":frozenset(), "wrong_size":frozenset(),
+    "both_valid":frozenset({ICON_SHEET,PLANTER_SHEET}), "icons_only":frozenset({ICON_SHEET}),
+    "planters_only":frozenset({PLANTER_SHEET}),
+}
+
+
+def ui_icon_color(index:int)->RGBA:
+    return (224,34+14*index,181+5*index,255)
+
+
+def planter_colors(index:int)->tuple[RGBA,RGBA]:
+    return (222-10*index,63+19*index,224+9*index,255),(37+17*index,223,177+index,255)
+
+
+def ui_object_sheets(name:str)->dict[str,bytes]:
+    valid=UI_OBJECT_STATES[name]
+    if name=="corrupt":
+        return {sheet:qa.PNG_SIGNATURE+b"invalid object fixture" for sheet in (ICON_SHEET,PLANTER_SHEET)}
+    if name=="wrong_size":
+        return {sheet:rgba_sheet((4,3),[((0,0,1,1),(233,33,191,255))]) for sheet in (ICON_SHEET,PLANTER_SHEET)}
+    inputs={}
+    if ICON_SHEET in valid:
+        inputs[ICON_SHEET]=rgba_sheet((128,192),[((x+4,y+4,x+12,y+12),ui_icon_color(i))
+                                                for i,(_name,x,y) in enumerate(ICON_CELLS)])
+    if PLANTER_SHEET in valid:
+        marks=[]
+        for i in range(2):
+            y=12+i*32
+            top,foot=planter_colors(i)
+            marks.extend((((100,y+2,109,y+9),top),((102,y+15,107,y+19),foot)))
+        inputs[PLANTER_SHEET]=rgba_sheet((160,96),marks)
+    return inputs
+
+
+def compare_ui_objects(raster:bytes, baseline:bytes, valid:frozenset[str], contrast:bool) -> None:
+    icon=ICON_SHEET in valid
+    planter=PLANTER_SHEET in valid and not contrast
+    for i,(name,*_) in enumerate(ICON_CELLS):
+        x,y=70+(i%6)*140,82+(i//6)*88
+        region=(x,y,x+16,y+16)
+        pixels=image_region(raster,region)
+        if contains_color(pixels,ui_icon_color(i))!=icon or (pixels!=image_region(baseline,region))!=icon:
+            raise qa.QAFailure(f"unsupported atlas interpretation for confirmed identity {name}")
+    if image_region(raster,(118,325,173,351)) != image_region(baseline,(118,325,173,351)):
+        raise qa.QAFailure("a missing or unknown item borrowed the appearance of an unrelated icon")
+    tight=(418,240,642,270)
+    if image_region(raster,tight)!=image_region(baseline,tight):
+        raise qa.QAFailure("optional icon moved or obscured the tight Vietnamese caption")
+    for i,x in enumerate((270,670)):
+        pot=(x-37,423,x+38,472)
+        top,foot=planter_colors(i)
+        foliage=image_region(raster,(x-26,427,x+27,448))
+        contact=image_region(raster,(x-11,454,x+12,465))
+        if contains_color(foliage,top)!=planter or contains_color(contact,foot)!=planter or (
+            image_region(raster,pot)!=image_region(baseline,pot)
+        )!=planter:
+            raise qa.QAFailure("planter crop, foot, contrast or fallback is inconsistent")
+
+
+def prove_ui_objects(exe:Path,work:Path,timeout:float)->dict:
+    local,digest=prepare_reviewed_candidate(exe,work,{ICON_SHEET,PLANTER_SHEET})
+    baselines:dict[str,bytes]={}
+    for name,valid in UI_OBJECT_STATES.items():
+        case=work/name
+        out=native_case(local,case,"--test-r5-ui-objects-hidden",UI_OBJECT_OUTPUTS,ui_object_sheets(name),timeout)
+        need_once(out,f"QA_R5_UI_OBJECTS={int(ICON_SHEET in valid)},{int(PLANTER_SHEET in valid)}")
+        need_once(out,"QA_R5_UI_OBJECTS_PASS")
+        for view in ("default","contrast"):
+            raster=read_raster(case/f"qa-r5-ui-objects-{view}.png",VIEW)
+            if name=="missing":
+                baselines[view]=raster
+            compare_ui_objects(raster,baselines[view],valid,view=="contrast")
+    qa.verify_executable_digest(local,digest)
+    return {"synthetic_only":True,"icons":[item[0] for item in ICON_CELLS],
+            "props":["plaza_planter_west","plaza_planter_east"],"unsupported_icon_aliases":False,
+            "tight_vietnamese_caption_unchanged":True,"contrast_planters_use_fallback":True,
+            "cases":list(UI_OBJECT_STATES)}
+
+
 def main() -> int:
     import json
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case",choices=("chest-view","farm-structures","crop-sheets"),default="chest-view")
+    parser.add_argument("--case",choices=("chest-view","farm-structures","crop-sheets","ui-objects"),default="chest-view")
     parser.add_argument("--exe",required=True,type=Path,help="Locally compiled game candidate")
     parser.add_argument("--timeout",type=float,default=90)
     args=parser.parse_args()
     try:
         with tempfile.TemporaryDirectory(prefix="cozy-r5-chest-view-") as folder:
-            selected={"chest-view":prove_chest_view,"farm-structures":prove_farm_structures,"crop-sheets":prove_crop_sheets}[args.case]
+            selected={"chest-view":prove_chest_view,"farm-structures":prove_farm_structures,"crop-sheets":prove_crop_sheets,"ui-objects":prove_ui_objects}[args.case]
             print(json.dumps(selected(args.exe.resolve(strict=True),Path(folder)/"cases",args.timeout),
                              sort_keys=True))
     except (OSError, ValueError, qa.QAFailure) as exc:
