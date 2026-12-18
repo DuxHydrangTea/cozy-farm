@@ -203,7 +203,8 @@ MAIN_CROPS="assets/Crops/Crops.png"
 LOWER_CROPS="assets/Crops/Crops_2.png"
 CROP_ROWS = (
     ("wheat",MAIN_CROPS,0,29),
-    ("berry",LOWER_CROPS,128,28),
+    # Independent authored-row expectation. Do not derive it from runtime metadata.
+    ("berry",LOWER_CROPS,96,28),
     ("pumpkin",MAIN_CROPS,160,30),
     ("sunflower",LOWER_CROPS,0,28),
     # Deliberate decoy in the formerly misidentified tomato row:
@@ -225,6 +226,10 @@ def crop_stage_colors(row:int,stage:int)->tuple[RGBA,RGBA]:
     return (230,29+row*27,193+stage*10,255),(31+row*27,200+stage*11,214,255)
 
 
+def rejected_red_root_colors(stage:int)->tuple[RGBA,RGBA]:
+    return (252,15+stage*7,58+stage*11,255),(247,89+stage*4,225-stage*7,255)
+
+
 def crop_fixture_sheets(name: str) -> dict[str,bytes]:
     valid=CROP_VARIANTS[name]
     pixels:dict[str,list[tuple[Bounds,RGBA]]]={MAIN_CROPS:[],LOWER_CROPS:[]}
@@ -234,6 +239,12 @@ def crop_fixture_sheets(name: str) -> dict[str,bytes]:
             top_ink,foot_ink=crop_stage_colors(i,j)
             pixels[sheet].extend((((x+4,y+13,x+12,y+19),top_ink),
                                   ((x+6,y+foot-4,x+10,y+foot),foot_ink)))
+    # Fill the mistaken 128 row too. A bad reader must paint its distinctive
+    # red-root marks and fail, not merely encounter a transparent blank cell.
+    for j in range(4):
+        x=32+16*j
+        crown,foot=rejected_red_root_colors(j)
+        pixels[LOWER_CROPS].extend((((x+4,141,x+12,147),crown),((x+6,152,x+10,156),foot)))
     inputs={}
     for sheet,size in ((MAIN_CROPS,(112,704)),(LOWER_CROPS,(112,256))):
         if sheet in valid:
@@ -256,6 +267,10 @@ def compare_crop_regions(current:bytes, base:bytes, valid:frozenset[str])->None:
             top_probe=image_region(current,(ax-18,ay-41,ax+19,foot-9))
             foot_probe=image_region(current,(ax-8,foot-11,ax+9,foot+2))
             top_color,foot_color=crop_stage_colors(i,j)
+            if crop=="berry":
+                red_top,red_foot=rejected_red_root_colors(j)
+                if contains_color(top_probe,red_top) or contains_color(foot_probe,red_foot):
+                    raise qa.QAFailure(f"berry stage-{j} rendered the rejected red-root row y128")
             ready=sheet in valid and crop!="melon"
             if contains_color(top_probe,top_color)!=ready or contains_color(foot_probe,foot_color)!=ready:
                 raise qa.QAFailure(f"wrong {crop} stage-{j} row, crop sheet, or foot anchor")
@@ -279,6 +294,7 @@ def prove_crop_sheets(exe:Path,work:Path,timeout:float)->dict:
     qa.verify_executable_digest(local,digest)
     return {"synthetic_only":True,"verified_crops":["wheat","berry","pumpkin","sunflower"],
             "intentional_geometry_only":["melon"],"independent_sheets":["main","lower"],
+            "berry_source_y":96,"red_root_decoy_rejected_y":128,
             "stage_probes_per_image":20,"cases":list(CROP_VARIANTS),"anchored_native_pixels":True}
 
 

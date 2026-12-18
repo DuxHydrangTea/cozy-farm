@@ -32,6 +32,7 @@ class ExtendedScope(unittest.TestCase):
         self.assertEqual(rows["props"]["scope_objects"],["plaza_planter_west","plaza_planter_east"])
         self.assertEqual(rows["crops"]["intentional_geometry_only"],["melon"])
         self.assertNotIn("melon",rows["crops"]["scope_objects"])
+        self.assertEqual((rows["crops"]["berry_source_y"],rows["crops"]["red_root_decoy_rejected_y"]),(96,128))
         self.assertEqual(self.base["coverage"][3]["status"],"not_tested")
 
     def test_duplicate_missing_and_melon_sprite_claim_are_rejected(self):
@@ -39,6 +40,10 @@ class ExtendedScope(unittest.TestCase):
         with self.assertRaisesRegex(qa.QAFailure,"crops"):
             self.coverage()
         self.extra["crops"]["verified_crops"].pop()
+        self.extra["crops"]["berry_source_y"]=128
+        with self.assertRaisesRegex(qa.QAFailure,"crops"):
+            self.coverage()
+        self.extra["crops"]["berry_source_y"]=96
         self.extra["ui"]["icons"].append("wheat")
         with self.assertRaisesRegex(qa.QAFailure,"ui"):
             self.coverage()
