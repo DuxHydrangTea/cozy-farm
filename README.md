@@ -278,7 +278,7 @@ Bộ QA --round15 kiểm phím mở/đóng, ba mục, bề rộng và dấu ti�
 
 ## Góc chụp ảnh Photo Studio (0.16)
 
-Nhấn **O** ngoài các bảng để mở Photo Studio. Di chuyển góc nhìn bằng WASD, phím mũi tên hoặc cần điều khiển. Cuộn chuột, nhấn **- / =**, hoặc dùng **- / +** trên bàn phím số để thu phóng; **Tab/RB** chọn điểm ngắm, **T/LB** đổi ánh sáng xem trước, **H** ẩn hay hiện khung ngắm. **O**, **Esc** hoặc **B** quay về góc nhìn cũ. Trò chơi không chạy giờ nông trại trong chế độ này.
+Nhấn **O** ngoài các bảng để mở Photo Studio. Di chuyển góc nhìn bằng WASD, phím mũi tên hoặc cần điều khiển. Cuộn chuột, nhấn **- / =**, hoặc dùng **- / +** trên bàn phím số để thu phóng; **Home** đưa góc máy về lúc mở Studio; **Tab/RB** chọn điểm ngắm, **T/LB** đổi ánh sáng xem trước, **H** ẩn hay hiện khung ngắm. **O**, **Esc** hoặc **B** quay về góc nhìn cũ. Trò chơi không chạy giờ nông trại trong chế độ này.
 
 Chỉ khi bấm **F2/A** trong Studio mới lưu một PNG không dính khung ngắm trong thư mục screenshots của bạn. Ảnh Studio có chữ studio trong tên; **F2** ngoài Studio vẫn chụp như cũ. Tất cả ảnh đều lưu cục bộ, không gửi đi và không đổi tiến trình.
 
