@@ -161,7 +161,7 @@ def require_case_inventory(case: Path, expected: set[str]) -> None:
         raise qa.QAFailure("unexpected/missing output in synthetic object case")
 
 
-def synthetic_cases(exe: Path, work: Path, timeout: float) -> dict[str, dict]:
+def prepare_candidate(exe: Path, work: Path) -> tuple[Path, str]:
     """Place a scan-checked candidate beside an empty local dir; cases own all art bytes."""
     work.mkdir(exist_ok=False)
     tool = work / "bin"
@@ -176,6 +176,11 @@ def synthetic_cases(exe: Path, work: Path, timeout: float) -> dict[str, dict]:
     payload = qa.qa_asset_gate.scan_executable_payload(local, require_pe=True)
     digest = payload["inspected_executable_sha256"]
     qa.verify_executable_digest(exe, digest)
+    return local, digest
+
+
+def synthetic_cases(exe: Path, work: Path, timeout: float) -> dict[str, dict]:
+    local, digest = prepare_candidate(exe, work)
     fallback: bytes | None = None
     cases: dict[str, dict] = {}
     for name, ready in CASE_READY.items():
