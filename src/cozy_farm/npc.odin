@@ -874,8 +874,9 @@ quest_draw_conversation :: proc(g: ^Game, r: rl.Rectangle) {
     if i < 0 || i >= len(QUEST_NPCS) do return
     people := QUEST_NPCS
     person := people[i]
-    quest_text(person.name, r.x+24, r.y+21, 30, Q_INK)
-    locale_ui_text(g.vi_ui,person.role,NPC_CONVERSATION_ROLES_VI[i],i32(r.x)+24,i32(r.y)+59,16,Q_MUTED)
+    neighbor_portrait_draw(i,r)
+    quest_text(person.name, r.x+82, r.y+21, 30, Q_INK)
+    locale_ui_text(g.vi_ui,person.role,NPC_CONVERSATION_ROLES_VI[i],i32(r.x)+82,i32(r.y)+59,16,Q_MUTED)
     greeting:=neighbor_greeting(i,g.clock)
     locale_ui_text(g.vi_ui,greeting.en,greeting.vi,i32(r.x)+24,i32(r.y)+88,18,Q_INK)
     for q, slot in g.quests.records[i] {
