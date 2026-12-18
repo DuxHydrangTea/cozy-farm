@@ -94,9 +94,9 @@ test_vi_guide_ui :: proc(o:Options) {
     qa_click_screen(&s,{choice.x+choice.width*0.5,choice.y+choice.height*0.5})
     mouse:=s.game.panel==.Guide_VI && s.vi_page==0
     qa_press_key(&s,.V)
+    test_require(s.game.panel==.Pause && s.pause_index==int(Pause_Choice.Guide),
+        "a Vietnamese guide brought up from Pause returns exactly there")
     pad_mock=true;pad_enabled=true
-    mock_button(&s,.RIGHT_FACE_RIGHT)
-    mock_button(&s,.LEFT_FACE_DOWN)
     mock_button(&s,.RIGHT_FACE_DOWN)
     controller:=s.game.panel==.Guide_VI && s.vi_page==0
     pad_mock=false;pad_frame={}
@@ -120,7 +120,9 @@ test_vi_guide_ui :: proc(o:Options) {
         }
     }
     qa_press_key(&s,.ESCAPE)
-    test_require(s.game.panel==.None,"Escape returns to world without saving")
+    test_require(s.game.panel==.Pause && s.game.clock==old.clock,"Escape returns to Pause with frozen time")
+    qa_press_key(&s,.ESCAPE)
+    test_require(s.game.panel==.None,"another Escape resumes without saving")
     fmt.println("QA_TEST_PASS")
 }
 

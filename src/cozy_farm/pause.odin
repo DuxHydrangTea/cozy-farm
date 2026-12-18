@@ -61,8 +61,7 @@ pause_action :: proc(s:^Session,which:Pause_Choice) {
     g:=&s.game
     switch which {
     case .Resume: g.panel=.None
-    case .Guide:
-        if g.vi_ui {g.panel=.Guide_VI} else {quest_open_help(g)}
+    case .Guide: pause_guide_open(s,g.vi_ui)
     case .Save:
         s.commit_ui.receipt=manual_save(g)
         s.commit_ui.receipt_visible=true

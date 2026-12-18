@@ -46,6 +46,7 @@ read_panel_dismiss_at :: proc(s:^Session,pressed:bool,at:rl.Vector2,w,h:i32)->bo
         return true
     }
     if s.game.panel==.Save_Health {save_health_close(s);return true}
+    if s.game.panel==.Guide_VI && pause_guide_return(s) {return true}
     s.game.panel=.None
     return true
 }

@@ -107,6 +107,9 @@ pantry_fertilizer_capacity_test :: proc(t:^testing.T) {game.pantry_fertilizer_ca
 pantry_workshop_limit_copy_test :: proc(t:^testing.T) {game.pantry_workshop_limit_copy_test(t)}
 
 @(test)
+pause_guide_return_test :: proc(t:^testing.T) {game.pause_guide_return_test(t)}
+
+@(test)
 photo_overlay_locale_weather_fit_test :: proc(t:^testing.T) {game.photo_overlay_locale_weather_fit_test(t)}
 
 @(test)

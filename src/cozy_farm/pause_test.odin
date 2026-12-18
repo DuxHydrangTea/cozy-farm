@@ -43,9 +43,10 @@ test_pause_replay :: proc(o:Options) {
     qa_press_key(&s,.DOWN)
     qa_press_key(&s,.ENTER)
     test_require(s.game.panel==.Map && s.game.guide.show_help,"Pause offers actual Field Guide")
+    guide_clock:=s.game.clock
     qa_press_key(&s,.ESCAPE)
-    qa_press_key(&s,.ESCAPE)
-    qa_press_key(&s,.DOWN)
+    test_require(s.game.panel==.Pause && s.pause_index==int(Pause_Choice.Guide) &&
+        s.game.clock==guide_clock,"Escape returns from the Guide to its paused selection")
     qa_press_key(&s,.DOWN)
     qa_press_key(&s,.ENTER)
     test_require(s.game.panel==.Pause && s.game.demo_mode && !s.quit_requested &&
