@@ -407,7 +407,7 @@ art_pen :: proc(x, y: f32, kind: Beast, unlocked: bool, t: f32, contrast:=false,
     if kind == .Duck {
         terrain_pond_deck_draw({x,y},contrast,view)
         if !terrain_pond_shore_draw({x,y+3},t,contrast,view) {art_pond(x,y+3,t)}
-    } else {
+    } else if !farm_pen_structure_draw(kind,{x,y},contrast,view) {
         tint := art_clay
         if kind == .Cow { tint = art_umber }
         if kind == .Sheep { tint = art_leaf }

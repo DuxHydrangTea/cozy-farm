@@ -67,6 +67,7 @@ REVIEWED_RUNTIME = {
        ('farm_structure_draw', '71c5926908adc23abfaca2e089ca0320a8f32ea3e9d84ae0e23368e750fff2be')),
       ('assets/Buildings/Buildings/Houses/Wood/House_1_Wood_Base_Red.png',
        'assets/Buildings/Buildings/Unique_Buildings/Blacksmith_House/Blacksmith_House_Red.png',
+       'assets/Buildings/Buildings/Unique_Buildings/Coop/Coop_Base_Red.png',
        'assets/Buildings/House_Decor/Chest_Anim.png'),
       ()),),
     # End reviewed Farm object sprite sites.
