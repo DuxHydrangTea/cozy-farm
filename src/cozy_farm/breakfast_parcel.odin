@@ -86,10 +86,26 @@ breakfast_condition :: proc(g:^Game,p:Breakfast_Parcel,vi:bool)->string {
     return ""
 }
 
+Breakfast_Sharing_Copy :: struct {subtitle,choice,slot:string}
+
+breakfast_sharing_copy :: proc(vi:bool)->Breakfast_Sharing_Copy {
+    if vi {return {
+        "Mỗi ngày chỉ giao một đơn có thưởng",
+        "Không bắt buộc. Chọn một trong các đơn đang mở.",
+        "Giao giỏ sẽ dùng lượt chung của các đơn hôm nay.",
+    }}
+    return {
+        "One shared paid delivery per day",
+        "Optional. Choose one of today's available offers.",
+        "This basket uses the shared daily delivery slot.",
+    }
+}
+
 order_draw_breakfast :: proc(s:^Session,r:rl.Rectangle,p:Breakfast_Parcel,paper,ink,deep,soft:rl.Color) {
     g:=&s.game
+    en_copy,vi_copy:=breakfast_sharing_copy(false),breakfast_sharing_copy(true)
     field_draft_text(g.vi_ui,"COURIER ORDERS","ĐƠN GIAO HÀNG",r.x+113,r.y+36,590,25,paper)
-    field_draft_text(g.vi_ui,"One shared paid delivery per day","Mỗi ngày chỉ giao một trong hai đơn",r.x+114,r.y+72,620,18,paper)
+    field_draft_text(g.vi_ui,en_copy.subtitle,vi_copy.subtitle,r.x+114,r.y+72,620,18,paper)
     en_title:="Breakfast basket: 1 bread + 1 milk"
     vi_title:="Giỏ bữa sáng: 1 bánh mì + 1 sữa"
     field_draft_text(g.vi_ui,en_title,vi_title,r.x+35,r.y+133,705,23,ink)
@@ -101,8 +117,7 @@ order_draw_breakfast :: proc(s:^Session,r:rl.Rectangle,p:Breakfast_Parcel,paper,
         field_draft_text(g.vi_ui,fmt.tprintf("Earn %d coins | Selling separately: %d",p.reward,p.value),
             fmt.tprintf("Nhận %d xu | Bán riêng: %d xu",p.reward,p.value),r.x+37,r.y+168,700,18,ink)
     }
-    field_draft_text(g.vi_ui,"Optional. Choose this basket or today's crop request.", "Không bắt buộc: chọn giỏ hoặc đơn nông sản hôm nay.",
-        r.x+37,r.y+197,700,16,deep)
+    field_draft_text(g.vi_ui,en_copy.choice,vi_copy.choice,r.x+37,r.y+197,700,16,deep)
     rl.DrawRectangleRounded({r.x+32,r.y+233,722,76},0.13,10,soft)
     status:=breakfast_condition(g,p,g.vi_ui)
     field_draft_text(g.vi_ui,status,status,r.x+50,r.y+247,680,17,ink)
@@ -117,12 +132,44 @@ order_draw_breakfast :: proc(s:^Session,r:rl.Rectangle,p:Breakfast_Parcel,paper,
         if s.order_armed {en,vi="Enter / A again: confirm basket","Enter / A lần nữa: xác nhận giao"}
     }
     field_draft_text(g.vi_ui,en,vi,b.x+14,b.y+14,b.width-28,16,paper if enabled else ink)
-    field_draft_text(g.vi_ui,"Today's crop request and breakfast share the same claim.", "Giao giỏ sẽ dùng lượt giao đơn hôm nay.",
-        r.x+36,r.y+412,715,16,deep)
+    field_draft_text(g.vi_ui,en_copy.slot,vi_copy.slot,r.x+36,r.y+412,715,16,deep)
     field_draft_text(g.vi_ui,"G or Esc/B: close","G hoặc Esc/B: đóng",r.x+36,r.y+480,715,14,deep)
 }
 
+test_breakfast_sharing_copy :: proc() {
+    en,vi:=breakfast_sharing_copy(false),breakfast_sharing_copy(true)
+    test_require(en.subtitle=="One shared paid delivery per day" &&
+        vi.subtitle=="Mỗi ngày chỉ giao một đơn có thưởng" &&
+        vi_supported(vi.subtitle) && vi_supported(vi.choice) && vi_supported(vi.slot) &&
+        vi_width(vi.subtitle,18)<=620 && vi_width(vi.choice,16)<=700 && vi_width(vi.slot,16)<=715,
+        "Breakfast sharing copy fits and promises one shared claim, not two offers")
+    g:=new_game();g.day=ORDER_OPEN_DAY;g.area=.Town;g.player=STALL_POS[3]+{0,62}
+    g.inv[.Bread]=2;g.inv[.Milk]=2;g.inv[.Wheat]=12;g.inv[.Moon_Preserve]=2;g.inv[.Wool]=2
+    levels:=[3]int{1,BREAKFAST_PARCEL_LEVEL,SPECIALTY_ORDER_LEVEL}
+    for level in levels {
+        s:=Session{game=g,order_armed=true,order_pay_mix=true}
+        s.game.level=level
+        order_step_selection(&s,1)
+        valid:=order_pick_index(&s)==1 && !s.order_armed && !s.order_pay_mix &&
+            (breakfast_parcel(&s.game).status==.Ready)==(level>=BREAKFAST_PARCEL_LEVEL)
+        order_step_selection(&s,1)
+        valid=valid && order_pick_index(&s)==(2 if level==SPECIALTY_ORDER_LEVEL else 0)
+        if level==SPECIALTY_ORDER_LEVEL {order_step_selection(&s,1)}
+        test_require(valid && order_pick_index(&s)==0 && s.game.order_claim_day==0,
+            "Breakfast sharing wording keeps the real two-or-three-tab route and locked preview")
+        if level==SPECIALTY_ORDER_LEVEL {
+            order_step_selection(&s,1)
+            breakfast_accept(&s);breakfast_accept(&s)
+            test_require(s.game.order_claim_day==s.game.day && s.game.inv[.Bread]==1 && s.game.inv[.Milk]==1 &&
+                order_offer(&s.game).status==.Claimed && specialty_parcel(&s.game).status==.Claimed &&
+                !order_turn_in(&s.game) && !specialty_turn_in(&s.game),
+                "Breakfast once at level four consumes the real shared slot for both other offers")
+        }
+    }
+}
+
 test_breakfast_parcel :: proc() {
+    test_breakfast_sharing_copy()
     g:=new_game()
     g.day=ORDER_OPEN_DAY;g.area=.Town;g.player=STALL_POS[3]+{0,62}
     g.level=BREAKFAST_PARCEL_LEVEL-1;g.inv[.Bread]=2;g.inv[.Wheat]=8
