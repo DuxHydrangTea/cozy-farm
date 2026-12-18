@@ -258,5 +258,6 @@ test_artisan_pantry_ui :: proc(o:Options) {
     qa_press_key(&s,.ESCAPE)
     test_require(s.game.panel==.None,"back closes artisan preview")
     test_pantry_exact_withdraw_ui()
+    test_paired_workshop_ui()
     fmt.println("QA_TEST_PASS")
 }
