@@ -1052,6 +1052,7 @@ quest_draw_journal :: proc(g: ^Game, r: rl.Rectangle, temporary:=Farm_Chore_Mark
         w := (r.width-62)/2
         x := r.x+24+f32(npc)*(w+14)
         quest_text(person.name,x,r.y+278,20,Q_INK)
+        map_neighbor_location_draw(g,r,npc)
         for q, slot in g.quests.records[npc] {
             y := r.y+306+f32(slot)*63
             rl.DrawRectangleRounded({x,y,w,57},0.24,6,Q_PARCHMENT)
