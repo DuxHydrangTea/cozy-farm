@@ -126,6 +126,16 @@ REVIEWED_RUNTIME = {
         ), (
         ), ('DrawTexturePro',)),
     ),
+    'src/cozy_farm/item_icon_atlas.odin': (
+        ((
+            ('@atlas_type_declarations', '1'),
+            ('item_icon_assets_close', '81fbd4580b18a3c9c657c2e04f9da06dd93a4540b176a85ef41772f0ff40d819'),
+            ('item_icon_assets_open', '1a82b36d7d7ee40e24a7428cefffca9b26a5edf33212e15a6a3aff05fb3a52c0'),
+            ('item_icon_draw', 'edb8d15f7109661ed4b6fabd27979fbd492a1604346700c8de237350e4dccaf7'),
+        ), (
+            'assets/Icons/Outline/Food_Icons_Outline.png',
+        ), ()),
+    ),
     'src/cozy_farm/native_dpi_probe.odin': (
         ((
             ('probe_native_dpi', '4dffcdbeb65bf73a389600c19fc4ac94dcf2719f392705fdd0fc986f461b5bb0'),

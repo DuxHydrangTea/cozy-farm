@@ -167,7 +167,10 @@ draw_inventory :: proc(s:^Session) {
         if g.inv[item]==0 && item!=focus {tint={238,229,205,255}}
         rl.DrawRectangleRounded(r,0.27,7,tint)
         if item==equipped {rl.DrawCircle(i32(r.x)+9,i32(r.y)+15,4,{123,160,91,255})}
-        rl.DrawText(item_name(item),i32(r.x)+19,i32(r.y)+5,18,BAG_INK)
+        label:=item_name(item)
+        x_label:=r.x+19
+        shift:=item_icon_caption_offset(item,x_label,r.y+6,rl.MeasureText(label,18),192)
+        rl.DrawText(label,i32(x_label+shift),i32(r.y)+5,18,BAG_INK)
         slot:=bag_slot(g,item)
         if slot>0 {rl.DrawText(fmt.ctprintf("[%d]",slot+1),i32(r.x)+220,i32(r.y)+7,14,BAG_INK)}
         count:=fmt.ctprintf("%d",g.inv[item])

@@ -47,10 +47,16 @@ bag_search_art_row :: proc(r:rl.Rectangle,g:^Game,item:Item,focused:bool) {
         art_line(r.x+17,cy,r.x+12,cy+4,2.1,ink)
     }
     name:=chest_vi_item(item)
-    if g.vi_ui && len(name)>0 {vi_draw(name,i32(r.x)+32,i32(r.y)+1,15,ink)}
-    else {art_text(item_name(item),r.x+32,r.y+5,17,ink)}
+    local:=g.vi_ui && len(name)>0
+    label:=item_name(item)
+    width:=vi_width(name,15) if local else rl.MeasureText(label,17)
     count:=fmt.ctprintf("%d",g.inv[item])
-    art_text(count,r.x+r.width-16-f32(rl.MeasureText(count,16)),r.y+6,16,ink)
+    digits:=rl.MeasureText(count,16)
+    left:=r.x+32
+    shift:=item_icon_caption_offset(item,left,r.y+5,width,i32(r.width)-62-digits)
+    if local {vi_draw(name,i32(left+shift),i32(r.y)+1,15,ink)}
+    else {art_text(label,left+shift,r.y+5,17,ink)}
+    art_text(count,r.x+r.width-16-f32(digits),r.y+6,16,ink)
 }
 
 bag_search_art_choose :: proc(r:rl.Rectangle,enabled,vi,contrast:bool) {

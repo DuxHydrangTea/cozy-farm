@@ -1,0 +1,56 @@
+package cozy_farm_runtime
+
+import "core:fmt"
+import rl "vendor:raylib"
+
+test_item_icon_mapping :: proc() {
+    ids:=[11]Item{.Wheat,.Wheat_Seed,.Berry,.Berry_Seed,.Pumpkin,.Pumpkin_Seed,.Sunflower,.Sunflower_Seed,.Egg,.Milk,.Cheese}
+    origins:=[11]rl.Vector2{{0,48},{16,48},{0,176},{16,176},{0,96},{16,96},{0,128},{16,128},{96,16},{112,144},{96,128}}
+    found:=0
+    for item in Item {
+        r,ok:=item_icon_rect(item)
+        if !ok {continue}
+        found+=1
+        test_require(r.width==16 && r.height==16 && r.x+16<=128 && r.y+16<=192 &&
+            i32(r.x)%16==0 && i32(r.y)%16==0,"item icon uses a full in-bounds 16 px atlas cell")
+    }
+    for item,i in ids {
+        r,ok:=item_icon_rect(item)
+        test_require(ok && r.x==origins[i].x && r.y==origins[i].y,
+            "reviewed item identity uses its exact sheet rectangle")
+    }
+    test_require(found==len(ids),"unverified items never alias another sprite")
+}
+
+test_item_icon_ui :: proc(o:Options) {
+    test_item_icon_mapping()
+    init_screen(o,true,true)
+    defer rl.CloseWindow()
+    test_require(qa_window_is_hidden(),"optional item-art QA stays on a hidden window")
+    present:=item_icon_assets_open()
+    fmt.printf("QA_ITEM_ICON_ASSET=%v\n",present)
+    defer item_icon_assets_close()
+    rl.BeginDrawing()
+    rl.ClearBackground(BAG_CREAM)
+    test_require(item_icon_draw(.Wheat,3,3)==present &&
+        !item_icon_draw(.None,3,3) && !item_icon_draw(.Duck_Egg,3,3),
+        "painted icon follows optional presence without posing as another item")
+    test_require(item_icon_caption_offset(.Wheat,3,3,120,140)==0 &&
+        item_icon_caption_offset(.Wheat,30,3,120,155)==(22 if present else 0),
+        "a cramped or missing icon never displaces the full caption")
+    rl.EndDrawing()
+
+    g:=new_game();g.demo_mode=true;g.level=4;g.day=4;g.clock=270
+    for i in 1..<len(g.inv) {g.inv[Item(i)]=i}
+    g.inv[.Wheat]=999
+    s:=Session{game=g,camera=fit_camera(g.player,g.player,1),bag_focus=.Wheat}
+    s.game.panel=.Inventory
+    qa_render_panel(&s,"qa-item-icons-bag.png")
+    s.game.panel=.Bag_Search;s.game.vi_ui=true;s.game.high_contrast=true
+    s.bag_query={};_=bag_search_push(&s.bag_query,'l')
+    qa_render_panel(&s,"qa-item-icons-search.png")
+    test_require(s.game.inv==g.inv && s.game.coins==g.coins && s.game.slot==g.slot,
+        "painting item icons never changes stock, wallet or equipment")
+    test_require(qa_window_is_hidden(),"optional item-art QA remained hidden")
+    fmt.println("QA_TEST_PASS")
+}
