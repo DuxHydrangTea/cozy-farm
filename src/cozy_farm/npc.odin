@@ -875,7 +875,7 @@ quest_draw_conversation :: proc(g: ^Game, r: rl.Rectangle) {
     people := QUEST_NPCS
     person := people[i]
     quest_text(person.name, r.x+24, r.y+21, 30, Q_INK)
-    quest_text(person.role, r.x+24, r.y+59, 16, Q_MUTED)
+    locale_ui_text(g.vi_ui,person.role,NPC_CONVERSATION_ROLES_VI[i],i32(r.x)+24,i32(r.y)+59,16,Q_MUTED)
     greeting:=neighbor_greeting(i,g.clock)
     locale_ui_text(g.vi_ui,greeting.en,greeting.vi,i32(r.x)+24,i32(r.y)+88,18,Q_INK)
     for q, slot in g.quests.records[i] {
@@ -886,6 +886,10 @@ quest_draw_conversation :: proc(g: ^Game, r: rl.Rectangle) {
             rl.DrawRectangleRounded({r.x+18,y-2,r.width-36,84},0.19,6,Q_GOLD)
         }
         rl.DrawRectangleRounded({r.x+20,y,r.width-40,80}, 0.19, 6, status_fill)
+        if g.vi_ui {
+            neighbor_draw_request_vi(g,r,q,slot,is_ready)
+            continue
+        }
         if q.status == .Empty {
             quest_text("No request today", r.x+36, y+20, 20, Q_MUTED)
             continue
@@ -904,8 +908,12 @@ quest_draw_conversation :: proc(g: ^Game, r: rl.Rectangle) {
             quest_text(quest_status_label(q.status),r.x+36,y+43,16,Q_MUTED)
         }
     }
-    quest_text("Bring the full order to this neighbor before the deadline.",r.x+24,r.y+349,16,Q_MUTED)
-    quest_text("Up / Down  Choose    Enter  Confirm    M  Map    Esc  Close", r.x+24,r.y+404,16,Q_INK)
+    locale_ui_text(g.vi_ui,"Bring the full order to this neighbor before the deadline.",
+        "Mang đủ đồ trong túi đến đúng người trước hạn.",i32(r.x)+24,i32(r.y)+349,16,Q_MUTED)
+    footer_vi:="Lên / xuống: chọn    A: xác nhận    B: đóng" if pad_hint_ready() else
+        "Lên / xuống: chọn    Enter: xác nhận    Esc: đóng"
+    locale_ui_text(g.vi_ui,"Up / Down  Choose    Enter  Confirm    M  Map    Esc  Close",
+        footer_vi,i32(r.x)+24,i32(r.y)+404,16,Q_INK)
 }
 
 quest_map_point :: proc(r: rl.Rectangle, p: rl.Vector2) -> rl.Vector2 {
