@@ -4,7 +4,7 @@ import "core:testing"
 import rl "vendor:raylib"
 
 practice_icon_valid :: proc(size:f32,index:int) -> bool {
-    return size>=12 && size<=512 && index>=0 && index<4
+    return size>=12 && size<=512 && index>=0 && index<PRACTICE_ROWS
 }
 
 practice_art_seedling :: proc(x,y,s:f32,ink,fill,accent:rl.Color) {
@@ -73,13 +73,14 @@ practice_icon :: proc(x,y,size:f32,index:int,contrast:=false) {
     case 1: practice_art_basket(x,y,size,ink,accent)
     case 2: practice_art_night(x,y,size,ink,paper,accent)
     case 3: practice_art_hen(x,y,size,ink,fill,accent)
+    case 4: practice_art_chat(x,y,size,ink,accent)
     }
 }
 
 // root-odin-test: practice_icon_headless_test
 practice_icon_headless_test :: proc(t:^testing.T) {
-    for i in 0..<4 {testing.expect(t,practice_icon_valid(44,i),"all four practice icons accept the board slot")}
-    testing.expect(t,!practice_icon_valid(44,-1) && !practice_icon_valid(44,4) &&
+    for i in 0..<PRACTICE_ROWS {testing.expect(t,practice_icon_valid(44,i),"all practice icons accept the board slot")}
+    testing.expect(t,!practice_icon_valid(44,-1) && !practice_icon_valid(44,PRACTICE_ROWS) &&
                      !practice_icon_valid(0,0) && !practice_icon_valid(transmute(f32)u32(0x7fc00000),0),
                      "unknown icon and invalid sizes draw nothing")
 }

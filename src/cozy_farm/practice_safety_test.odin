@@ -6,7 +6,7 @@ import "core:strings"
 // Isolated command; exercises the action handlers directly, never the draw/update loop.
 // No file or directory is created or read by these fixtures.
 test_practice_safety :: proc() {
-    all := [4]Practice_Scenario{.Field, .Market, .Rest, .Care}
+    all := [PRACTICE_ROWS]Practice_Scenario{.Field, .Market, .Rest, .Care, .Neighbors}
     for scenario in all { test_practice_scenario_safety(scenario) }
     test_practice_launch_reset()
     locales:=[2]bool{false,true}
@@ -23,6 +23,7 @@ test_practice_safety :: proc() {
                 case .Market: target_matches=t==Target{.Stall,3}
                 case .Rest: target_matches=t.kind==.Bed
                 case .Care: target_matches=t.kind==.Pen
+                case .Neighbors: target_matches=t==Target{.NPC,0}
                 }
                 action_word:="E " if device==.Keyboard else "A " if device==.Pad else "Nhấp" if vi else "Click"
                 test_require(target_matches && s.game.notice==hint && strings.contains(hint,action_word) &&

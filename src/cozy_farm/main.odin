@@ -449,7 +449,7 @@ print_help :: proc(language:Launch_Language=.Stored) {
     fmt.println("Launch : cozy_farm.exe [--width=1280] [--height=720]")
     fmt.println("Demo   : cozy_farm.exe --demo (does not read or write progress)")
     fmt.println("Focus  : Pauses when switching windows. --keep-running-unfocused opts out.")
-    fmt.println("Learn  : --practice opens four isolated lessons, without saves or profiles.")
+    fmt.println("Learn  : --practice opens five isolated lessons, without saves or profiles.")
     fmt.println("Motion : cozy_farm.exe --reduced-motion (also toggle with F7)")
     fmt.println("View   : Esc pause, Z overview, O Photo Studio, F2 photo, F11 borderless. --no-gamepad disables controller.")
     fmt.println("Profile: --profile=garden uses separate progress, or --choose-farm opens a picker.")
