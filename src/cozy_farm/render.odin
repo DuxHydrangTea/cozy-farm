@@ -820,7 +820,7 @@ render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock
         } else if reachable {
             farm_batch_footprint_draw(g,hover,bulk_held(),view)
         }
-        walk_route_draw_world(walk,g,elapsed)
+        walk_route_draw_world(walk,g,elapsed,view)
         quest_waypoint_world(g,elapsed)
         if chore_marker.target.kind!=.None {farm_chores_world_draw(chore_marker,g)}
     }

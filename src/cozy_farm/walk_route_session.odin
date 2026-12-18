@@ -62,6 +62,7 @@ test_walk_route_ui :: proc(o:Options) {
     test_require(!s.walk_path.found && s.walk_path.count==0 && s.walk_line,"clearing pin removes line without disabling feature")
     qa_press_key(&s,.N)
     test_require(!s.walk_line && !s.walk_path.found,"N disables line")
+    test_walk_route_turn_pixels()
     test_require(profile_entry_status(SAVE_FILE,false)==.Missing,"route mode does not create a save")
     fmt.println("QA_TEST_PASS")
 }

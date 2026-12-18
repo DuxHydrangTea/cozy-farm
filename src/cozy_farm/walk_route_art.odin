@@ -111,7 +111,7 @@ walk_route_draw_dots :: proc(route:^Walk_Route,g:^Game,total:f32,link_start,cach
 
 // Called within Mode2D only. Photo mode supplies a nil route instead of
 // drawing guides into captures. This procedure never mutates route or Game.
-walk_route_draw_world :: proc(route:^Walk_Route,g:^Game,elapsed:f32) {
+walk_route_draw_world :: proc(route:^Walk_Route,g:^Game,elapsed:f32,view:Draw_View={}) {
     if g==nil {return}
     cached:=walk_route_art_current(route)
     total:f32
@@ -129,6 +129,7 @@ walk_route_draw_world :: proc(route:^Walk_Route,g:^Game,elapsed:f32) {
         total+=connector
     }
     if total>=4 {walk_route_draw_dots(route,g,total,link_start,cached,connector)}
+    walk_route_turn_draw(walk_route_next_turn(route,g.player,link_start),view,g.high_contrast)
     walk_route_draw_flag(route.points[route.count-1],elapsed,g.high_contrast)
 }
 

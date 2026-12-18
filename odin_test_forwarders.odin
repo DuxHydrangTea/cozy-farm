@@ -215,6 +215,9 @@ walk_route_art_headless_test :: proc(t:^testing.T) {game.walk_route_art_headless
 walk_route_eta_headless_test :: proc(t:^testing.T) {game.walk_route_eta_headless_test(t)}
 
 @(test)
+walk_route_turn_headless_test :: proc(t:^testing.T) {game.walk_route_turn_headless_test(t)}
+
+@(test)
 window_pause_layout_headless_test :: proc(t:^testing.T) {game.window_pause_layout_headless_test(t)}
 
 @(test)
