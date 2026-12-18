@@ -129,7 +129,9 @@ farm_plot_focus_prompt :: proc(g:^Game,v:Farm_Plot_Prompt)->cstring {
     case .Seed_Locked: return fmt.ctprintf("Seed requires farm level %d",crop_unlock(v.crop))
     case .Seed_Season: return "Selected seed is out of season"
     case .Seed_Missing: return "No selected seed in bag"
-    case .Plant: return fmt.ctprintf("Plant %s",item_name(crop_produce(v.crop)))
+    case .Plant:
+        if farm_last_sow_today(g,v.crop) {return "Plant | Last sowing day"}
+        return fmt.ctprintf("Plant %s",item_name(crop_produce(v.crop)))
     case .Recover: return "Plant one free starter wheat seed"
     case .Ripe:
         if v.save_seed {return "Harvest wheat and keep a seed"}
@@ -161,7 +163,9 @@ farm_plot_focus_vi :: proc(g:^Game,v:Farm_Plot_Prompt)->string {
     case .Seed_Locked: return fmt.tprintf("Hạt giống cần cấp nông trại %d",crop_unlock(v.crop))
     case .Seed_Season: return fmt.tprintf("%s đang trái vụ",chest_vi_item(v.item))
     case .Seed_Missing: return fmt.tprintf("Túi không có %s",chest_vi_item(v.item))
-    case .Plant: return fmt.tprintf("Gieo %s",chest_vi_item(v.item))
+    case .Plant:
+        if farm_last_sow_today(g,v.crop) {return "Gieo | Ngày gieo cuối"}
+        return fmt.tprintf("Gieo %s",chest_vi_item(v.item))
     case .Recover: return "Gieo một hạt lúa mì cứu trợ"
     case .Ripe:
         if v.save_seed {return "Thu lúa và giữ một hạt giống"}

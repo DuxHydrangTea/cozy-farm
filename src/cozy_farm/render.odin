@@ -1165,7 +1165,8 @@ art_hud_hint :: proc(g: ^Game, camera: rl.Camera2D, sw, sh: f32,precision:=false
         if g.vi_ui && active.kind==.NPC {
             _,neighbor_vi=hud_neighbor_prompt(g,active,active_reach,device)
         }
-        hint:=hud_target_action(g,active,active_reach,bulk_held(),device)
+        batch:=bulk_held()
+        hint:=hud_target_action(g,active,active_reach,batch,device)
         if hint==nil || len(string(hint))==0 {hint=hud_idle_hint(g,using_pad)}
         zone := hud_action_strip(sw,sh)
         fill := art_deep
@@ -1176,6 +1177,9 @@ art_hud_hint :: proc(g: ^Game, camera: rl.Camera2D, sw, sh: f32,precision:=false
         shown := art_fit_action_hint(scratch[:],hint,false,zone.width-44)
         if neighbor_vi!="" {
             vi_draw(neighbor_vi,i32((sw-f32(vi_width(neighbor_vi,15)))*0.5),i32(zone.y+2),15,art_cream)
+        } else if g.vi_ui && farm_last_sow_notice(g,active,active_reach,batch) {
+            vn:=farm_last_sow_vi(device)
+            vi_draw(vn,i32((sw-f32(vi_width(vn,15)))*0.5),i32(zone.y+2),15,art_cream)
         } else if bulletin_hint {
             vn:="E: đọc bảng lễ hội"
             if target.kind==.Festival_Board {

@@ -85,7 +85,9 @@ hud_target_action :: proc(g:^Game,target:Target,reachable,bulk:bool,device:Hud_A
     raw:cstring
     switch target.kind {
     case .None: return nil
-    case .Plot: raw=farm_plot_hint(g,target.index,selected_item(g),bulk,device==.Controller)
+    case .Plot:
+        raw="E  Plant | Last sowing day" if farm_last_sow_notice(g,target,reachable,bulk) else
+            farm_plot_hint(g,target.index,selected_item(g),bulk,device==.Controller)
     case .Pen: raw=farm_pen_hint(g,Beast(target.index),selected_item(g),bulk)
     case .Gate: raw="E  Visit Shop Town" if g.area==.Farm else "E  Return to the farm"
     case .Bed: raw=hud_bed_hint(g)

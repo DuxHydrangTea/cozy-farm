@@ -246,6 +246,9 @@ capture_festival :: proc(o:Options) {
     qa_render_panel(&s,"qa-festival-farm-route-vi.png")
     s.game.panel=.None
     qa_render_panel(&s,"qa-festival-gate-open-vi.png")
+    s.game.player=plot_pos(0);s.game.inv[.Berry_Seed]=1;s.game.tool_pin=.Berry_Seed
+    s.camera=fit_camera(s.game.player,s.game.player,1)
+    qa_render_panel(&s,"qa-season-last-sow-vi.png")
     festival_pin_plaza(&s.game);quest_open_map(&s.game)
     qa_render_panel(&s,"qa-festival-map-pin-vi.png")
     capture_quest_delivery_edges()
