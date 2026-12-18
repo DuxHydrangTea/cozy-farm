@@ -177,6 +177,8 @@ test_save_read :: proc() {
 run_capture :: proc(options:Options) {
     init_screen(options,true)
     defer rl.CloseWindow()
+    farm_structure_assets_qa_open(options.qa_farm_structures)
+    defer farm_structure_assets_close()
     if options.qa_tree_assets {
         loaded:=scenery_tree_assets_open()
         fmt.printf("QA_TREE_ASSETS=%d/%d\n",loaded,len(SCENERY_TREES))

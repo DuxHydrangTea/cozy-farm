@@ -60,6 +60,14 @@ _RESOURCE_PREFIX = (
 # Values are procedure token hashes and the exact per-module local PNG paths,
 # not hashes or bytes of the licensed art.
 REVIEWED_RUNTIME = {
+    # Reviewed optional Farm object sprite sites; do not admit terrain here.
+    'src/cozy_farm/farm_structure_art.odin': (((('@atlas_type_declarations', '1'),
+       ('farm_structure_assets_close', '4f110120b9d123acb8b13b1566cbf037b770e20fc66544c0819b2c509585c6a9'),
+       ('farm_structure_assets_open', '90bf9a034e978c04241ef4976db01e5612c7f098e683e6e5eb9f38a2be2eb4f6'),
+       ('farm_structure_draw', '71c5926908adc23abfaca2e089ca0320a8f32ea3e9d84ae0e23368e750fff2be')),
+      ('assets/Buildings/Buildings/Houses/Wood/House_1_Wood_Base_Red.png',),
+      ()),),
+    # End reviewed Farm object sprite sites.
     'src/cozy_farm/character_player.odin': (
         ((
             ('@atlas_type_declarations', '2'),
