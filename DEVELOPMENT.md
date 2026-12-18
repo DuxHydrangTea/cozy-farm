@@ -128,6 +128,13 @@ art preserves the existing geometric soil and crop rendering.
 For private visual checks, add `--qa-terrain-assets` to a scene capture or
 `--test-scenery-view`. QA uses fallback art unless the asset flag is explicit.
 
+Farm structure sprites are also optional local art. The farmhouse, workshop,
+storage chest, henhouse, dairy barn and apiary retain their original world
+positions, interaction targets and collision. Missing or invalid PNGs and
+High Contrast mode use the original shapes. To check the exact local sheets
+in a screenshot or a culling test, add `--qa-farm-structures`; regular visual
+QA uses fallback art otherwise. Do not distribute the local art pack.
+
 ## Vòng 01: danh sách 20 cải tiến
 
 Các mục dưới đây là kế hoạch, không phải kết quả đã xác nhận.
