@@ -13,7 +13,7 @@ import sys
 
 from git_scope import DEVELOPER_GUIDE_PATHS
 from qa_json import load_json_object
-from source_layout import (SourceLayoutError, discover_odin_paths, is_odin_source,
+from source_layout import (LOCAL_ASSET_IGNORE_PATH, SourceLayoutError, discover_odin_paths, is_odin_source,
                            odin_manifest_paths, odin_source_digest, read_regular_project_file)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +21,7 @@ EXPORT_RECEIPT = ".candidate-origin.json"
 OID = re.compile(r"([0-9a-f]{40}|[0-9a-f]{64})")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 SOURCE_ROOT_NAMES = {".gitattributes", ".gitignore", "LICENSE", "README.md", "DEVELOPMENT.md"}
+SOURCE_METADATA = SOURCE_ROOT_NAMES | {LOCAL_ASSET_IGNORE_PATH}
 FROZEN_FIXTURES = {f"tools/fixtures/qa-migration-v{v}.json" for v in range(1, 5)}
 PYTHON_PATH = re.compile(r"tools/[A-Za-z0-9_][A-Za-z0-9_-]{0,95}\.py")
 
@@ -30,7 +31,7 @@ class ProvenanceError(ValueError):
 
 
 def source_allowed(name: str) -> bool:
-    return (name in SOURCE_ROOT_NAMES or name in FROZEN_FIXTURES or name in DEVELOPER_GUIDE_PATHS
+    return (name in SOURCE_METADATA or name in FROZEN_FIXTURES or name in DEVELOPER_GUIDE_PATHS
             or is_odin_source(name) or bool(PYTHON_PATH.fullmatch(name)))
 
 
@@ -115,7 +116,7 @@ def selected_source_names(root: Path) -> tuple[list[str], list[str]]:
     except SourceLayoutError as exc:
         raise ProvenanceError(str(exc)) from exc
     names.update(p.relative_to(root).as_posix() for p in (root / "tools").glob("*.py"))
-    names.update(name for name in SOURCE_ROOT_NAMES | FROZEN_FIXTURES | DEVELOPER_GUIDE_PATHS
+    names.update(name for name in SOURCE_METADATA | FROZEN_FIXTURES | DEVELOPER_GUIDE_PATHS
                  if (root / name).exists())
     return sorted(name for name in names if source_allowed(name)), sorted(name for name in names if not source_allowed(name))
 

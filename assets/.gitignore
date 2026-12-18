@@ -1,0 +1,3 @@
+# Artist-owned local source assets are never tracked.
+/*
+!/.gitignore

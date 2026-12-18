@@ -547,8 +547,12 @@ quest_deliver :: proc(g: ^Game, npc, slot: int) -> bool {
 
 npc_position :: proc(g: ^Game, index: int) -> rl.Vector2 {
     if festival_active(g) && index>=0 && index<len(QUEST_NPCS) {return festival_neighbor_point(index)}
+    return npc_roam_at(g.clock,index)
+}
+
+npc_roam_at :: proc(clock:f32,index:int)->rl.Vector2 {
     // Clock-driven looping paths stay on the plaza, clear of stalls and gates.
-    t := g.clock * 0.058 + f32(index)*1.54
+    t := clock * 0.058 + f32(index)*1.54
     if index == 0 {
         return {600 + 140*math.sin(t), 475 + 28*math.cos(t)}
     }
@@ -646,11 +650,18 @@ npc_world_draw :: proc(g: ^Game, elapsed: f32,view:Draw_View={}) {
     for tint, i in merchants {
         p := stalls[i]
         center:=p+rl.Vector2{68,45}
-        if art_town_actor_visible(center,view) {quest_actor(center,tint,0)}
+        if art_town_actor_visible(center,view) && !npc_character_draw(NPC_MERCHANT_SKINS[i],center,npc_character_idle(g.clock,i)) {
+            quest_actor(center,tint,0)
+        }
     }
     for person, i in QUEST_NPCS {
         p := npc_position(g, i)
-        if art_town_actor_visible(p,view) {quest_actor(p, person.tint, -2 - 2*math.sin(elapsed*8 + f32(i)))}
+        if art_town_actor_visible(p,view) {
+            role:=NPC_NEIGHBOR_SKINS[i]
+            if npc_character_atlases[role].texture.id==0 || !npc_character_draw(role,p,npc_character_pose(g,i)) {
+                quest_actor(p,person.tint,-2-2*math.sin(elapsed*8+f32(i)))
+            }
+        }
         quest_marker(g, p, i)
         if npc_nearest(g) == i {
             w := f32(rl.MeasureText(person.name, 16))

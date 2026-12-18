@@ -64,6 +64,7 @@ test_game :: proc() {
     test_orders()
     test_festival_farm_tip()
     test_festival_lore()
+    test_npc_character_model()
     test_festival_market_tip()
     test_require(festival_decor_palette_ok(),"seasonal plaza palettes remain distinct and visible")
     test_studio_camera()

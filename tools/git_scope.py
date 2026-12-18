@@ -3,12 +3,12 @@ from __future__ import annotations
 
 import re
 
-from source_layout import is_odin_source
+from source_layout import LOCAL_ASSET_IGNORE_PATH, is_odin_source
 
 
 _RELEASE_BINARY = "cozy_farm.exe"
 _RELEASE_DOCS = frozenset({"README.md", "DEVELOPMENT.md"})
-_RELEASE_METADATA = frozenset({".gitignore"})
+_RELEASE_METADATA = frozenset({".gitignore", LOCAL_ASSET_IGNORE_PATH})
 # Approved development documentation is selected exactly, never by folder recursion.
 DEVELOPER_GUIDE_PATHS = frozenset({
     "AGENTS.md", "docs/agent-skills/README.md", "docs/agent-skills/LICENSE", "docs/agent-skills/NOTICE",

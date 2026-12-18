@@ -41,10 +41,16 @@ run_game :: proc(options:Options,started:^bool=nil) -> Save_Status {
     if !rl.IsWindowReady() {launch_graphics_unavailable(options.language);return .IO_Error}
     defer rl.CloseWindow()
     if !launch_wait_drawable() {launch_graphics_unavailable(options.language);return .IO_Error}
+    // Normal QA exports can pass a developer executable beside private art;
+    // keep those replays on public fallback unless the explicit art probe is used.
+    if options.qa_frames==0 {_=player_character_assets_open()}
+    defer player_character_assets_close()
     if started!=nil {started^=true}
     s:=launch_session(options)
     s.launch_notice=notice
     launch_window_notice_log(notice,s.game.vi_ui)
+    if options.qa_frames==0 {npc_character_assets_open()}
+    defer npc_character_assets_close()
     s.window_pause.focused=rl.IsWindowFocused()
     s.camera=fit_camera(s.game.player,s.game.player,1,s.overview)
     pacer:=frame_pacer_open(options.qa_frames==0)

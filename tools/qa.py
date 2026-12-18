@@ -3157,6 +3157,14 @@ FRAME_READBACK_SOURCES = frozenset({
 })
 
 
+# Keep the existing geometry policy everywhere except the exact optional
+# character renderer. This does not allow a second file with the same basename.
+CHARACTER_TEXTURE_SOURCE = "src/cozy_farm/character_sprite.odin"
+CHARACTER_TEXTURE_REFS = frozenset({
+    "DrawTexturePro", "LoadImage", "LoadTextureFromImage", "SetTextureFilter", "UnloadTexture",
+})
+
+
 def source_forwarder_count(files: list[tuple[str, bytes]]) -> int | None:
     prefix = "/".join(NESTED_ODIN) + "/"
     if not any(name.startswith(prefix) for name, _ in files):
@@ -3172,6 +3180,7 @@ def audit_source(work: Path) -> dict:
     files, digest = source_inputs()
     forwarders = source_forwarder_count(files)
     draw_calls = set()
+    character_texture_refs = set()
     for filename, raw in files:
         # Only references to the project's Raylib aliases count; discard comments,
         # ordinary strings, and rune literals before applying the symbol allowlist.
@@ -3183,6 +3192,11 @@ def audit_source(work: Path) -> dict:
             flags=re.DOTALL,
         )
         for ref in RAYLIB_REF.findall(code):
+            if ref in CHARACTER_TEXTURE_REFS:
+                if filename == CHARACTER_TEXTURE_SOURCE:
+                    character_texture_refs.add(ref)
+                    continue
+                raise QAFailure(f"{filename}: {ref} is restricted to {CHARACTER_TEXTURE_SOURCE}")
             if ref.startswith("Draw"):
                 if ref not in DRAW_ALLOWED:
                     raise QAFailure(f"{filename}: unsupported Raylib drawing call {ref}")
@@ -3196,6 +3210,8 @@ def audit_source(work: Path) -> dict:
     data = {"source_files": len(files), "source_sha256": digest, "draw_calls": sorted(draw_calls)}
     if forwarders is not None:
         data["root_test_forwarders"] = forwarders
+    if character_texture_refs:
+        data["character_texture_refs"] = sorted(character_texture_refs)
     (work / "geometry.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     return data
 

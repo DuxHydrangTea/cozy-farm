@@ -2,7 +2,7 @@
 
 ## Phạm vi
 
-Bản Odin + raylib chạy trên Windows, không dùng file đồ họa ngoài. Tài liệu gốc yêu cầu Farm, Shop Town, kinh tế khép kín, 4 cấp mở rộng, 4 mùa và JSON. Hướng dẫn chạy nằm trong README.md.
+Bản Odin + raylib chạy trên Windows. Bản phát hành chạy không cần tệp đồ họa ngoài. Tài liệu gốc yêu cầu Farm, Shop Town, kinh tế khép kín, 4 cấp mở rộng, 4 mùa và JSON. Hướng dẫn chạy nằm trong README.md.
 
 Mốc đầu tiên: build khung đã đạt. Các phần cây trồng/vật nuôi và lưu/tải đã qua kiểm thử riêng. Chưa coi là baseline hoàn tất cho đến khi cùng một bản build qua tự kiểm thử, kiểm tra lưu qua hai tiến trình, và ảnh Farm/Town ở 720p/1080p.
 
@@ -27,6 +27,26 @@ Mốc đầu tiên: build khung đã đạt. Các phần cây trồng/vật nuô
   `.gitignore` covers local generated files without changing any historically
   tracked entry; fixture paths remain visible to Git and release validation.
 
+
+## Optional local character art
+
+The optional player and town-character sprites use **Kenmi's Cute Fantasy
+Premium** art. Obtain your own copy from [Kenmi](https://kenmi-art.itch.io/cute-fantasy-rpg)
+and follow the license included with it. Keep only your own local pack under
+`assets/`, preserving its `Player/` and `NPCs (Premade)/` subfolders. For
+ordinary desktop play the game checks its working folder first, then the
+executable's folder. No copying into source folders or compiling images into
+the executable is needed.
+
+Both sets use 64×64 cells: the six frames in each idle row (south, east,
+north), followed by the corresponding six-frame walk rows. West mirrors
+east. Optional art does not change movement, collision or saves. The original
+geometry remains the fallback wherever a required sheet is missing, invalid,
+or cannot be loaded. Do not add the
+download, its images (including modified copies), or generated sprites to Git,
+source exports or release ZIPs. Only `assets/.gitignore` is tracked in that
+folder. A source-only checkout and the portable release retain playable
+geometry without requiring the pack.
 
 ## Vòng 01: danh sách 20 cải tiến
 

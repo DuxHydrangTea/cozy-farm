@@ -153,6 +153,38 @@ class SourcePaths(unittest.TestCase):
                     with self.assertRaisesRegex(qa.QAFailure, "unapproved_photo.odin: LoadImageFromScreen"):
                         qa.audit_source(out)
 
+    def test_character_texture_waiver_is_exact_by_module_and_call(self):
+        names = ("DrawTexturePro", "LoadImage", "LoadTextureFromImage", "SetTextureFilter", "UnloadTexture")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            populate(root, NESTED)
+            out = root / "qa-results"
+            out.mkdir()
+            art = "src/cozy_farm/character_sprite.odin"
+            world = "src/cozy_farm/world.odin"
+            geometry = NESTED[world] + b"\nrl.DrawText()\n"
+            allowed = "".join(f"rl.{name}()\n" for name in names).encode()
+            populate(root, {world: geometry, art: allowed})
+            checker = SimpleNamespace(verify_sources=lambda _source: ["fixture"])
+            with patch.object(qa, "ROOT", root), patch.dict(sys.modules, {"check_odin_test_forwarders": checker}):
+                audited = qa.audit_source(out)
+                self.assertEqual(audited["draw_calls"], ["DrawText"])
+                self.assertEqual(audited["character_texture_refs"], sorted(names))
+                for name in (*names, "LoadImageFromScreen", "DrawTextureEx", "LoadTexture", "UpdateTexture"):
+                    with self.subTest(filename=world, name=name):
+                        populate(root, {world: geometry + f"rl.{name}()\n".encode()})
+                        with self.assertRaisesRegex(qa.QAFailure, "world.odin"):
+                            qa.audit_source(out)
+                populate(root, {world: geometry})
+                for name in ("LoadImageFromScreen", "DrawTextureEx", "LoadTexture", "LoadImageFromMemory", "UpdateTexture"):
+                    with self.subTest(filename=art, name=name):
+                        populate(root, {art: allowed + f"rl.{name}()\n".encode()})
+                        with self.assertRaisesRegex(qa.QAFailure, "character_sprite.odin"):
+                            qa.audit_source(out)
+            with patch.object(qa, "source_inputs", return_value=([("character_sprite.odin", b"rl.DrawTexturePro()")], "ignored")):
+                with self.assertRaisesRegex(qa.QAFailure, "restricted"):
+                    qa.audit_source(out)
+
     def test_nested_forwarders_verify_exact_audited_bytes_and_flat_stays_compatible(self):
         seen = []
 
@@ -214,6 +246,46 @@ class CommittedLayout(unittest.TestCase):
                                                           include_exe=False),
                              [".gitignore", *sorted(provenance.FROZEN_FIXTURES)])
             self.assertTrue(provenance.source_allowed(".gitignore"))
+
+    def test_only_asset_ignore_metadata_is_visible_to_staging_and_source_export(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp)
+            root, exported = parent / "repo", parent / "export"
+            root.mkdir()
+            ignore = layout.LOCAL_ASSET_IGNORE_PATH
+            raw_paths = ("assets/synthetic.png", "assets/Player/fake.png", "assets/NPCs (Premade)/fake.png",
+                         "assets/read_me.txt", "assets/Player/.gitignore", "assets/local.zip")
+            marker = (Path(__file__).resolve().parents[1] / ignore).read_bytes()
+            visible = {**NESTED, "README.md": b"synthetic", "tools/qa.py": b"tool"}
+            populate(root, visible)
+            git = lambda *args: subprocess.check_output(["git", "-C", str(root), *args], stderr=subprocess.STDOUT)
+            git("init", "-q")
+            # A deliberately generated historical placeholder proves even an
+            # already tracked raw path is outside the exported source inventory.
+            legacy = raw_paths[0]
+            populate(root, {legacy: b"generated sentinel, not artist data"})
+            git("add", "--", *visible, legacy)
+            populate(root, {ignore: marker})
+            self.assertEqual(git("check-ignore", "--no-index", "--", *raw_paths).decode().splitlines(),
+                             list(raw_paths))
+            self.assertEqual(git_scope.release_stage_paths([ignore], include_exe=False), [ignore])
+            self.assertTrue(provenance.source_allowed(ignore))
+            # Windows Git may fold the basename during check-ignore.
+            # Release paths still admit only the exact case.
+            for bad in (*raw_paths, "Assets/.gitignore", "assets/.GITIGNORE", "assets/../.gitignore"):
+                self.assertFalse(provenance.source_allowed(bad))
+                with self.assertRaises(ValueError):
+                    git_scope.release_stage_paths([bad], include_exe=False)
+            git("add", "--", ignore)
+            git("-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false",
+                "commit", "-qm", "synthetic asset scoping")
+            commit = git("rev-parse", "HEAD").decode().strip()
+            _, approved, excluded = provenance.commit_entries(root, commit)
+            self.assertIn(ignore, approved)
+            self.assertEqual(excluded, [legacy])
+            provenance.export_candidate(root, commit, exported)
+            self.assertEqual(list((exported / "assets").iterdir()), [exported / ignore])
+            self.assertEqual(provenance.candidate_snapshot(exported)["origin"], "export-exact")
 
     def test_exact_nested_export_includes_sources_excludes_personal_paths_and_tracks_drift(self):
         with tempfile.TemporaryDirectory() as tmp:

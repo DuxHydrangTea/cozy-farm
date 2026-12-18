@@ -8,6 +8,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 NESTED_ODIN = ("src", "cozy_farm")
+LOCAL_ASSET_IGNORE_PATH = "assets/.gitignore"
 ROOT_COMPAT_ODIN = frozenset({"main.odin", "odin_test_forwarders.odin"})
 NESTED_ENTRY = "/".join((*NESTED_ODIN, "main.odin"))
 _ODIN_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,95}\.odin")

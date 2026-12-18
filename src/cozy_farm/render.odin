@@ -276,6 +276,7 @@ art_crop_fruit :: proc(x,y: f32, fill: rl.Color, crop: Crop) {
 }
 
 art_player_avatar :: proc(g: ^Game, elapsed: f32) {
+    if player_character_draw(g,elapsed) {return}
     x, y := g.player.x, g.player.y
     phase: f32
     if g.is_walking { phase = math.sin(elapsed*13) }
