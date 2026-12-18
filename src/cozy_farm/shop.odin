@@ -291,14 +291,14 @@ Trade_Menu :: struct {
     rows: [len(ITEM_NAMES)]Trade_Row,
     count: int,
 }
-Trade_Row_Kind :: enum { None, Item, Beast, Upgrade, Unlock_Preview, Recipe_Preview, Special, Alternate_Recipe }
+Trade_Row_Kind :: enum { None, Item, Beast, Upgrade, Unlock_Preview, Recipe_Preview, Special, Alternate_Recipe, Courier_Deed }
 Trade_Row_Key :: struct { kind: Trade_Row_Kind, item: Item, beast: Beast, level: int }
 Trade_Receipt_Kind :: enum {None, Buy, Sell, Stock, Craft, Upgrade, Barter, Seed_Bundle, Buyback}
 Trade_Receipt :: struct {
     kind: Trade_Receipt_Kind,
     item: Item,
     beast,blocked_species: Beast,
-    count, unit, total, stock, level: int,
+    count, unit, total, stock, level, sponsor_units: int,
 }
 Trade_Market_Filter :: enum { All,Harvest,Pen,Prepared }
 Trade_View :: struct {
@@ -677,6 +677,8 @@ trade_menu :: proc(g:^Game,want:=1,filter:=Trade_Market_Filter.All,surplus_only:
             unlocked:=trade_upgrade_unlocks(g.level+1)
             trade_push(&m,{fmt.ctprintf("Level %d unlocks | %d plots",unlocked.level,unlocked.plots),
                 trade_unlock_names(unlocked),.None,.None,"Preview",nil,1,nil,.Standard})
+            deed:=courier_deed_quote(g)
+            if deed.item!=.None {trade_push(&m,courier_deed_row(deed))}
         }
     case .Recipes, .Processor:
         m.title="Farm Workshop"; m.flavor="Make goods here and sell them at the Harvest Exchange."
@@ -770,7 +772,7 @@ trade_row_key :: proc(panel:Panel,menu:^Trade_Menu,index,level:int) -> Trade_Row
     row:=menu.rows[index]
     #partial switch panel {
     case .Animals: return {kind=.Beast,beast=row.beast}
-    case .Tools: return {kind=.Upgrade if index==0 else .Unlock_Preview,level=level}
+    case .Tools: return {kind=.Courier_Deed if row.item!=.None else (.Upgrade if index==0 else .Unlock_Preview),item=row.item,level=level}
     case .Recipes: return {kind=.Special if index==0 else .Recipe_Preview,item=row.item}
     case .Processor: return {kind=.Alternate_Recipe if row.variant!=.Standard else .Item,item=row.item}
     case .Seeds,.Market: return {kind=.Item,item=row.item}
@@ -854,7 +856,11 @@ trade_activate_receipt :: proc(g:^Game,row:Trade_Row) -> Trade_Receipt {
         if !sell(g,row.item,row.count) { return {} }
         r.kind=.Sell
     case .Tools:
-        if !upgrade(g) { return {} }
+        if row.item!=.None {
+            q:=courier_deed_quote(g)
+            if !courier_deed_buy(g,row.item) {return {}}
+            r.sponsor_units=q.order_units
+        } else if !upgrade(g) { return {} }
         r.kind=.Upgrade
         r.stock=plot_capacity(g.level)
         r.level=g.level
@@ -879,7 +885,9 @@ trade_receipt_label :: proc(r:Trade_Receipt) -> cstring {
     case .None: return nil
     case .Craft: return fmt.ctprintf("Crafted %d x %s | In bag: %d",r.count,item_name(r.item),r.stock)
     case .Stock: return fmt.ctprintf("Bought %s | Cost %d g | %d in pen",beast_name(r.beast),abs(r.total),r.stock)
-    case .Upgrade: return fmt.ctprintf("Farm level %d | Cost %d g | %d plots",r.level,abs(r.total),r.stock)
+    case .Upgrade:
+        if r.sponsor_units>0 {return fmt.ctprintf("Farm level %d | Cost %d g | Courier used",r.level,abs(r.total))}
+        return fmt.ctprintf("Farm level %d | Cost %d g | %d plots",r.level,abs(r.total),r.stock)
     case .Buyback: return fmt.ctprintf("Bought back %d %s | %d g",r.count,item_name(r.item),abs(r.total))
     case .Seed_Bundle: return fmt.ctprintf("Bought 3 wheat seeds + 2 %s | %d g",item_name(r.item),abs(r.total))
     case .Barter: return fmt.ctprintf("Exchanged 2 wheat for 1 seed | In bag: %d seeds",r.stock)
@@ -998,13 +1006,21 @@ shop_update :: proc(g:^Game) -> (receipt:Trade_Receipt) {
     return trade_dispatch(g,&trade_view,&m,shown,want,click,enter_pressed,enter_down,mouse_row)
 }
 
-trade_draw_row :: proc(row:Trade_Row,r:rl.Rectangle,focused:bool,barter_vi:bool,wheat:int,bundle:Seed_Bundle_Offer,vi:bool) {
+trade_draw_row :: proc(row:Trade_Row,r:rl.Rectangle,focused:bool,barter_vi:bool,wheat:int,bundle:Seed_Bundle_Offer,deed:Courier_Deed,vi:bool) {
     hot:=rl.CheckCollisionPointRec(rl.GetMousePosition(),r)
     color:=rl.Color{231,219,186,255}
     if (hot || focused) && row.reason=="" { color={227,207,151,255} }
     if focused { rl.DrawRectangleRounded({r.x-2,r.y-2,r.width+4,r.height+4},0.2,7,TRADE_PINE) }
     rl.DrawRectangleRounded(r,0.2,7,color)
     rails:=trade_copy_rails(r)
+    if vi && deed.item!=.None {
+        title:=fmt.tprintf("Mở rộng cùng đơn giao | Bớt %d xu",deed.discount)
+        field_draft_text(true,"",title,rails.left,r.y+7,f32(rails.title),17,TRADE_INK)
+        field_draft_text(true,"",courier_deed_requirements(deed,true),rails.left,r.y+28,f32(rails.detail),14,TRADE_INK)
+        action:=fmt.tprintf("Mở rộng | %d xu",deed.price) if row.reason=="" else trade_refusal_vi(row.reason)
+        field_draft_text(true,"",action,rails.right-f32(rails.action),r.y+7,f32(rails.action),14,TRADE_PINE)
+        return
+    }
     if vi && row.variant==.Egg_Free {
         field_draft_text(true,"","Phô mai không trứng | Cấp 2",rails.left,r.y+7,f32(rails.title),17,TRADE_INK)
         detail:=fmt.tprintf("%d sữa cho %d mẻ",row.count*2,row.count)
@@ -1167,7 +1183,8 @@ shop_draw :: proc(g:^Game) {
         row:=m.rows[i+offset]
         row.detail=trade_device_detail(row.detail,use_pad)
         trade_draw_row(row,trade_row_rect(r,i),focused,g.vi_ui && g.panel==.Seeds && row.item==.Wheat,g.inv[.Wheat],
-            seed_bundle_offer(g) if g.vi_ui && g.panel==.Seeds && row.item==.None else Seed_Bundle_Offer{},g.vi_ui)
+            seed_bundle_offer(g) if g.vi_ui && g.panel==.Seeds && row.item==.None else Seed_Bundle_Offer{},
+            courier_deed_quote(g) if g.vi_ui && g.panel==.Tools && row.item!=.None else Courier_Deed{},g.vi_ui)
     }
     if m.count==0 {
         empty:cstring="No produce to sell. Harvest something first."
@@ -1688,6 +1705,7 @@ trade_tests :: proc() {
     test_livestock_payback()
     test_market_surplus_mode()
     test_market_buyback()
+    test_courier_deed()
     test_seed_barter()
     test_seed_bundle()
     trade_receipt_tests()

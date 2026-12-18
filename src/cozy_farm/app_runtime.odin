@@ -404,6 +404,7 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
             before:=log_probe(g)
             receipt:=shop_update(g)
             log_change(s,before,.Trade)
+            if receipt.sponsor_units>0 {log_courier_delivery(s,{item=receipt.item,amount=receipt.sponsor_units})}
             log_stock_arrival(s,receipt)
         }
         return
