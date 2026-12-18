@@ -64,10 +64,12 @@ Do not slice them on the assumption that each asset is one terrain cell.
 
 `src/cozy_farm/terrain_tile_grid.odin` converts compact atlas cells to source
 rectangles and translates between terrain cells and world coordinates.
-Each future map supplies its own world-space origin and scale; for example,
-a 32-world-unit cell uses 2 world units per source pixel. Pixel-art tile
-textures should use point filtering. Camera zoom still determines how many
-screen pixels those world units occupy.
+The shared Farm and Town configuration in `src/cozy_farm/terrain_map_grid.odin`
+uses a 32-world-unit cell at origin (0, 0). The existing 1600 x 1000 maps
+contain 50 columns and 32 rows, with only 8 world units (4 source pixels)
+drawn from the final row. There is no stretching at the map edge.
+Pixel-art tile textures should use point filtering. Camera zoom still
+determines how many screen pixels those world units occupy.
 
 This is groundwork only: the existing procedural terrain remains in place.
 Do not use the terrain grid to snap old save positions, collision shapes,
