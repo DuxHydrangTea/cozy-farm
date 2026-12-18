@@ -43,9 +43,11 @@ options_activate :: proc(s:^Session,i:int) {
 preferences_rect :: proc()->rl.Rectangle {return {f32(rl.GetScreenWidth()-716)/2,f32(rl.GetScreenHeight()-510)/2,716,510}}
 options_row :: proc(r:rl.Rectangle,i:int)->rl.Rectangle {return {r.x+24,r.y+93+42*f32(i),r.width-48,37}}
 options_update :: proc(s:^Session) {
+    if rl.IsKeyPressed(.V) || pad_press(.RIGHT_FACE_UP) {tool_audio_toggle(&s.tool_audio);return}
     if frame_mouse_pressed(.LEFT) {
         p:=rl.GetMousePosition();r:=preferences_rect()
         if rl.CheckCollisionPointRec(p,read_panel_close_rect(r)) {options_close(s);return}
+        if rl.CheckCollisionPointRec(p,tool_audio_chip_rect(r)) {tool_audio_toggle(&s.tool_audio);return}
         for i in 0..<OPTIONS_COUNT {
             if rl.CheckCollisionPointRec(p,options_row(r,i)) {s.options_index=i;options_activate(s,i);return}
         }
@@ -86,6 +88,11 @@ options_draw :: proc(s:^Session) {
     locale_ui_text(vi,"FARM PREFERENCES","TÙY CHỌN NÔNG TRẠI",x+24,y+18,27,text)
     locale_ui_text(vi,"Independent of farm progress / also keeps hotbar layout","Lưu riêng với tiến độ và giữ bố cục thanh thao tác.",x+24,y+63,16,text)
     read_panel_dismiss_art(read_panel_close_rect(r),rl.GetMousePosition(),contrast)
+    tone:=tool_audio_chip_rect(r)
+    tone_en,tone_vi:=tool_audio_chip_copy(&s.tool_audio)
+    tone_fill,tone_ink:=options_row_palette(s.tool_audio.enabled && !s.tool_audio.failed,contrast)
+    art_round(tone.x,tone.y,tone.width,tone.height,0.23,tone_fill)
+    locale_ui_text(vi,tone_en,tone_vi,i32(tone.x)+12,i32(tone.y)+5,14,tone_ink)
     english:=[OPTIONS_COUNT]cstring{"Reduced movement","Broader camera","High contrast","Frame timing","Interface language / Tiếng Việt","Save options on this computer","Undo changes from this visit"}
     viet:=[OPTIONS_COUNT]string{"Giảm chuyển động","Góc nhìn rộng","Tương phản cao","Thời gian khung hình","Ngôn ngữ giao diện","Lưu tùy chọn trên máy này","Hoàn tác thay đổi lần này"}
     enabled:=[4]bool{s.reduced_motion,s.overview,s.game.high_contrast,s.diagnostics}
@@ -112,7 +119,7 @@ options_draw :: proc(s:^Session) {
             locale_ui_text(vi,"[X] No edits","[X] Chưa đổi",xx+489,yy+5,15,ink)
         }
     }
-    locale_ui_text(vi,"Some panels and item names remain in English.","Một số bảng và tên vật phẩm vẫn dùng tiếng Anh.",x+24,y+390,16,text)
+    locale_ui_text(vi,"Tool sound applies only to this session.","Âm dụng cụ chỉ áp dụng trong phiên này.",x+24,y+390,16,text)
     locale_ui_text(vi,options_status_text(s),locale_preferences_status(s),x+24,y+421,15,text)
     locale_ui_text(vi,"Arrows / D-pad / Home-End: select   Enter / A: apply   F4 / Esc / B: back",
         "Mũi tên / Home-End: chọn   Enter / A: dùng   F4 / Esc / B: quay lại",x+24,y+462,14,text)

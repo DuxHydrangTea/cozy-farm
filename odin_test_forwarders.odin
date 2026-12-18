@@ -182,6 +182,9 @@ terrain_tile_grid_headless_test :: proc(t:^testing.T) {game.terrain_tile_grid_he
 test_frame_pacer_label :: proc(t:^testing.T) {game.test_frame_pacer_label(t)}
 
 @(test)
+tool_audio_opt_in_test :: proc(t:^testing.T) {game.tool_audio_opt_in_test(t)}
+
+@(test)
 trade_menu_device_copy_test :: proc(t:^testing.T) {game.trade_menu_device_copy_test(t)}
 
 @(test)
