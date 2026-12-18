@@ -143,7 +143,23 @@ farm_batch_targets :: proc(g: ^Game, index: int, item: Item) -> (action: Farm_Pl
         if item == .Wheat_Seed && !has(g,item,1) && emergency_seed_available(g) do return
     }
     tiles, count = nearby_plots(g, index, item, action)
+    if action==.Harvest {
+        crop:=farm_harvest_filter(g.plots[index],item)
+        if crop!=.None {
+            keep:=0
+            for i in tiles[:count] {
+                if g.plots[i].crop==crop {tiles[keep]=i;keep+=1}
+            }
+            for i in keep..<count {tiles[i]=0}
+            count=keep
+        }
+    }
     return
+}
+
+farm_harvest_filter :: proc(focus:Plot,item:Item)->Crop {
+    crop:=seed_crop(item)
+    return crop if crop!=.None && crop==focus.crop && focus.growth>=1 else .None
 }
 
 farm_apply_batch :: proc(g: ^Game, index: int, item: Item) -> bool {
@@ -379,6 +395,11 @@ farm_batch_preview :: proc(g: ^Game, index: int, item: Item) -> cstring {
         harvest, fits := farm_batch_yield(g,tiles[:count])
         if !fits do return farm_batch_room_hint(g,harvest)
         seeds:=farm_batch_seed_bonus(g,tiles[:count])
+        crop:=farm_harvest_filter(g.plots[index],item)
+        if crop!=.None {
+            if seeds>0 {return fmt.ctprintf("Shift+E %s x%d | +%d seed",item_name(crop_produce(crop)),count,seeds)}
+            return fmt.ctprintf("Shift+E Harvest only %s x%d",item_name(crop_produce(crop)),count)
+        }
         if seeds>0 {return fmt.ctprintf("Shift+E Harvest %d | +%d wheat seed",count,seeds)}
         return rl.TextFormat("Shift+E  Harvest %d plots", c.int(count))
     case .Fertilize:
