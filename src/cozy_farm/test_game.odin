@@ -82,6 +82,7 @@ test_game :: proc() {
     test_favor_track()
     test_hud_neighbor_prompt()
     test_town_wayfinding()
+    test_town_stall_art()
     test_town_bench()
     test_neighbor_evening_route()
     test_neighbor_order_marker()

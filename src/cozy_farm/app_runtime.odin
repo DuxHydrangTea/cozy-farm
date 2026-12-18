@@ -56,7 +56,9 @@ run_game :: proc(options:Options,started:^bool=nil) -> Save_Status {
         rain_impact_assets_open()
         seasonal_flowers_assets_open()
         town_bench_assets_open()
+        _=town_stall_assets_open()
     }
+    defer town_stall_assets_close()
     defer town_bench_assets_close()
     defer seasonal_flowers_assets_close()
     defer rain_impact_assets_close()

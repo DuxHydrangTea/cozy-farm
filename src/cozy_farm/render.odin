@@ -560,12 +560,9 @@ art_town_scene :: proc(g: ^Game, t: f32,view:Draw_View={}) {
         art_dot(x-8,411,2.4,art_cream)
         art_dot(x+6,412,2.4,art_gold)
     }
-    labels := [5]cstring{"SEED SHOP","LIVESTOCK","TOOLS & LAND","HARVEST MARKET","RECIPE STALL"}
-    accents := [5]rl.Color{art_leaf,art_gold,art_clay,art_umber,{129,145,95,255}}
     for p,i in STALL_POS {
         if !art_stall_visible(p,view) {continue}
-        art_stall(p.x,p.y,accents[i],labels[i],g.high_contrast)
-        scenery_shop_badge(p,i)
+        town_stall_object(p,i,g.high_contrast)
     }
     art_gate(GATE_TOWN.x,GATE_TOWN.y,"TO FARM",-1,g.high_contrast)
     town_waypost_draw(g,view)
