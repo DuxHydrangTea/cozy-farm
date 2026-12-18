@@ -56,13 +56,23 @@ farm_gate_forecast_draw :: proc(g:^Game,camera:rl.Camera2D,clean:bool) {
     // A floating observation beside the exit, not another interactable.
     p:=rl.GetWorldToScreen2D(GATE_FARM,camera)
     if p.x<0 || p.x>w || p.y<0 || p.y>h {return}
-    x:=clamp(p.x-115,8,w-181)
-    y:=clamp(p.y+48,118,h-111)
+    fest:=farm_gate_festival(g,f.shown)
+    width:=f32(201 if fest.shown else 173)
+    extra:=f32(24 if fest.shown else 0)
+    x:=clamp(p.x-115,8,w-width-8)
+    y:=clamp(p.y+48,118,h-111-extra)
     ink:=SCENERY_HC_WHITE if g.high_contrast else art_cream
-    art_info_card(x,y,173,34,g.high_contrast)
+    art_info_card(x,y,width,34+extra,g.high_contrast)
     farm_gate_forecast_icon(f,x+13,y+17,ink)
     en,vi:=farm_gate_forecast_copy(f)
     locale_ui_text(g.vi_ui,en,vi,i32(x)+25,i32(y)+(4 if g.vi_ui else 7),14,ink)
+    if fest.shown {
+        en_fest,vi_fest:=farm_gate_festival_copy(fest)
+        fx,fy:=x+13,y+39
+        art_line(fx-3,fy-6,fx-3,fy+6,1.6,ink)
+        rl.DrawTriangle({fx-3,fy-6},{fx-3,fy+1},{fx+6,fy-2},ink)
+        locale_ui_text(g.vi_ui,en_fest,vi_fest,i32(x)+25,i32(y)+(29 if g.vi_ui else 33),13,ink)
+    }
 }
 
 test_farm_gate_forecast_ambience :: proc(t:^testing.T) {

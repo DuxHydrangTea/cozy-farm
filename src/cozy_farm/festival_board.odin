@@ -244,6 +244,8 @@ capture_festival :: proc(o:Options) {
     s.camera=fit_camera(s.game.player,s.game.player,1)
     festival_visit_pump(&s);festival_visit_pump(&s)
     qa_render_panel(&s,"qa-festival-farm-route-vi.png")
+    s.game.panel=.None
+    qa_render_panel(&s,"qa-festival-gate-open-vi.png")
     festival_pin_plaza(&s.game);quest_open_map(&s.game)
     qa_render_panel(&s,"qa-festival-map-pin-vi.png")
     capture_quest_delivery_edges()

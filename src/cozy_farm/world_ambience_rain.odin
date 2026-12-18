@@ -61,6 +61,7 @@ world_ambience_headless_test :: proc(t:^testing.T) {
     test_world_cloud_shadow(t)
     test_world_autumn_wind(t)
     test_farm_gate_forecast_ambience(t)
+    test_farm_gate_festival(t)
     test_pond_firefly_ambience(t)
     test_seasonal_flower_ambience(t)
     test_studio_scenic_tip(t)
