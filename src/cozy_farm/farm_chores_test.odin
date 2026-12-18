@@ -241,6 +241,7 @@ test_farm_chores_ui :: proc(o:Options) {
     test_require(s.game.plots[10].crop==.None && s.game.inv[.Wheat]==INV_LIMIT &&
         s.chores.marker.target.kind==.None && s.game.guide.pin==.Field,
         "only real gameplay changes stock and automatically removes a now-invalid marker")
+    test_farm_transplant_ui()
     fmt.println("QA_TEST_PASS")
 }
 

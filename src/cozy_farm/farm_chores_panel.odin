@@ -41,6 +41,7 @@ farm_chores_entry :: proc(s:^Session)->bool {
        !(frame_mouse_pressed(.LEFT) &&
        rl.CheckCollisionPointRec(rl.GetMousePosition(),farm_chores_chip(log_panel_rect()))) {return false}
     s.game.panel=.Farm_Chores
+    farm_transplant_cancel(s)
     if s.chores.pen==.None {s.chores.pen=.Chicken}
     return true
 }
@@ -60,6 +61,12 @@ farm_chores_input :: proc(s:^Session) {
     r:=farm_chores_rect()
     point:=rl.GetMousePosition()
     click:=frame_mouse_pressed(.LEFT)
+    if d.transplant.active {farm_transplant_input(s,r,point,click);return}
+    if rl.IsKeyPressed(.G) || pad_press(.LEFT_TRIGGER_2) ||
+        (click && rl.CheckCollisionPointRec(point,farm_transplant_button(r))) {
+        _=farm_transplant_begin(s)
+        return
+    }
     if ui_back() || rl.IsKeyPressed(.H) || rl.IsKeyPressed(.L) || pad_press(.MIDDLE_LEFT) ||
        (click && rl.CheckCollisionPointRec(point,log_x(r))) {
         s.game.panel=.Ledger
@@ -398,8 +405,12 @@ farm_chores_draw :: proc(s:^Session) {
     }
     farm_chores_sidebar(g,r,&v,d.filter==.Pens,ink,card)
     art_round(x+22,y+355,840,111,0.10,card)
+    if d.transplant.active {farm_transplant_draw(s,r,ink,pad);return}
     if d.filter==.Pens {farm_chores_pen_detail(g,r,&v,d.pen,ink)}
     else {farm_chores_plot_detail(g,r,&v,d,ink)}
+    move_ok:=farm_transplant_proposal(s).active
+    farm_chores_button(g,farm_transplant_button(r),"Move crop / LT" if pad else "Move crop / G",
+        "Dời cây / LT" if pad else "Dời cây / G",false,move_ok)
     m:=farm_chores_selected_marker(g,d)
     marking:=m.target.kind!=.None
     en="Mark temporarily / A" if pad else "Mark temporarily / Enter"

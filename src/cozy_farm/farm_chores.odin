@@ -3,7 +3,7 @@ package cozy_farm_runtime
 import rl "vendor:raylib"
 
 // Session-only survey. Stable plot ordinals are the production grid IDs, not
-// positions in a filtered list. The board never calls a farm/storage action.
+// positions in a filtered list. Collection and storage still happen in the world.
 Farm_Chore_Filter :: enum {All, Ready, Growing, Blocked, Pens}
 Farm_Chore_Plot_State :: enum {Locked, Empty, Growing, Ready, Blocked}
 Farm_Chore_Plot :: struct {
@@ -14,7 +14,7 @@ Farm_Chore_Plot :: struct {
     day,second:int,
 }
 Farm_Chore_Marker :: struct {target:Target,crop:Crop}
-Farm_Chores :: struct {filter:Farm_Chore_Filter, plot:int, pen:Beast, marker:Farm_Chore_Marker}
+Farm_Chores :: struct {filter:Farm_Chore_Filter, plot:int, pen:Beast, marker:Farm_Chore_Marker,transplant:Farm_Transplant}
 Farm_Chore_Stock :: struct {ready,room,collectible:int}
 Farm_Chore_Survey :: struct {
     plots:[36]Farm_Chore_Plot,
@@ -203,6 +203,7 @@ farm_chores_marker_point :: proc(g:^Game,m:Farm_Chore_Marker)->(rl.Vector2,bool)
 }
 
 farm_chores_prune :: proc(s:^Session) {
+    if s.game.panel!=.Farm_Chores {farm_transplant_cancel(s)}
     if s.chores.marker.target.kind==.None {return}
     if _,valid:=farm_chores_marker_point(&s.game,s.chores.marker);!valid {s.chores.marker={}}
 }
