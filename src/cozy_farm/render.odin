@@ -824,6 +824,7 @@ render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock
         scenery_daylight(light)
     }
     art_lanterns(g,camera,elapsed,light)
+    farm_gate_forecast_draw(g,camera,clean)
     if !clean {farm_world_player_identity(g,camera)}
     if !clean && !precision {art_pointer_marker(g,camera,hover,foot,reachable)}
 
