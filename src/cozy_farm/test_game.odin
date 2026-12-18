@@ -58,6 +58,7 @@ test_game :: proc() {
     test_farm_livestock_sheep()
     test_farm_bee_sprite()
     test_farm_feed_trough()
+    test_farm_care_hay()
     test_scenery_town_view()
     test_focus_farm_action()
     test_focus_town_action()

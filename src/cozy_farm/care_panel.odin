@@ -104,7 +104,11 @@ care_draw :: proc(s:^Session) {
     rl.DrawRectangleRounded({r.x+26,r.y+297,776,143},0.13,8,BAG_SOFT)
     locale_ui_text(g.vi_ui,care_location_line(beast),care_location_line_vi(beast),x+44,y+306,17,BAG_INK)
     locale_ui_text(g.vi_ui,care_date_line(g,status),care_date_line_vi(status,g.day==LAST_PLAYABLE_DAY),x+44,y+330,15,BAG_DEEP)
-    locale_ui_text(g.vi_ui,care_feed_line(g,beast),care_feed_line_vi(g,beast),x+44,y+350,15,BAG_DEEP)
+    feed_en,feed_vi:=care_feed_line(g,beast),care_feed_line_vi(g,beast)
+    if farm_care_hay_draw({f32(x+44),f32(y+349)},status,g.high_contrast) {
+        field_draft_text(g.vi_ui,string(feed_en),feed_vi,f32(x+44+CARE_HAY_LABEL_GAP),f32(y+350),
+            f32(CARE_HAY_LABEL_RAIL-CARE_HAY_LABEL_GAP),15,BAG_DEEP)
+    } else {locale_ui_text(g.vi_ui,feed_en,feed_vi,x+44,y+350,15,BAG_DEEP)}
     favorite:=care_favorite_feed_copy(care_favorite_feed(g,beast),g.vi_ui)
     if favorite!="" {field_draft_text(g.vi_ui,favorite,favorite,f32(x+44),f32(y+369),735,14,BAG_INK)}
     batch:=care_batch_disposition(g,beast,selected_item(g))
@@ -151,6 +155,8 @@ test_care_ui :: proc(o:Options) {
 capture_care :: proc(o:Options) {
     init_screen(o,true)
     defer rl.CloseWindow()
+    if o.qa_livestock_assets {fmt.printf("QA_CARE_HAY=%v\n",farm_care_hay_assets_open())}
+    defer farm_care_hay_assets_close()
     g:=new_game();g.level=3;g.clock=449;g.day=12
     g.animals[0]={.Chicken,0,1};g.animals[1]={.Chicken,0,0};g.animals[2]={.Duck,57,0.25};g.animals[3]={.Cow,0,0.6}
     g.inv[.Wheat]=5;g.inv[.Melon]=4;g.inv[.Berry]=2
@@ -170,6 +176,12 @@ capture_care :: proc(o:Options) {
     s.care_index=1
     qa_render_panel(&s,"qa-care-vi-partial.png")
     capture_rehome_panels(&s)
+    if o.qa_livestock_assets {
+        s.rehome={}
+        s.game.panel=.Animal_Care
+        s.game.high_contrast=true
+        qa_render_panel(&s,"qa-care-contrast.png")
+    }
 }
 
 
