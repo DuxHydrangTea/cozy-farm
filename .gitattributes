@@ -1,0 +1,5 @@
+# Migration release gates verify the historical fixtures byte-for-byte.
+tools/fixtures/qa-migration-v1.json -text
+tools/fixtures/qa-migration-v2.json -text
+tools/fixtures/qa-migration-v3.json -text
+tools/fixtures/qa-migration-v4.json -text

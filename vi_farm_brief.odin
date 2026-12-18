@@ -59,16 +59,8 @@ vi_farm_next_crop :: proc(calendar: ^Planting_Calendar) -> (best: Crop) {
 vi_feed_ready :: proc(g: ^Game) -> (beast: Beast, count: int) {
     for candidate in Beast {
         if candidate==.None || g.level<beast_unlock(candidate) do continue
-        hungry := 0
-        for a in g.animals {
-            if a.kind==candidate && a.feed<=0 && a.progress<1 do hungry+=1
-        }
-        if hungry<=0 do continue
-        food := 0
-        for item in animal_food_choices(candidate,.None) {
-            if item!=.None do food+=g.inv[item]
-        }
-        if food>0 do return candidate,min(food,hungry)
+        plan:=care_feed_plan(g,candidate)
+        if plan.supplied>0 do return candidate,plan.supplied
     }
     return
 }
@@ -129,6 +121,22 @@ test_vi_farm_brief :: proc() {
     test_require(strings.contains(lines[1],"sản phẩm"),
         "vi farm brief prioritizes collectable animal product")
     test_vi_farm_brief_blocked()
+    test_vi_feed_excludes_paid_and_pickup()
+}
+
+test_vi_feed_excludes_paid_and_pickup :: proc() {
+    g:=Game{day=1,level=2}
+    g.inv[.Wheat]=3
+    g.animals[0]={kind=.Chicken,progress=0.9999}
+    g.animals[1]={kind=.Duck,progress=1}
+    g.animals[2]={kind=.Duck}
+    beast,count:=vi_feed_ready(&g)
+    test_require(beast==.None && count==0,
+        "Vietnamese brief offers no feeding for a paid bird or a pen queued to collect")
+    g.animals[3]={kind=.Cow,progress=0.999}
+    beast,count=vi_feed_ready(&g)
+    test_require(beast==.Cow && count==1 && g.inv[.Wheat]==3,
+        "Vietnamese brief chooses a truly hungry pen without spending the quote")
 }
 
 test_vi_farm_brief_blocked :: proc() {

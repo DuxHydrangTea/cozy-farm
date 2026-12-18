@@ -62,11 +62,21 @@ def repository(root: Path) -> Path:
     return candidate
 
 
+def qa_results_directory(root: Path) -> Path:
+    """Only a real repository's qa-results directory may hold QA child data."""
+    expected = root.resolve() / "qa-results"
+    try:
+        actual = expected.resolve()
+    except (OSError, RuntimeError) as exc:
+        raise ScopeError("QA result root cannot be resolved safely") from exc
+    if actual != expected or (expected.exists() and not expected.is_dir()):
+        raise ScopeError("QA result root must be the real qa-results directory, not a link or junction")
+    return expected
+
+
 def coordination_path(root: Path) -> Path:
     repo = repository(root)
-    results = (repo / "qa-results").resolve()
-    if results.parent != repo:
-        raise ScopeError("QA coordination directory cannot point outside the repository")
+    results = qa_results_directory(repo)
     nightly = results / "overnight-r10"
     base = nightly / "qa-results" if nightly.is_dir() else results
     path = (base / ".cozy-qa-coordination").resolve()
@@ -203,10 +213,11 @@ def lease(root: Path, role: str, *, test_directory: Path | None = None) -> Itera
 
 
 def check_child_scope(root: Path, command: list[str], cwd: Path) -> None:
-    working = cwd.resolve()
-    results = (root / "qa-results").resolve()
-    if results.parent != root:
-        raise ScopeError("QA result root cannot point outside the candidate")
+    canonical = Path(os.path.abspath(cwd))
+    working = canonical.resolve()
+    results = qa_results_directory(root)
+    if working != canonical:
+        raise ScopeError("QA child working directory must not traverse a link or junction")
     if working.is_relative_to(results) and working != results:
         return
     executable = Path(command[0]).name.lower()

@@ -154,7 +154,8 @@ animal_reason :: proc(g:^Game, beast:Beast) -> string {
     price := animal_price(beast)
     if price<=0 { return "Not a valid animal order" }
     if g.level<beast_unlock(beast) { return "Upgrade your farm first" }
-    if !animal_can_add(g,beast) { return "No room in the enclosure" }
+    if beast_count(g,beast)>=beast_capacity(g.level) {return "No room in the enclosure"}
+    if beast_count(g,.None)==0 {return "Farm animal cap reached (20)"}
     if g.coins<price { return "Not enough coins" }
     return ""
 }

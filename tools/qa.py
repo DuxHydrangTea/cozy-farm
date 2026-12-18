@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -19,7 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from qa_guard import atomic_json, guarded, run_tracked, tracked_child
+from qa_guard import atomic_json, guarded, qa_results_directory, run_tracked, tracked_child
 
 ROOT = Path(__file__).resolve().parents[1]
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -51,7 +52,7 @@ PANEL_IMAGES = ("qa-shop.png", "qa-inventory.png", "qa-map.png")
 NIGHT_PANEL_IMAGES = ("qa-night-shop.png", "qa-night-help.png")
 RARE_BAG_IMAGES = ("qa-rare-bag.png",)
 DAYBOOK_IMAGES = ("qa-daybook.png", "qa-daybook-vi.png", "qa-daybook-filter-vi.png")
-DUSK_IMAGES = ("qa-dusk-review.png",)
+DUSK_IMAGES = ("qa-dusk-review.png", "qa-dusk-festival-vi.png", "qa-dusk-blocked-vi.png")
 PAUSE_IMAGES = ("qa-pause.png",)
 OVERNIGHT_PANEL_IMAGES = ("qa-calendar.png", "qa-save-health.png", "qa-calendar-planning-vi.png",
                           "qa-calendar-spring-vi.png", "qa-farm-batch-space.png")
@@ -95,6 +96,13 @@ CANONICAL_V4_SHA = "882911f7ed421113b30ee72ca17d70938f4aeceda3cd97580afad8d3f66f
 CANONICAL_V3_SHA = "9e3e39e50cf11c2967e44a31c1fc3b7710dc8076899ca0b4baf4d2d5c846e8ca"
 PROFILE_MARKER = b"COZY FARM ISOLATED PROFILE PAIR\n"
 CANONICAL_V2_SHA = "279335f691146bf2cda21edb46689252cb41ec7db5817391190faf233ccd9309"
+MIGRATION_FIXTURE_SHA = {
+    1: "56a2449a4766350a02545cad2a269f15de55e6e96fd48e4cf09cb073a605e481",
+    2: CANONICAL_V2_SHA,
+    3: CANONICAL_V3_SHA,
+    4: CANONICAL_V4_SHA,
+}
+
 LIGHTING_IMAGES = ("qa-dawn.png", "qa-noon.png", "qa-dusk.png", "qa-midnight.png")
 DUSK_CONFLICT_MARKER = b"COZY QA SLEEP REVIEW CONFLICT\n"
 BED_MARKER = b"COZY FARM ISOLATED BED SAVE\n"
@@ -823,12 +831,27 @@ def high_contrast_case(executable: Path, work: Path, size: tuple[int, int], time
     return dict(frame, image=name, elapsed_seconds=round(elapsed, 3))
 
 
+def migration_fixture(root: Path, version: int) -> bytes:
+    name = f"qa-migration-v{version}.json"
+    raw = (root / "tools" / "fixtures" / name).read_bytes()
+    expected = MIGRATION_FIXTURE_SHA[version]
+    if hashlib.sha256(raw).hexdigest() != expected:
+        if b"\r\n" in raw and hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest() == expected:
+            raise QAFailure(f"{name}: Windows CRLF modified the frozen fixture; refresh from the canonical Git checkout")
+        raise QAFailure(f"{name}: fixture bytes differ from the historical release SHA-256")
+    return raw
+
+
+def check_migration_fixtures(root: Path) -> dict:
+    for version in MIGRATION_FIXTURE_SHA:
+        migration_fixture(root, version)
+    return {"frozen_fixture_sha256": {f"V{version}": sha for version, sha in MIGRATION_FIXTURE_SHA.items()}}
+
+
 def migrate_v2_case(executable: Path, work: Path, timeout: float, *, save_schema: int = 3) -> dict:
     primary = work / "qa-migration-v2.json"
     backup = work / "qa-migration-v2.json.bak"
-    fixture = (ROOT / "tools" / "fixtures" / primary.name).read_bytes()
-    if hashlib.sha256(fixture).hexdigest() != CANONICAL_V2_SHA:
-        raise QAFailure("Portable V2 fixture does not match the official R9 QA bytes")
+    fixture = migration_fixture(ROOT, 2)
     prior = json.loads(fixture)
     if prior.get("version") != 2 or prior.get("farm", {}).get("coins") != 303:
         raise QAFailure("The synthetic V2 fixture does not match its schema and identity")
@@ -1118,9 +1141,7 @@ ORDER_LOGIC_MARKERS = (
 def migrate_v3_case(executable: Path, work: Path, timeout: float, *, save_schema: int = 4) -> dict:
     primary = work / "qa-migration-v3.json"
     backup = primary.with_name(primary.name + ".bak")
-    fixture = (ROOT / "tools" / "fixtures" / primary.name).read_bytes()
-    if hashlib.sha256(fixture).hexdigest() != CANONICAL_V3_SHA:
-        raise QAFailure("Portable V3 fixture does not match the official isolated R12 QA bytes")
+    fixture = migration_fixture(ROOT, 3)
     previous = json.loads(fixture)
     farm = previous.get("farm", {})
     if previous.get("version") != 3 or "order_claim_day" in farm or farm.get("day") != 3:
@@ -1276,9 +1297,7 @@ def verify_stash(farm: dict, expected: dict[str, int]) -> dict:
 def migrate_v4_case(executable: Path, work: Path, timeout: float) -> dict:
     primary = work / "qa-migration-v4.json"
     backup = primary.with_name(primary.name + ".bak")
-    fixture = (ROOT / "tools" / "fixtures" / primary.name).read_bytes()
-    if hashlib.sha256(fixture).hexdigest() != CANONICAL_V4_SHA:
-        raise QAFailure("Portable V4 fixture does not match the frozen isolated R18 migration bytes")
+    fixture = migration_fixture(ROOT, 4)
     previous = json.loads(fixture)
     earlier = previous.get("farm", {})
     if previous.get("version") != 4 or "stash" in earlier or earlier.get("order_claim_day") != 3:
@@ -3338,10 +3357,39 @@ def focused_gameplay(executable: Path, work: Path, timeout: float) -> dict:
     return {"reported_passes": len(PASS_LINE.findall(output)), "elapsed_seconds": round(elapsed, 3)}
 
 
+def compiler_for(override: Path | None) -> Path:
+    found = override if override is not None else shutil.which("odin")
+    if found is None:
+        raise QAFailure("Could not find Odin on PATH; pass --odin with the exact compiler location")
+    try:
+        path = Path(found).resolve(strict=True)
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise QAFailure(f"Odin compiler path is not accessible: {found}") from exc
+    if path.name.lower() not in {"odin", "odin.exe"} or not path.is_file():
+        raise QAFailure("--odin must name a regular Odin compiler called odin or odin.exe")
+    return path
+
+
+def executable_digest(executable: Path) -> str:
+    digest = hashlib.sha256()
+    with executable.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def verify_executable_digest(executable: Path, expected: str) -> dict:
+    actual = executable_digest(executable)
+    if actual != expected:
+        raise QAFailure("Game executable changed during QA; rebuild or retry against an unmodified binary")
+    return {"executable_sha256": actual, "unchanged_through_last_case": True}
+
+
 def run_focused(run: Path, args: argparse.Namespace) -> int:
     executable = args.exe.resolve() if args.exe else None
     summary = {"focused": True, "scope": "diagnostic", "release_eligible": False, "timestamp_utc": run.name,
                "requested_suites": list(dict.fromkeys(args.focused)), "cases": {}}
+    initial_digest = executable_digest(executable) if executable is not None else None
     ok = True
     for name in summary["requested_suites"]:
         if name == "gameplay":
@@ -3357,6 +3405,9 @@ def run_focused(run: Path, args: argparse.Namespace) -> int:
         else:
             case = negative_case
         ok = output_case(summary, name, run / name, case) and ok
+    if executable is not None:
+        ok = output_case(summary, "artifact-integrity", run / "artifact-integrity",
+                         lambda _work: verify_executable_digest(executable, initial_digest)) and ok
     summary["status"] = "pass" if ok else "fail"
     atomic_json(run / "diagnostic.json", summary)
     print(f"QA_DIAGNOSTIC=qa-results/{run.name}/diagnostic.json (not eligible for release)", flush=True)
@@ -3366,6 +3417,7 @@ def run_focused(run: Path, args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exe", type=Path, help="Test this existing game binary instead of building")
+    parser.add_argument("--odin", type=Path, help="Use this exact odin or odin.exe compiler instead of searching PATH")
     parser.add_argument("--extended", action="store_true",
                         help="Include demo save isolation, 300k-frame simulation, panorama/rain/snow")
     for number, help_text in QA_ROUND_HELP.items():
@@ -3410,7 +3462,9 @@ def main() -> int:
             parser.error("Graphical focused suites require --focused-graphics and prohibit --skip-visual")
     elif args.focused_graphics:
         parser.error("--focused-graphics requires --focused")
-    root = ROOT / "qa-results"
+    if args.odin is not None and (args.exe or args.focused or args.self_test):
+        parser.error("--odin applies only when QA builds a new game binary")
+    root = qa_results_directory(ROOT)
     root.mkdir(exist_ok=True)
     timestamp = args.run_id or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     if not re.fullmatch(r"[0-9]{8}T[0-9]{12}Z", timestamp):
@@ -3445,19 +3499,32 @@ def main() -> int:
     print(f"QA output: {run}", flush=True)
     executable = args.exe.resolve() if args.exe else run / ("cozy_farm.exe" if sys.platform == "win32" else "cozy_farm")
     geometry_ok = output_case(summary, "geometry-source", run / "geometry-source", audit_source)
+    if args.round4 and not output_case(summary, "migration-fixtures", run / "migration-fixtures",
+                                      lambda _work: check_migration_fixtures(ROOT)):
+        summary.update(status="fail", elapsed_seconds=round(time.perf_counter() - suite_start, 3))
+        atomic_json(run / "report.json", summary)
+        print(f"QA_REPORT=qa-results/{timestamp}/report.json", flush=True)
+        return 1
     build_started_at = utc_now()
     build_started = time.perf_counter()
     phase_started_at, phase_started = build_started_at, build_started
     try:
+        compiler_info = {}
         if not args.exe:
-            run_logged(["odin", "build", ".", f"-out:{executable}", "-o:speed"], ROOT, run / "build.log", args.timeout)
+            compiler = compiler_for(args.odin)
+            details, _ = run_logged([str(compiler), "version"], run, run / "compiler.log", args.timeout)
+            version = next((line.strip() for line in details.splitlines() if line.strip()), "")
+            if not version:
+                raise QAFailure("Odin did not report a compiler version (see compiler.log)")
+            compiler_info = {"compiler_path": str(compiler), "compiler_version": version, "compiler_log": "compiler.log"}
+            run_logged([str(compiler), "build", ".", f"-out:{executable}", "-o:speed"], ROOT, run / "build.log", args.timeout)
             if geometry_ok and source_inputs()[1] != summary["cases"]["geometry-source"]["source_sha256"]:
                 raise QAFailure("Odin sources changed during this build; rerun after the workspace is stable")
         if not executable.is_file():
             raise QAFailure(f"Game executable not found: {executable}")
         summary["cases"]["build"] = {
             "status": "pass", "built_now": not bool(args.exe),
-            "executable_sha256": hashlib.sha256(executable.read_bytes()).hexdigest(),
+            "executable_sha256": executable_digest(executable), **compiler_info,
             "started_at_utc": build_started_at, "case_seconds": round(time.perf_counter() - build_started, 3),
             "build_log": "build.log" if not args.exe else None,
             "compiled_source_sha256": summary["cases"]["geometry-source"].get("source_sha256") if not args.exe else None,
@@ -3615,7 +3682,7 @@ def main() -> int:
             def migration_case(work: Path) -> dict:
                 path = work / "qa-migration-v1.json"
                 backup = work / "qa-migration-v1.json.bak"
-                fixture = (ROOT / "tools" / "fixtures" / path.name).read_bytes()
+                fixture = migration_fixture(ROOT, 1)
                 try:
                     previous = json.loads(fixture)
                 except ValueError as exc:
@@ -3985,6 +4052,9 @@ def main() -> int:
             summary, "validator-negatives", run / "validator-negatives", negative_case,
         )
         ok = negative_ok and ok
+        integrity = output_case(summary, "artifact-integrity", run / "artifact-integrity",
+                                lambda _work: verify_executable_digest(executable, summary["cases"]["build"]["executable_sha256"]))
+        ok = integrity and ok
     except (QAFailure, OSError) as exc:
         phase = record_suite_failure(summary, exc, phase_started_at, time.perf_counter() - phase_started)
         print(f"FAIL {phase}: {exc}", file=sys.stderr)

@@ -52,7 +52,7 @@ farm_profile_animals :: proc(g: ^Game, s: ^Farm_Profile_Summary) {
         s.animals_housed += 1
         if a.progress>=1 {
             pen.ready += 1
-        } else if a.feed>0 {
+        } else if animal_ration_pending(a) {
             pen.producing += 1
         } else {
             pen.hungry += 1
@@ -98,6 +98,26 @@ test_farm_profile_summary :: proc() {
         g.inv==inv && g.plots==plots && g.animals==animals,
         "profile overview counts stacks without mutating its source game")
     test_farm_profile_global_capacity()
+    test_farm_profile_paid_and_capacity()
+}
+
+test_farm_profile_paid_and_capacity :: proc() {
+    g:=Game{day=1,level=4,coins=100_000}
+    g.animals[0]={kind=.Cow,progress=0.999}
+    g.animals[1]={kind=.Cow,progress=0.9999}
+    info:=farm_profile_summary(&g)
+    test_require(info.species[.Cow].hungry==1 && info.species[.Cow].producing==1,
+        "farm profile distinguishes an unpaid ration from an already paid legacy one")
+    g.animals={}
+    full:=[4]Beast{.Chicken,.Duck,.Cow,.Sheep}
+    for beast in full {
+        for _ in 0..<5 {_=add_animal(&g,beast)}
+    }
+    before:=g.coins
+    test_require(animal_reason(&g,.Chicken)=="No room in the enclosure" &&
+        animal_reason(&g,.Bee)=="Farm animal cap reached (20)" &&
+        !buy_animal(&g,.Bee) && g.coins==before && beast_count(&g,.Bee)==0,
+        "livestock shop separates a full pen from the shared farm cap without charging")
 }
 
 test_farm_profile_global_capacity :: proc() {

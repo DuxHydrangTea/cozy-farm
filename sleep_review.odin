@@ -1,11 +1,17 @@
 package cozy_farm
 import rl "vendor:raylib"
 import "core:fmt"
+import "core:strings"
+
+bedtime_festival_tomorrow :: proc(day:int)->bool {
+    if day<1 || day==max(int) {return false}
+    return (day+1)%DAYS_PER_SEASON==0
+}
 
 sleep_review_needed :: proc(g:^Game) -> bool {
     report:=farm_dusk_report(g)
     due,_:=quest_due_today(g)
-    return due>0 || report.plots_ready>0 || report.animals_ready>0
+    return due>0 || report.plots_ready>0 || report.animals_ready>0 || bedtime_festival_tomorrow(g.day)
 }
 start_sleep :: proc(g:^Game) {
     if !night(g.clock) {tell(g,"Come back after dusk to sleep.");return}
@@ -44,38 +50,126 @@ sleep_review_update :: proc(g:^Game) {
     if rl.CheckCollisionPointRec(pointer,stay) {g.panel=.None}
     else if rl.CheckCollisionPointRec(pointer,rest) {finish_sleep(g)}
 }
-dusk_eta_label :: proc(seconds:int) -> cstring {
-    if seconds<0 {return "none pending"}
-    if seconds==0 {return "ready now"}
-    return fmt.ctprintf("%d sec of daylight",seconds)
+Bedtime_Copy :: struct {
+    title, next_day, crop_ready, crop_next, animal_ready, animal_next, overnight, delivery, delivery_next, festival, stay, rest:string,
+    delivery_due: bool,
 }
+
+bedtime_eta :: proc(item:Item,seconds:int,vi:bool)->string {
+    if item==.None || seconds<0 {return "chưa có" if vi else "none pending"}
+    if vi {return fmt.tprintf("%s sau %d giây ban ngày",chest_vi_item(item),seconds)}
+    return fmt.tprintf("%s in %d daylight sec",item_name(item),seconds)
+}
+
+bedtime_copy :: proc(g:^Game)->(copy:Bedtime_Copy) {
+    report:=farm_dusk_report(g)
+    orders:=quest_due_reserve(g)
+    copy.delivery_due=orders.due>0
+    next:=g.day+1
+    vi:=g.vi_ui
+    crop_eta:=bedtime_eta(report.next_crop_item,report.next_crop_seconds,vi)
+    animal_eta:=bedtime_eta(report.next_animal_item,report.next_animal_seconds,vi)
+    first:="Mira" if orders.first==.Mira else "Theo" if orders.first==.Theo else ""
+    if vi {
+        copy.title="TRƯỚC KHI NGỦ"
+        copy.next_day=fmt.tprintf("Nay: ngày %d  |  Mai: ngày %d, %s, %s",
+            g.day,next,locale_farm_season(next),locale_hud_forecast(weather(next),false))
+        copy.crop_ready=fmt.tprintf("Cây chín: %d  |  Túi còn chỗ thu: %d",report.plots_ready,report.plots_collectible)
+        copy.crop_next=fmt.tprintf("Sắp chín: %s",crop_eta)
+        copy.animal_ready=fmt.tprintf("Sản phẩm sẵn: %d  |  Túi còn chỗ thu: %d",report.animals_ready,report.animals_collectible)
+        copy.animal_next=fmt.tprintf("Sản phẩm kế: %s",animal_eta)
+        copy.overnight="Cây chín và sản phẩm đã sẵn không mất qua đêm."
+        copy.delivery=fmt.tprintf("Tối nay hết hạn: %d đơn  |  Giao được: %d",orders.due,orders.ready) if orders.due>0 else "Không có đơn nào hết hạn tối nay."
+        if orders.due>0 {
+            copy.delivery_next=fmt.tprintf("Gặp %s trước. Giao xong rồi hãy ngủ.",first) if first!="" else
+                "Chưa đủ hàng trong túi hoặc chưa đủ chỗ đựng xu."
+        }
+        if bedtime_festival_tomorrow(g.day) {copy.festival="Mai có lễ hội ở đài phun nước thị trấn."}
+        copy.stay="Chơi tiếp   Esc / B";copy.rest="Đi ngủ   E / Enter / A"
+    } else {
+        copy.title="BEFORE YOU REST"
+        copy.next_day=fmt.tprintf("Today: day %d  |  Tomorrow: day %d, %s, %s",
+            g.day,next,season_name(season(next)),weather_name(next))
+        copy.crop_ready=fmt.tprintf("Ripe plots: %d  |  Bag room to harvest: %d",report.plots_ready,report.plots_collectible)
+        copy.crop_next=fmt.tprintf("Next crop: %s",crop_eta)
+        copy.animal_ready=fmt.tprintf("Ready products: %d  |  Bag room to collect: %d",report.animals_ready,report.animals_collectible)
+        copy.animal_next=fmt.tprintf("Next product: %s",animal_eta)
+        copy.overnight="Ripe crops and finished products will wait overnight."
+        copy.delivery=fmt.tprintf("Due tonight: %d deliveries  |  Can deliver: %d",orders.due,orders.ready) if orders.due>0 else
+            "No accepted deliveries expire tonight."
+        if orders.due>0 {
+            copy.delivery_next=fmt.tprintf("Start with %s. Deliver before going to sleep.",first) if first!="" else
+                "Bag stock or coin pouch room is not enough to deliver."
+        }
+        if bedtime_festival_tomorrow(g.day) {copy.festival="Tomorrow: seasonal festival at the Town fountain."}
+        copy.stay="Keep playing   Esc / B";copy.rest="Sleep   E / Enter / A"
+    }
+    return
+}
+
+bedtime_draw_text :: proc(vi:bool,txt:string,x,y,size:i32,ink:rl.Color) {
+    if vi {vi_draw(txt,x,y,size,ink)}
+    else {rl.DrawText(fmt.ctprintf("%s",txt),x,y,size,ink)}
+}
+
 sleep_review_draw :: proc(g:^Game) {
     r:=sleep_rect()
     x,y:=i32(r.x),i32(r.y)
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{22,30,23,164})
     rl.DrawRectangleRounded(r,0.08,12,BAG_CREAM)
-    rl.DrawText("BEFORE YOU REST",x+26,y+24,31,BAG_INK)
-    seasons:=[4]cstring{"Spring","Summer","Autumn","Winter"}
-    subtitle:=fmt.ctprintf("Day %d now  /  Day %d after sleep  /  %s, %s tomorrow",g.day,g.day+1,seasons[season(g.day+1)],weather_name(g.day+1))
-    rl.DrawText(subtitle,x+27,y+70,17,BAG_DEEP)
-    report:=farm_dusk_report(g)
-    due,ready:=quest_due_today(g)
-    rl.DrawText(fmt.ctprintf("Plots ready: %d   /   Next crop: %s",report.plots_ready,dusk_eta_label(report.next_crop_seconds)),x+28,y+120,18,BAG_INK)
-    rl.DrawText(fmt.ctprintf("Products ready: %d   /   Next animal: %s",report.animals_ready,dusk_eta_label(report.next_animal_seconds)),x+28,y+155,18,BAG_INK)
-    rl.DrawText("Ripe crops and finished animal products will wait overnight.",x+28,y+197,17,BAG_DEEP)
-    if due>0 {
-        rl.DrawCircle(x+37,y+245,7,{196,87,75,255})
-        warning:=fmt.ctprintf("%d accepted deliveries expire tonight; %d can be filled now.",due,ready)
-        rl.DrawText(warning,x+54,y+237,17,BAG_INK)
-        rl.DrawText("Keep playing to deliver before you sleep.",x+28,y+273,17,BAG_DEEP)
-    } else {
-        rl.DrawText("No accepted deliveries expire tonight.",x+28,y+237,17,BAG_DEEP)
-    }
+    copy:=bedtime_copy(g)
+    vi:=g.vi_ui
+    bedtime_draw_text(vi,copy.title,x+26,y+19,27,BAG_INK)
+    bedtime_draw_text(vi,copy.next_day,x+27,y+64,15,BAG_DEEP)
+    bedtime_draw_text(vi,copy.crop_ready,x+28,y+106,15,BAG_INK)
+    bedtime_draw_text(vi,copy.crop_next,x+28,y+131,14,BAG_DEEP)
+    bedtime_draw_text(vi,copy.animal_ready,x+28,y+159,15,BAG_INK)
+    bedtime_draw_text(vi,copy.animal_next,x+28,y+183,14,BAG_DEEP)
+    bedtime_draw_text(vi,copy.overnight,x+28,y+211,14,BAG_DEEP)
+    if copy.delivery_due {rl.DrawCircle(x+34,y+251,5,{196,87,75,255})}
+    bedtime_draw_text(vi,copy.delivery,x+(48 if copy.delivery_due else 28),y+240,15,BAG_INK)
+    bedtime_draw_text(vi,copy.delivery_next,x+28,y+267,14,BAG_DEEP)
+    bedtime_draw_text(vi,copy.festival,x+28,y+303,14,BAG_DEEP)
     stay,rest:=sleep_buttons(r)
     rl.DrawRectangleRounded(stay,0.29,8,BAG_SOFT)
     rl.DrawRectangleRounded(rest,0.29,8,BAG_DEEP)
-    rl.DrawText("Keep playing   Esc / B",i32(stay.x)+20,i32(stay.y)+12,18,BAG_INK)
-    rl.DrawText("Sleep   E / Enter / A",i32(rest.x)+20,i32(rest.y)+12,18,BAG_CREAM)
+    bedtime_draw_text(vi,copy.stay,i32(stay.x)+20,i32(stay.y)+9,16,BAG_INK)
+    bedtime_draw_text(vi,copy.rest,i32(rest.x)+20,i32(rest.y)+9,16,BAG_CREAM)
+}
+
+test_bedtime_copy :: proc() {
+    g:=Game{day=27,level=4,clock=505,vi_ui=true,demo_mode=true}
+    g.inv[.Wheat]=2
+    g.quests.records[0][0]={status=.Active,item=.Wheat,qty=2,reward=40,deadline=27}
+    g.quests.records[1][0]={status=.Active,item=.Wheat,qty=2,reward=40,deadline=27}
+    g.plots[0]={crop=.Snow_Turnip,growth=0.7}
+    g.animals[0]={kind=.Duck,feed=15}
+    before:=g
+    copy:=bedtime_copy(&g)
+    test_require(strings.contains(copy.next_day,"ngày 28") && strings.contains(copy.next_day,"Mùa đông") &&
+        strings.contains(copy.festival,"đài phun nước") && strings.contains(copy.delivery,"Giao được: 1") &&
+        strings.contains(copy.delivery_next,"Mira"),
+        "Vietnamese bedtime labels tomorrow's winter festival and one jointly deliverable order")
+    test_require(strings.contains(copy.crop_next,chest_vi_item(.Snow_Turnip)) &&
+        strings.contains(copy.animal_next,chest_vi_item(.Duck_Egg)) &&
+        g.inv==before.inv && g.quests==before.quests && g.day==before.day && g.clock==before.clock,
+        "bedtime translated projections name the real next crop and product without progressing the game")
+    g.coins=Q_COINS_MAX
+    copy=bedtime_copy(&g)
+    test_require(strings.contains(copy.delivery,"Giao được: 0") && strings.contains(copy.delivery_next,"xu"),
+        "bedtime never suggests delivering an order whose reward will not fit")
+    labels:=[8]string{copy.next_day,copy.crop_ready,copy.crop_next,copy.animal_ready,copy.animal_next,
+        copy.overnight,copy.delivery,copy.delivery_next}
+    for label in labels {
+        test_require(locale_farm_glyphs_fit(label,15,578),"bedtime Vietnamese lines fit and have supported accents")
+    }
+    test_require(bedtime_festival_tomorrow(6) && !bedtime_festival_tomorrow(7) && bedtime_festival_tomorrow(27) &&
+        !bedtime_festival_tomorrow(28) && !bedtime_festival_tomorrow(0),
+        "bedtime festival eve is each season's preceding day, never after closing")
+    empty:=Game{day=6,clock=DUSK,demo_mode=true}
+    start_sleep(&empty)
+    test_require(empty.panel==.Sleep_Check && empty.day==6,
+        "festival eve reminds even an empty farm without advancing the day")
 }
 capture_dusk_review :: proc(o:Options) {
     init_screen(o,true)
@@ -89,6 +183,15 @@ capture_dusk_review :: proc(o:Options) {
     start_sleep(&g)
     s:=Session{game=g,camera=fit_camera(g.player,g.player,1),elapsed=2}
     qa_render_panel(&s,"qa-dusk-review.png")
+    s.game.vi_ui=true; s.game.day=27; s.game.demo_mode=true
+    s.game.inv[.Fertilizer]=INV_LIMIT-1
+    s.game.inv[.Wheat]=2
+    s.game.quests.records[0][0]={status=.Active,item=.Wheat,qty=2,reward=40,deadline=27}
+    s.game.quests.records[1][0]={status=.Active,item=.Wheat,qty=2,reward=40,deadline=27}
+    s.game.animals[2]={kind=.Duck,progress=1}
+    qa_render_panel(&s,"qa-dusk-festival-vi.png")
+    s.game.coins=Q_COINS_MAX
+    qa_render_panel(&s,"qa-dusk-blocked-vi.png")
 }
 test_dusk_sleep :: proc(o:Options) {
     init_screen(o,true)

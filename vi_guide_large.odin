@@ -20,7 +20,7 @@ vi_guide_scale_rect :: proc(r:rl.Rectangle)->rl.Rectangle {
     return {r.x+r.width-247,r.y+29,179,36}
 }
 vi_guide_page_button :: proc(r:rl.Rectangle,right:bool)->rl.Rectangle {
-    return {r.x+(759 if right else 690),r.y+384,55,28}
+    return {r.x+(759 if right else 690),r.y+375,55,28}
 }
 vi_guide_scale_toggle :: proc(s:^Session) {
     if s.game.panel!=.Guide_VI {return}
@@ -33,9 +33,9 @@ vi_guide_set_tab :: proc(s:^Session,tab:int) {
     if tab1!=s.vi_page {s.vi_page=tab1;s.vi_chunk=0}
 }
 vi_guide_move_chunk :: proc(s:^Session,delta:int) {
-    if s.game.panel!=.Guide_VI || !s.vi_large {return}
-    rows:=vi_guide_large_rows(s)
-    _,_,pages:=vi_guide_chunk_span(rows.count,s.vi_chunk)
+    if s.game.panel!=.Guide_VI {return}
+    pages:=vi_guide_reader_pages(s)
+    if !s.vi_large && pages<=1 {return}
     s.vi_chunk=clamp(clamp(s.vi_chunk,0,pages-1)+clamp(delta,-1,1),0,pages-1)
 }
 vi_guide_scale_text_size :: proc(label:string,limit:i32)->i32 {
@@ -46,10 +46,10 @@ vi_guide_scale_text_size :: proc(label:string,limit:i32)->i32 {
 
 vi_guide_scale_draw :: proc(s:^Session,r:rl.Rectangle) {
     b:=vi_guide_scale_rect(r)
-    rl.DrawRectangleRounded(b,0.24,7,BAG_DEEP if s.vi_large else BAG_SOFT)
+    color:=vi_guide_chip(b,s.vi_large,s.game.high_contrast)
     label:=vi_guide_scale_label(s.vi_large)
-    size:=vi_guide_scale_text_size(label,i32(b.width)-18)
-    vi_draw(label,i32(b.x)+9,i32(b.y)+7,size,BAG_CREAM if s.vi_large else BAG_INK)
+    size:=vi_guide_scale_text_size(label,i32(b.width)-35)
+    vi_draw(label,i32(b.x)+26,i32(b.y)+7,size,color)
 }
 
 test_read_panel_vi_layout :: proc() {
@@ -57,7 +57,7 @@ test_read_panel_vi_layout :: proc() {
     scale:=vi_guide_scale_rect(r)
     close:=read_panel_close_rect(r)
     on,off:=vi_guide_scale_label(true),vi_guide_scale_label(false)
-    limit:=i32(scale.width)-18
+    limit:=i32(scale.width)-35
     title_end:=r.x+26+f32(vi_width("HƯỚNG DẪN TIẾNG VIỆT",28))
     test_require(scale.x+scale.width+10<=close.x && title_end+10<=scale.x &&
         scale.y+scale.height<=vi_guide_tab(r,0).y &&
@@ -76,10 +76,18 @@ test_vi_guide_large_ui :: proc(o:Options) {
     test_require(s.vi_large && s.vi_chunk==0 && s.vi_page==0,"Tab enlarges current guide, starting first page")
     rows:=vi_guide_large_rows(&s)
     _,_,pages:=vi_guide_chunk_span(rows.count,0)
-    qa_press_key(&s,.DOWN)
+    qa_press_key(&s,.PAGE_DOWN)
     test_require(pages==2 && s.vi_chunk==1 && !rows.truncated,"large guide moves to next page only when valid")
     qa_press_key(&s,.DOWN)
-    test_require(s.vi_chunk==1,"large guide stops at its last page")
+    bounded:=s.vi_chunk==1
+    qa_press_key(&s,.HOME)
+    first:=s.vi_chunk==0
+    qa_press_key(&s,.END)
+    last:=s.vi_chunk==1
+    qa_press_key(&s,.PAGE_UP)
+    back:=s.vi_chunk==0
+    qa_press_key(&s,.END)
+    test_require(bounded && first && last && back,"large guide stops at its last page; Home, End and Page Up stay in the chapter")
     prev:=vi_guide_page_button(vi_guide_rect(),false)
     qa_click_screen(&s,{prev.x+prev.width*0.5,prev.y+prev.height*0.5})
     test_require(s.vi_chunk==0,"large guide returns to its first page")

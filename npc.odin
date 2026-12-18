@@ -1440,7 +1440,7 @@ quest_daily_feed :: proc(g: ^Game, protected: [Item]int) -> Quest_Daily_Step {
         if a.kind!=.None && a.progress>=1 do ready_pens[a.kind]=true
     }
     for a in g.animals {
-        if a.kind==.None || a.progress>=1 || a.feed>0 || ready_pens[a.kind] do continue
+        if a.kind==.None || a.progress>=1 || animal_ration_pending(a) || ready_pens[a.kind] do continue
          for item in animal_food_choices(a.kind,.None) {
             if item!=.None && g.inv[item]>protected[item] {
                 return {kind=.Feed,pin=quest_beast_marker(a.kind),item=item,count=1,beast=a.kind}

@@ -17,7 +17,8 @@ pause_action :: proc(s:^Session,which:Pause_Choice) {
     g:=&s.game
     switch which {
     case .Resume: g.panel=.None
-    case .Guide: quest_open_help(g)
+    case .Guide:
+        if g.vi_ui {g.panel=.Guide_VI} else {quest_open_help(g)}
     case .Save:
         if pause_save_allowed(s) {manual_save(g)}
     case .Motion: s.reduced_motion=!s.reduced_motion
@@ -128,10 +129,10 @@ Pause_VI_Copy :: struct {
 
 pause_vi_copy :: proc(s: ^Session) -> (copy: Pause_VI_Copy) {
     copy.subtitle="Đồng hồ nông trại đang dừng."
-    copy.labels={"Chơi tiếp","Hướng dẫn","Lưu tiến trình","Giảm chuyển động","Chụp ảnh trên máy","Lưu và thoát"}
+    copy.labels={"Chơi tiếp","Hướng dẫn Việt","Lưu tiến trình","Giảm chuyển động","Chụp ảnh trên máy","Lưu và thoát"}
     copy.details={
         "Về trại, không đổi giờ.",
-        "Xem cách chơi và đường đi.",
+        "Mở hướng dẫn tiếng Việt.",
         "Lưu tiến trình, vẫn tạm dừng.",
         "Đang tắt. Bật để giảm hiệu ứng.",
         "Chụp ảnh và lưu trên máy.",

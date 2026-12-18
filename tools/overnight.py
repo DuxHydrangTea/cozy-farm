@@ -168,6 +168,43 @@ def validate_archive(state: dict, archive: Path) -> dict:
             "archive_sha256": digest, "version": state["version"], "clean_room_pass": True}
 
 
+def read_log_tail(path: Path, limit: int = 5 * 1024) -> str:
+    """Read and decode only the end of a log, tolerating split UTF-8 and CRLF."""
+    with path.open("rb") as handle:
+        size = handle.seek(0, os.SEEK_END)
+        start = max(0, size - limit)
+        handle.seek(start)
+        tail = handle.read(limit)
+    if start:
+        # Do not turn the middle of the first multibyte character into an artifact.
+        while tail and tail[0] & 0xC0 == 0x80:
+            tail = tail[1:]
+    return tail.decode("utf-8", errors="replace").replace("\r\n", "\n")
+
+
+def failure_log_paths(base: Path, name: str, detail: dict) -> list[Path]:
+    supplied = detail.get("logs")
+    guesses = list(supplied[:12]) if isinstance(supplied, list) else []
+    subdir = detail.get("directory", ".")
+    if isinstance(subdir, str):
+        guesses.append(str(Path(subdir) / "runtime.log"))
+    if name == "build":
+        guesses.append("build.log")
+        guesses.append("compiler.log")
+    paths = []
+    for item in guesses:
+        if not isinstance(item, str) or not item or Path(item).is_absolute():
+            continue
+        try:
+            path = confined(base / item, base)
+            if path.suffix.lower() == ".log" and path.is_file() and path not in paths:
+                paths.append(path)
+        except (OSError, ValueError, RuntimeError):
+            # Corrupt evidence must not distract from the original QA failure.
+            continue
+    return paths
+
+
 def diagnose_report(report_path: Path, phase: str) -> tuple[str, list[dict]]:
     if not report_path.exists():
         return "failed", [{"case": "runner", "error": "No complete report was written"}]
@@ -177,14 +214,17 @@ def diagnose_report(report_path: Path, phase: str) -> tuple[str, list[dict]]:
         if detail.get("status") != "fail":
             continue
         messages = detail.get("error", "")
-        base = report_path.parent
-        log = confined(base / detail.get("directory", ".") / "runtime.log", base)
-        if not log.is_file() and name == "build":
-            log = confined(base / "build.log", base)
-        window = log.read_text(encoding="utf-8", errors="replace")[-5000:] if log.is_file() else ""
-        unavailable = bool(DISPLAY_ERROR.search(messages + "\n" + window))
+        logs = failure_log_paths(report_path.parent, name, detail)
+        windows = []
+        for log in logs:
+            try:
+                windows.append(read_log_tail(log))
+            except OSError:
+                continue
+        unavailable = bool(DISPLAY_ERROR.search(str(messages) + "\n" + "\n".join(windows)))
         display_failures += unavailable
-        failures.append({"case": name, "error": messages, "log": file_ref(log) if log.is_file() else None,
+        refs = [file_ref(log) for log in logs]
+        failures.append({"case": name, "error": messages, "log": refs[0] if refs else None, "logs": refs,
                          "diagnosis": "display unavailable" if unavailable else "test failed"})
     if not failures:
         failures.append({"case": "runner", "error": "Reported failure without case details"})

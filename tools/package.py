@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from qa_guard import guarded, run_tracked
+from qa_guard import ScopeError, guarded, qa_results_directory, run_tracked
 from qa_json import load_json_object
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -333,9 +333,16 @@ def round_manifest(report: dict) -> dict[str, bool]:
     return {f"qa_round{n}": bool(report.get(f"round{n}")) for n in ROUND_HELP}
 
 
+def canonical_run_file(run: Path, name: str) -> Path:
+    path = run / name
+    if path.is_symlink() or path.resolve() != path or not path.is_file():
+        raise PackagingError(f"Expected a regular QA run file at the exact name {name}; redirects are not permitted")
+    return path
+
+
 def load_inputs(report_path: Path, *, require_extended: bool, required_round: int) -> tuple[dict, bytes, bytes, str]:
     report_path = report_path.resolve()
-    results_dir = (ROOT / "qa-results").resolve()
+    results_dir = qa_results_directory(ROOT)
     require(report_path.name == "report.json" and report_path.is_relative_to(results_dir),
             "Use a report.json under this project's qa-results directory")
     report = load_json_object(report_path)
@@ -673,16 +680,15 @@ def load_inputs(report_path: Path, *, require_extended: bool, required_round: in
     failures = [name for name in required if cases.get(name, {}).get("status") != "pass"]
     require(not failures, "The selected run lacks passing full-matrix cases: " + ", ".join(failures))
     require(cases["build"].get("built_now") is True, "Package a binary built by this QA run, not an external --exe")
-    binary_file = report_path.parent / NAME
-    require(binary_file.resolve().parent == report_path.parent, "Rejecting executable outside its QA run directory")
+    binary_file = canonical_run_file(report_path.parent, NAME)
     payload = binary_file.read_bytes()
     binary_hash = sha256(payload)
     require(binary_hash == cases["build"].get("executable_sha256"),
             "Executable bytes differ from the artifact recorded in the QA report")
     check_windows_binary(payload)
-    captured_doc = report_path.parent / "tested-readme.md"
     exact_doc = report.get("readme_sha256")
     if exact_doc:
+        captured_doc = canonical_run_file(report_path.parent, "tested-readme.md")
         document = captured_doc.read_bytes()
         require(sha256(document) == exact_doc, "The README snapshot differs from the QA report")
     else:
@@ -873,7 +879,7 @@ def main() -> int:
             args.report, require_extended=args.require_extended, save_manifest=args.manifest,
             required_round=required_round,
         )
-    except (OSError, ValueError, KeyError, TypeError, PackagingError, zipfile.BadZipFile) as exc:
+    except (OSError, ValueError, KeyError, TypeError, ScopeError, PackagingError, zipfile.BadZipFile) as exc:
         print(f"FAIL package: {exc}", file=sys.stderr)
         return 1
     print(f"STAGED {archive.relative_to(ROOT)}")

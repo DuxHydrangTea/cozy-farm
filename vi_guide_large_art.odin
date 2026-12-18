@@ -31,9 +31,8 @@ vi_guide_large_art_button :: proc(r:rl.Rectangle,right,enabled,contrast:bool) {
 vi_guide_large_draw :: proc(s:^Session,r:rl.Rectangle) {
     rows:=vi_guide_large_rows(s)
     count:=clamp(rows.count,0,len(rows.lines))
-    begin,end,pages:=vi_guide_chunk_span(count,s.vi_chunk)
-    page:=clamp(s.vi_chunk,0,pages-1)
-    ink:=SCENERY_HC_INK if s.game.high_contrast else BAG_INK
+    begin,end,_:=vi_guide_chunk_span(count,s.vi_chunk)
+    _,ink:=vi_guide_reader_ink(s.game.high_contrast)
     x,y:=i32(r.x)+35,i32(r.y)
     if count==0 {
         vi_draw(VI_GUIDE_LARGE_ART_BLANK,x,y+VI_GUIDE_LARGE_ART_BASE,VI_GUIDE_LARGE_SIZE,ink)
@@ -45,8 +44,15 @@ vi_guide_large_draw :: proc(s:^Session,r:rl.Rectangle) {
         }
     }
 
+    vi_guide_draw_pager(s,r,rows,ink)
+}
+
+vi_guide_draw_pager :: proc(s:^Session,r:rl.Rectangle,rows:Vi_Guide_Rows,ink:rl.Color) {
+    _,_,pages:=vi_guide_chunk_span(rows.count,s.vi_chunk)
+    page:=clamp(s.vi_chunk,0,pages-1)
+    x:=i32(r.x)+35
     status:="Không có trang"
-    if count>0 { status=fmt.tprintf("Trang %d / %d",page+1,pages) }
+    if rows.count>0 {status=fmt.tprintf("Trang %d / %d",page+1,pages)}
     left:=vi_guide_page_button(r,false)
     right:=vi_guide_page_button(r,true)
     count_x:=i32(r.x)+607-vi_width(status,14)/2

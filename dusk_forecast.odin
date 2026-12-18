@@ -3,36 +3,58 @@ package cozy_farm
 import "core:math"
 
 Farm_Dusk_Report :: struct {
-    plots_ready, animals_ready: int,
+    plots_ready, animals_ready, plots_collectible, animals_collectible: int,
     // Time in gameplay seconds after dawn; -1 when no unfinished item has paid work pending.
     next_crop_seconds, next_animal_seconds: int,
+    next_crop_item, next_animal_item: Item,
 }
 
-dusk_nearer :: proc(old: int, remaining_daylight: f32) -> int {
-    estimate := max(1, int(math.ceil(remaining_daylight)))
-    return estimate if old < 0 else min(old, estimate)
+dusk_eta_seconds :: proc(remaining_daylight:f32)->int {
+    return max(1,int(math.ceil(remaining_daylight)))
 }
 
 farm_dusk_report :: proc(g: ^Game) -> (r: Farm_Dusk_Report) {
-    tally := farm_ledger(g)
-    r.plots_ready = tally.plots_ready
-    r.animals_ready = tally.animals_ready
-    r.next_crop_seconds = -1
-    r.next_animal_seconds = -1
+    r.next_crop_seconds, r.next_animal_seconds = -1,-1
+    best_crop,best_animal:f32=-1,-1
+    collected:[Item]int
     for i in 0..<plot_capacity(g.level) {
-        plot := g.plots[i]
-        if plot.crop == .None || plot.growth >= 1 do continue
-        r.next_crop_seconds = dusk_nearer(r.next_crop_seconds, crop_work_left(g, plot))
+        plot:=g.plots[i]
+        if plot.crop==.None {continue}
+        item:=crop_produce(plot.crop)
+        if plot.growth>=1 {
+            r.plots_ready+=1
+            if g.inv[item]+collected[item]<INV_LIMIT {
+                collected[item]+=1
+                r.plots_collectible+=1
+            }
+            continue
+        }
+        work:=crop_work_left(g,plot)
+        if best_crop<0 || work<best_crop {
+            best_crop=work
+            r.next_crop_seconds=dusk_eta_seconds(work)
+            r.next_crop_item=item
+        }
     }
+    fertilizer_room:=max(0,INV_LIMIT-g.inv[.Fertilizer])
     for a in g.animals {
-        if a.kind == .None || a.progress >= 1 do continue
-        if a.feed > 0 {
-            // Remaining ration is authoritative in update_animals.
-            r.next_animal_seconds = dusk_nearer(r.next_animal_seconds, a.feed)
-        } else if a.progress > 0.999 {
-            // Older saves may contain a fully paid ration with a small floating-point
-            // residue. The first daylight step settles it; ordinary hunger does not.
-            r.next_animal_seconds = dusk_nearer(r.next_animal_seconds, 0)
+        if a.kind==.None {continue}
+        item:=beast_product(a.kind)
+        if a.progress>=1 {
+            r.animals_ready+=1
+            if fertilizer_room>0 && g.inv[item]+collected[item]<INV_LIMIT {
+                fertilizer_room-=1
+                collected[item]+=1
+                r.animals_collectible+=1
+            }
+            continue
+        }
+        if !animal_ration_pending(a) {continue}
+        work:=max(0,a.feed)
+        if best_animal<0 || work<best_animal {
+            best_animal=work
+            r.next_animal_seconds=dusk_eta_seconds(work)
+            r.next_animal_item=item
         }
     }
     return
@@ -66,7 +88,47 @@ test_farm_dusk_report :: proc() {
         "dusk forecast leaves ration, crops and clock untouched")
     g.animals[4] = {kind=.Cow,progress=0.9999}
     report = farm_dusk_report(&g)
-    test_require(report.next_animal_seconds==1 && report.animals_ready==1,
-        "dusk forecasts a paid legacy ration at first daylight tick")
+    test_require(report.next_animal_seconds==1 && report.animals_ready==1 && report.next_animal_item==.Milk,
+        "dusk forecasts a paid legacy ration with its product at first daylight tick")
+    test_dusk_collection_room()
+    test_dusk_quest_paid_ration()
+    test_bedtime_copy()
+}
+
+test_dusk_collection_room :: proc() {
+    g:=Game{day=6,level=2,clock=505}
+    g.plots[0]={crop=.Wheat,growth=1}
+    g.plots[1]={crop=.Wheat,growth=1}
+    g.plots[2]={crop=.Berry,growth=1}
+    g.plots[3]={crop=.Pumpkin,growth=0.99,fertilized=true}
+    g.plots[4]=g.plots[3]
+    g.animals[0]={kind=.Chicken,progress=1}
+    g.animals[1]={kind=.Duck,progress=1}
+    g.animals[2]={kind=.Chicken,feed=20}
+    g.animals[3]={kind=.Duck,feed=20}
+    g.inv[.Wheat]=INV_LIMIT-1;g.inv[.Berry]=INV_LIMIT
+    g.inv[.Fertilizer]=INV_LIMIT-1
+    before:=g
+    report:=farm_dusk_report(&g)
+    test_require(report.plots_ready==3 && report.plots_collectible==1 &&
+        report.animals_ready==2 && report.animals_collectible==1,
+        "dusk projection shares fertilizer capacity across all species and counts each crop stack")
+    test_require(report.next_crop_item==.Pumpkin && report.next_crop_seconds==1 &&
+        report.next_animal_item==.Egg && report.next_animal_seconds==20,
+        "dusk names the earliest crop and animal product with deterministic ties")
+    test_require(g.inv==before.inv && g.plots==before.plots && g.animals==before.animals && g.clock==before.clock,
+        "dusk forecasts never collect a crop or spend room needed for paired rewards")
+}
+
+test_dusk_quest_paid_ration :: proc() {
+    g:=Game{day=6,level=2,clock=DUSK}
+    g.inv[.Wheat]=5
+    g.animals[0]={kind=.Chicken,progress=0.9999}
+    test_require(quest_daily_feed(&g,{}).kind==.None,
+        "daily guide does not recommend paying for a legacy animal twice")
+    g.animals[1]={kind=.Duck,progress=0.999}
+    step:=quest_daily_feed(&g,{})
+    test_require(step.kind==.Feed && step.beast==.Duck && step.item==.Wheat,
+        "daily guide skips the already paid ration but suggests truly hungry animals")
 }
 

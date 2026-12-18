@@ -39,7 +39,7 @@ studio_begin :: proc(s:^Session) {
 studio_step :: proc(s:^Session,dt:f32) {
     q:=&s.studio
     if rl.IsKeyPressed(.O) || ui_back() {q.active=false;return}
-    if rl.IsKeyPressed(.H) {q.overlay=!q.overlay}
+    if rl.IsKeyPressed(.H) || pad_press(.RIGHT_THUMB) {q.overlay=!q.overlay}
     if rl.IsKeyPressed(.Y) || pad_press(.RIGHT_FACE_LEFT) {studio_weather_cycle(s,1)}
     if rl.IsKeyPressed(.T) || pad_press(.LEFT_TRIGGER_1) {q.light=(q.light+1)%len(STUDIO_LABELS)}
     if rl.IsKeyPressed(.TAB) || pad_press(.RIGHT_TRIGGER_1) {
@@ -79,7 +79,7 @@ studio_render :: proc(s:^Session) {
     if q.overlay {
         label:cstring="Free camera"
         if q.anchor>=0 {label=studio_anchors(&s.game)[q.anchor].label}
-        photo_overlay_draw(&s.game,q.camera,label,lights[q.light],studio_weather_label(s.game.day,q.sky))
+        photo_overlay_draw(&s.game,q.camera,label,lights[q.light],q.sky)
     }
     if q.feedback>0 {
         w:=rl.GetScreenWidth()
@@ -117,7 +117,17 @@ test_photo_studio_ui :: proc(o:Options) {
     qa_press_key(&s,.T)
     test_require(s.studio.light==1 && s.game.clock==g.clock,"preview light does not change game clock")
     qa_press_key(&s,.H)
-    test_require(!s.studio.overlay,"H hides and restores overlay independently")
+    keyboard:=!s.studio.overlay
+    pad_mock=true;pad_enabled=true
+    zoom:=s.studio.camera.zoom
+    mock_button(&s,.RIGHT_THUMB)
+    pad_overlay:=s.studio.overlay && !s.overview && s.studio.camera.zoom==zoom && !s.studio.shot
+    mock_button(&s,.RIGHT_TRIGGER_2,4)
+    pad_zoom:=s.studio.camera.zoom>zoom && s.studio.overlay && !s.studio.shot
+    mock_button(&s,.RIGHT_THUMB)
+    hidden:=!s.studio.overlay
+    pad_mock=false;pad_frame={}
+    test_require(keyboard && hidden && pad_overlay && pad_zoom,"H hides and restores overlay independently; R3 does the same, RT zooms without capturing")
     qa_press_key(&s,.H)
     test_require(s.studio.overlay && s.game.player==g.player,"panning did not move player")
     rl.PlayAutomationEvent({type=QA_KEY_DOWN,params={i32(rl.KeyboardKey.F2),0,0,0}})

@@ -73,8 +73,8 @@ photo_overlay_clip :: proc(dst:[]u8,label:cstring,width:f32) -> cstring {
     return shown
 }
 
-STUDIO_WEATHER_FOOTER :: "T/LB Light   Y/X Sky preview   H Guide   F2/A Save local   O/Esc/B Close"
-STUDIO_WEATHER_FOOTER_SHORT :: "Y/X Sky preview  |  F2/A Save local  |  O/Esc/B Close"
+STUDIO_WEATHER_FOOTER :: "T/LB Light   Y/X Sky   H/R3 Overlay   F2/A Photo   O/Esc/B Close"
+STUDIO_WEATHER_FOOTER_SHORT :: "Y/X Sky   H/R3 Overlay   F2/A Photo   O/Esc/B Close"
 
 photo_overlay_has_sky :: proc(sky:cstring) -> bool {
     return sky!=nil && len(string(sky))>0
@@ -139,16 +139,21 @@ photo_overlay_footer :: proc(r:rl.Rectangle,contrast:bool,sky_preview:=false) {
     photo_overlay_plate(r,contrast)
     ink:=SCENERY_HC_WHITE if contrast else art_cream
     x:=r.x+r.width/2
-    art_center("WASD / Arrows / Stick  Pan     Wheel  Zoom     Tab / RB  Subject",x,r.y+7,14,ink)
+    art_center("WASD / Arrows / Stick: Pan   Wheel / LT / RT: Zoom   Tab / RB: Subject",x,r.y+7,14,ink)
     if sky_preview {photo_overlay_weather_controls(r,ink)}
-    else {art_center("T / LB  Light     H  HUD     F2 / A  Save local     O / Esc / B  Close",x,r.y+26,14,ink)}
+    else {art_center("T / LB: Light   H / R3: Overlay   F2 / A: Photo   O / Esc / B: Close",x,r.y+26,14,ink)}
 }
 
 // Only the Photo Studio frame calls this. Captures render the scene without it.
-photo_overlay_draw :: proc(g:^Game,camera:rl.Camera2D,label,lighting:cstring,sky:cstring="") {
+photo_overlay_draw :: proc(g:^Game,camera:rl.Camera2D,label,lighting:cstring,sky_mode:Studio_Weather) {
     w,h:=f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight())
     layout:=photo_overlay_layout(w,h)
     photo_overlay_frame(layout,g.high_contrast)
+    if g.vi_ui {
+        photo_overlay_draw_vi(g,layout,camera,label,lighting,sky_mode)
+        return
+    }
+    sky:=studio_weather_label(g.day,sky_mode)
     photo_overlay_header(layout.header,camera,label,lighting,g.high_contrast,sky)
     photo_overlay_footer(layout.footer,g.high_contrast,photo_overlay_has_sky(sky))
 }
