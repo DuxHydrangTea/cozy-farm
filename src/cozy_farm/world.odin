@@ -1,5 +1,6 @@
 package cozy_farm_runtime
 import rl "vendor:raylib"
+import "core:testing"
 import "core:math"
 
 FARM_RETURN_POS :: rl.Vector2{1355,510}
@@ -84,19 +85,54 @@ swap_area :: proc(g:^Game) {
 move_player :: proc(g:^Game,dt:f32) {
     x:=f32(int(rl.IsKeyDown(.D)||rl.IsKeyDown(.RIGHT))-int(rl.IsKeyDown(.A)||rl.IsKeyDown(.LEFT)))
     y:=f32(int(rl.IsKeyDown(.S)||rl.IsKeyDown(.DOWN))-int(rl.IsKeyDown(.W)||rl.IsKeyDown(.UP)))
-    if x!=0 && y!=0 {x*=0.70710678; y*=0.70710678}
-    if x==0 && y==0 {move:=pad_motion();x=move.x;y=move.y}
-    speed:=WALKING_SPEED
-    if shift_held() || pad_hold(.LEFT_THUMB) {speed=SPRINTING_SPEED}
-    if x==0 && y==0 {return}
+    motion:=player_move_vector({x,y},pad_motion())
+    slow:=rl.IsKeyDown(.LEFT_ALT) || rl.IsKeyDown(.RIGHT_ALT)
+    player_move_step(g,motion,dt,player_walk_speed(slow,shift_held() || pad_hold(.LEFT_THUMB)))
+}
+
+player_walk_speed :: proc(slow,sprint:bool)->f32 {
+    if slow {return WALKING_SPEED*0.55}
+    return SPRINTING_SPEED if sprint else WALKING_SPEED
+}
+
+player_move_vector :: proc(keyboard,pad:rl.Vector2)->rl.Vector2 {
+    if keyboard=={} {return pad}
+    if keyboard.x!=0 && keyboard.y!=0 {return keyboard*0.70710678}
+    return keyboard
+}
+
+player_move_step :: proc(g:^Game,motion:rl.Vector2,dt,speed:f32) {
+    if motion=={} {return}
     old:=g.player
-    slide_footstep(g,{x*speed*dt,y*speed*dt})
+    slide_footstep(g,motion*(speed*dt))
     moved:=g.player-old
     g.is_walking=distance_sq(g.player,old)>0.001
     if !g.is_walking {return}
     if abs(moved.x)>abs(moved.y) {g.avatar_dir=.East if moved.x>0 else .West}
     else {g.avatar_dir=.South if moved.y>0 else .North}
 }
+// root-odin-test: player_precision_walk_test
+player_precision_walk_test :: proc(t:^testing.T) {
+    slow:=player_walk_speed(true,false)
+    testing.expect(t,slow==WALKING_SPEED*0.55 && player_walk_speed(false,false)==WALKING_SPEED &&
+        player_walk_speed(false,true)==SPRINTING_SPEED && player_walk_speed(true,true)==slow,
+        "Alt prioritizes precision; releasing it returns to walk or sprint")
+    diagonal:=player_move_vector({1,1},{-0.4,0})
+    testing.expect(t,abs(distance_sq(diagonal,{})-1)<0.00001 && player_move_vector({}, {-0.4,0})=={-0.4,0},
+        "diagonal keyboard remains normalized and controller analog scale is unchanged")
+    g:=new_game()
+    g.player={800,500}
+    before:=g.player
+    player_move_step(&g,{1,0},0.1,slow)
+    testing.expect(t,g.is_walking && g.avatar_dir==.East &&
+        abs(g.player.x-before.x-slow*0.1)<0.001 && g.player.y==before.y,
+        "slow stride changes distance, not facing")
+    g.player=BED_POS+rl.Vector2{0,25}
+    player_move_step(&g,{0,-1},0.75,slow)
+    testing.expect(t,g.player.y>=BED_POS.y-1 && target_at(&g,g.player).kind==.Bed,
+        "precision movement still blocks at the farmhouse without losing interaction")
+}
+
 fit_camera :: proc(target,player:rl.Vector2,dt:f32,overview:=false,still:=false) -> rl.Camera2D {
     return fit_camera_in_view(target,player,dt,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()),overview,still)
 }

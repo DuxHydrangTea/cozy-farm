@@ -110,6 +110,9 @@ photo_overlay_locale_weather_fit_test :: proc(t:^testing.T) {game.photo_overlay_
 photo_receipt_text_test :: proc(t:^testing.T) {game.photo_receipt_text_test(t)}
 
 @(test)
+player_precision_walk_test :: proc(t:^testing.T) {game.player_precision_walk_test(t)}
+
+@(test)
 practice_icon_headless_test :: proc(t:^testing.T) {game.practice_icon_headless_test(t)}
 
 @(test)

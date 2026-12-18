@@ -12,7 +12,7 @@ controls_vi_rows :: proc(tab:int)->[7]Control_VI_Row {
     switch tab {
     case 0: return {
         {"Di chuyển", "Trong game. E hoặc A để tương tác."},
-        {"Chạy nhanh", "Thả nút chạy để đi bộ."},
+        {"Chạy / bước chậm", "Giữ Alt để bước chậm."},
         {"Bản đồ, ghim", "Ghim ở bản đồ, không phải sổ tay."},
         {"Vạch chỉ đường", "Đi theo ghim đang chọn trên bản đồ."},
         {"Chọn mục gần", "Use/E/Enter/A: dùng mục chọn."},
