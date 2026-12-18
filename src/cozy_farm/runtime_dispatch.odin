@@ -48,6 +48,7 @@ perform_area_transition :: proc(s:^Session) {
 }
 
 progress_replacement_frame :: proc(s:^Session) {
+    trade_view.buyback={}
     fx_reset(s)
     clear_presented_world(s)
 }

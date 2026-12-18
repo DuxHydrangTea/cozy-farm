@@ -187,6 +187,7 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
             s.photo_requested=false
         }
         if (previous_panel==.Pause || previous_panel==.Sleep_Check || g.panel==.Pause || g.panel==.Sleep_Check) && previous_panel!=g.panel {s.commit_ui={}}
+        if previous_panel==.Market && previous_panel!=g.panel {trade_view.buyback={}}
         if previous_panel!=g.panel {s.pantry_withdraw_review={}}
         if s.backup_review.valid && (previous_panel!=g.panel ||
             was_studio!=s.studio.active || was_focus!=s.focus_active) {backup_disarm(s)}

@@ -293,7 +293,7 @@ Trade_Menu :: struct {
 }
 Trade_Row_Kind :: enum { None, Item, Beast, Upgrade, Unlock_Preview, Recipe_Preview, Special, Alternate_Recipe }
 Trade_Row_Key :: struct { kind: Trade_Row_Kind, item: Item, beast: Beast, level: int }
-Trade_Receipt_Kind :: enum {None, Buy, Sell, Stock, Craft, Upgrade, Barter, Seed_Bundle}
+Trade_Receipt_Kind :: enum {None, Buy, Sell, Stock, Craft, Upgrade, Barter, Seed_Bundle, Buyback}
 Trade_Receipt :: struct {
     kind: Trade_Receipt_Kind,
     item: Item,
@@ -310,6 +310,7 @@ Trade_View :: struct {
     enter_held: bool,
     receipt: Trade_Receipt,
     refusal: string,
+    buyback: Market_Buyback,
 }
 trade_view: Trade_View
 Trade_Painted_Quantity :: struct {panel:Panel,want:int}
@@ -879,6 +880,7 @@ trade_receipt_label :: proc(r:Trade_Receipt) -> cstring {
     case .Craft: return fmt.ctprintf("Crafted %d x %s | In bag: %d",r.count,item_name(r.item),r.stock)
     case .Stock: return fmt.ctprintf("Bought %s | Cost %d g | %d in pen",beast_name(r.beast),abs(r.total),r.stock)
     case .Upgrade: return fmt.ctprintf("Farm level %d | Cost %d g | %d plots",r.level,abs(r.total),r.stock)
+    case .Buyback: return fmt.ctprintf("Bought back %d %s | %d g",r.count,item_name(r.item),abs(r.total))
     case .Seed_Bundle: return fmt.ctprintf("Bought 3 wheat seeds + 2 %s | %d g",item_name(r.item),abs(r.total))
     case .Barter: return fmt.ctprintf("Exchanged 2 wheat for 1 seed | In bag: %d seeds",r.stock)
     case .Buy,.Sell:
@@ -893,6 +895,7 @@ trade_dispatch :: proc(g:^Game,view:^Trade_View,menu:^Trade_Menu,shown,want:int,
     view.enter_held=enter_down || enter_pressed
     target:=trade_activation(clicked,enter,mouse_row,view.focus,menu.count)
     if target<0 { return }
+    view.buyback.armed=false
     trade_focus_select(view,menu,target,g.level)
     row:=menu.rows[target]
     if g.panel==.Market && view.surplus_only && row.count>market_surplus_count(g,row.item) {
@@ -902,6 +905,8 @@ trade_dispatch :: proc(g:^Game,view:^Trade_View,menu:^Trade_Menu,shown,want:int,
     receipt=trade_activate_receipt(g,row)
     if receipt.kind!=.None {
         view.receipt=receipt
+        view.buyback={}
+        if g.panel==.Market && receipt.kind==.Sell {view.buyback={sale=receipt,day=g.day}}
         view.refusal=""
     } else {
         view.refusal=row.reason if row.reason!="" else "Offer changed; choose the row again."
@@ -945,6 +950,11 @@ shop_update :: proc(g:^Game) -> (receipt:Trade_Receipt) {
     enter_pressed:=ui_accept()
     enter_down:=ui_accept_held()
     if g.panel==.Market {
+        if market_buyback_valid(g,&trade_view) && (rl.IsKeyPressed(.BACKSPACE) || pad_press(.LEFT_THUMB) ||
+            (click && rl.CheckCollisionPointRec(p,market_buyback_chip(r)))) {
+            trade_view.enter_held=enter_down || enter_pressed
+            return market_buyback_action(g,&trade_view)
+        }
         if market_surplus_toggle(&trade_view,r,rl.IsKeyPressed(.R) || pad_press(.LEFT_TRIGGER_2),click,p) {
             trade_view.enter_held=enter_down || enter_pressed
             return
@@ -1078,14 +1088,15 @@ trade_stock_receipt_copy :: proc(r:Trade_Receipt)->(en,vi:string) {
 }
 
 trade_draw_history :: proc(g:^Game,m:^Trade_Menu,r:rl.Rectangle) {
+    w:=i32(r.width)-64-(170 if market_buyback_valid(g,&trade_view) else 0)
     if trade_view.panel==g.panel && trade_view.refusal!="" {
         rl.DrawRectangleRounded({r.x+20,r.y+55,r.width-40,24},0.30,5,{241,215,195,255})
         if g.vi_ui {
             caption:=fmt.tprintf("Không giao dịch. %s",trade_refusal_vi(trade_view.refusal))
-            vi_draw(caption,i32(r.x)+27,i32(r.y)+53,map_vi_size(caption,i32(r.width)-64,13),TRADE_INK)
+            vi_draw(caption,i32(r.x)+27,i32(r.y)+53,map_vi_size(caption,w,13),TRADE_INK)
         } else {
             caption:=fmt.ctprintf("No transaction: %s",trade_view.refusal)
-            trade_fit_text(caption,r.x+27,r.y+60,i32(r.width)-64,15,TRADE_INK)
+            trade_fit_text(caption,r.x+27,r.y+60,w,15,TRADE_INK)
         }
         return
     }
@@ -1103,7 +1114,11 @@ trade_draw_history :: proc(g:^Game,m:^Trade_Menu,r:rl.Rectangle) {
         } else if trade_view.receipt.kind==.Barter && g.vi_ui {
             caption:=fmt.tprintf("Đã đổi 2 lúa mì lấy 1 hạt | Trong túi: %d hạt",trade_view.receipt.stock)
             field_draft_text(true,"",caption,r.x+27,r.y+60,r.width-58,14,TRADE_PINE)
-        } else {trade_text(receipt,r.x+27,r.y+60,15,TRADE_PINE)}
+        } else if trade_view.receipt.kind==.Buyback && g.vi_ui {
+            q:=trade_view.receipt
+            field_draft_text(true,"",fmt.tprintf("Đã mua lại %d %s | %d xu",q.count,chest_vi_item(q.item),abs(q.total)),
+                r.x+27,r.y+60,f32(w),14,TRADE_PINE)
+        } else {trade_fit_text(receipt,r.x+27,r.y+60,w,15,TRADE_PINE)}
     } else {
         trade_text(m.flavor,r.x+24,r.y+62,16,TRADE_INK)
     }
@@ -1125,6 +1140,7 @@ shop_draw :: proc(g:^Game) {
     trade_draw_history(g,&m,r)
     trade_text(fmt.ctprintf("%d g",g.coins),r.x+24,r.y+86,18,TRADE_PINE)
     use_pad:=pad_hint_ready()
+    market_buyback_draw(g,r,use_pad)
     quotes_on:=g.panel==.Market && view.panel==g.panel && view.show_quotes
     if g.panel==.Market {
         market_surplus_draw(r,view.panel==g.panel && view.surplus_only,g.vi_ui,use_pad)
@@ -1671,6 +1687,7 @@ trade_tests :: proc() {
     test_egg_free_cheese()
     test_livestock_payback()
     test_market_surplus_mode()
+    test_market_buyback()
     test_seed_barter()
     test_seed_bundle()
     trade_receipt_tests()
