@@ -28,8 +28,8 @@ trade_input_footer :: proc(panel:Panel,pad:bool)->Menu_Input_Copy {
             "D-pad: chọn | A: mua 1 con | B: đóng"}
         case .Tools: return {"D-pad: select  |  A: buy available upgrade  |  B: close",
             "D-pad: chọn | A: mua nâng cấp nếu đủ | B: đóng"}
-        case .Recipes: return {"D-pad: select  |  A: sell today's dish  |  B: close",
-            "D-pad: chọn | A: bán món hôm nay | B: đóng"}
+        case .Recipes: return {"D-pad: select | A: sell 1 | RT+A: up to 5 | B: close",
+            "D-pad: chọn | A: bán 1 | RT+A: tối đa 5 | B: đóng"}
         case: return {}
         }
     }
@@ -44,8 +44,8 @@ trade_input_footer :: proc(panel:Panel,pad:bool)->Menu_Input_Copy {
         "Mũi tên: chọn | Enter/nhấp: mua 1 con | Esc: đóng"}
     case .Tools: return {"Arrows: select  |  Enter/Click: buy available upgrade  |  Esc: close",
         "Mũi tên: chọn | Enter/nhấp: mua nâng cấp nếu đủ | Esc: đóng"}
-    case .Recipes: return {"Arrows: select  |  Enter/Click: sell today's dish  |  Esc: close",
-        "Mũi tên: chọn | Enter/nhấp: bán món hôm nay | Esc: đóng"}
+    case .Recipes: return {"Arrows: select | Enter/Click: sell 1 | Shift: up to 5 | Esc: close",
+        "Mũi tên: chọn | Enter/nhấp: bán 1 | Shift: tối đa 5 | Esc: đóng"}
     case: return {}
     }
 }
