@@ -169,6 +169,7 @@ run_capture :: proc(options:Options) {
     if options.qa_crop_assets {
         loaded:=farm_crop_assets_open()
         fmt.printf("QA_CROP_ASSETS=%v\n",loaded)
+        fmt.printf("QA_CROP_WHEAT=%v QA_CROP_BERRY=%v\n",farm_crop_asset_ready(.Wheat),farm_crop_asset_ready(.Berry))
         if !loaded {os.exit(1)}
     }
     defer farm_crop_assets_close()
