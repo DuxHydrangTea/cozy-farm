@@ -81,6 +81,10 @@ Farm and Town can use the four local Grass_Middle variants and Path_Middle
 from the Cute Fantasy pack. The grass replaces the flat base while retaining
 decorations; the dirt paths texture their existing interiors on the same grid.
 The original gradient and path art remain wherever a PNG is missing or invalid.
+Unlocked farm plots also use four outer corners of the local dry farmland
+sheet as a 2 x 2 patch. The crop, fertilizer/readiness markers and locked
+plot art are unchanged; no wet-soil state has been added. Missing farmland
+art preserves the existing geometric soil and crop rendering.
 For private visual checks, add `--qa-terrain-assets` to a scene capture or
 `--test-scenery-view`. QA uses fallback art unless the asset flag is explicit.
 

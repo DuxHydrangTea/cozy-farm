@@ -29,6 +29,9 @@ controls_localized_rows_fit_test :: proc(t:^testing.T) {game.controls_localized_
 farm_plot_grid_headless_test :: proc(t:^testing.T) {game.farm_plot_grid_headless_test(t)}
 
 @(test)
+farm_plot_soil_headless_test :: proc(t:^testing.T) {game.farm_plot_soil_headless_test(t)}
+
+@(test)
 farm_world_cue_model_test :: proc(t:^testing.T) {game.farm_world_cue_model_test(t)}
 
 @(test)

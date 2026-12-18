@@ -10,8 +10,14 @@ ART_PLOT_VIEW_TOP :: f32(27)
 ART_PLOT_VIEW_BOTTOM :: f32(30)
 
 art_plot_visible :: proc(p: rl.Vector2, view: Draw_View) -> bool {
-    return draw_view_hits(view,p.x-ART_PLOT_VIEW_SIDE,p.y-ART_PLOT_VIEW_TOP,
-        p.x+ART_PLOT_VIEW_SIDE,p.y+ART_PLOT_VIEW_BOTTOM)
+    side,top,bottom:=ART_PLOT_VIEW_SIDE,ART_PLOT_VIEW_TOP,ART_PLOT_VIEW_BOTTOM
+    if farm_plot_soil_ready() {
+        // Atlas dirt is a full 2x2 terrain footprint, wider than the old
+        // 49-unit terrain stamp. Cull the crop and soil as one unit.
+        extent:=f32(TERRAIN_MAP_TILE_UNITS*PLOT_GRID_SIDE)/2
+        side,top,bottom=max(side,extent),max(top,extent),max(bottom,extent)
+    }
+    return draw_view_hits(view,p.x-side,p.y-top,p.x+side,p.y+bottom)
 }
 
 test_art_plot_visible :: proc() {

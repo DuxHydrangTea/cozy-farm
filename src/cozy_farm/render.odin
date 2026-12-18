@@ -227,11 +227,13 @@ art_pond :: proc(x, y, t: f32) {
     art_dot(x+40,y-11,2,art_cream)
 }
 
-art_plot :: proc(x, y, size, growth: f32, planted, ready, fertilizer: bool, leaf, fruit: rl.Color, crop: Crop, contrast:=false, blocked:=false) {
-    art_round(x-size/2,y-size/2+3,size,size,0.18,art_umber)
-    art_round(x-size/2,y-size/2,size,size,0.22,{163,113,77,255})
-    for row in -1..=1 {
-        art_line(x-size*0.34,y+f32(row)*size*0.22,x+size*0.34,y+f32(row)*size*0.22,1,rl.Fade(art_ink,0.22))
+art_plot :: proc(x, y, size, growth: f32, planted, ready, fertilizer: bool, leaf, fruit: rl.Color, crop: Crop, contrast:=false, blocked:=false,terrain_plot:=-1) {
+    if !farm_plot_soil_draw(terrain_plot) {
+        art_round(x-size/2,y-size/2+3,size,size,0.18,art_umber)
+        art_round(x-size/2,y-size/2,size,size,0.22,{163,113,77,255})
+        for row in -1..=1 {
+            art_line(x-size*0.34,y+f32(row)*size*0.22,x+size*0.34,y+f32(row)*size*0.22,1,rl.Fade(art_ink,0.22))
+        }
     }
     if fertilizer {
         if contrast {scenery_hc_ready(x+size/2-7,y+size/2-7,false)}
@@ -431,7 +433,7 @@ art_farm_plots :: proc(g: ^Game,view:Draw_View={},clean:=false) {
         colors := [8]rl.Color{art_cream, art_gold, art_clay, {101,142,67,255}, {214,125,52,255}, art_cream, art_gold, {129,77,90,255}}
         ready := cell.growth >= 1
         blocked:=!clean && farm_world_plot_cue(g,i)==.Bag_Blocked
-        art_plot(p.x,p.y,49,cell.growth,cell.crop != .None,ready,cell.fertilized,art_leaf,colors[clamp(int(cell.crop),0,len(colors)-1)],cell.crop,g.high_contrast,blocked)
+        art_plot(p.x,p.y,49,cell.growth,cell.crop != .None,ready,cell.fertilized,art_leaf,colors[clamp(int(cell.crop),0,len(colors)-1)],cell.crop,g.high_contrast,blocked,terrain_plot=i)
     }
     art_fence(328,423,328,687)
     art_fence(932,423,932,492)
