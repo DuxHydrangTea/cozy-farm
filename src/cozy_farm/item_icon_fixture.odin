@@ -74,6 +74,18 @@ test_item_icon_ui :: proc(o:Options) {
     list:=chest_items(&s)
     test_require(s.game.stash[.Egg]==34 && s.game.stash[.Berry]==21 &&
         chest_item_at(&list,0)!=.None,"painting the chest uses stocked items without transferring from either side")
+    s.game.panel=.Orders;s.game.area=.Town;s.game.player=STALL_POS[3]+{0,62}
+    s.game.day=ORDER_OPEN_DAY;s.game.vi_ui=false
+    before:=order_offer(&s.game)
+    qa_render_panel(&s,"qa-item-icons-orders.png")
+    s.order_breakfast=true;s.game.vi_ui=true
+    parcel:=breakfast_parcel(&s.game)
+    qa_render_panel(&s,"qa-item-icons-breakfast.png")
+    s.order_breakfast=false;s.order_specialty=true
+    qa_render_panel(&s,"qa-item-icons-specialty-unchanged.png")
+    test_require(before.item==.Wheat && before==order_offer(&s.game) &&
+        parcel==breakfast_parcel(&s.game) && s.game.order_claim_day==0 && !s.order_armed,
+        "drawing matched order goods leaves both advertised transactions and their claim untouched")
     test_require(s.game.inv==g.inv && s.game.coins==g.coins && s.game.slot==g.slot,
         "painting item icons never changes stock, wallet or equipment")
     test_require(qa_window_is_hidden(),"optional item-art QA remained hidden")

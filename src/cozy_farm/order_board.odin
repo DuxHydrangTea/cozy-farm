@@ -118,7 +118,9 @@ order_draw_vi :: proc(s:^Session,r:rl.Rectangle,offer:Order_Offer,recipient:cstr
     if pay.bag_full {copy.condition="Cần chỗ đựng thêm 2 phân.";copy.action="Chưa thể giao"}
     order_vi_caption(copy.heading,x+113,y+35,26,630,paper)
     order_vi_caption(copy.subtitle,x+114,y+72,18,630,paper)
-    order_vi_caption(copy.goods,x+35,y+133,24,425,ink)
+    x_label:=f32(x+35)
+    shift:=item_icon_caption_offset(offer.item,x_label,f32(y+139),vi_width(copy.goods,24),425)
+    order_vi_caption(copy.goods,i32(x_label+shift),y+133,24,425-i32(shift),ink)
     order_vi_caption(copy.recipient,x+36,y+169,18,698,deep)
     order_vi_caption(copy.note,x+36,y+197,17,698,ink)
     rl.DrawRectangleRounded({r.x+32,r.y+233,722,76},0.13,10,soft)
@@ -157,7 +159,9 @@ order_draw :: proc(s:^Session) {
     rl.DrawText("One optional paid delivery per day",x+114,y+72,18,paper)
     title:cstring="No order available for this farm today"
     if offer.item!=.None {title=fmt.ctprintf("%d x %s  |  %d coins total",offer.amount,item_name(offer.item),offer.reward)}
-    trade_fit_text(title,r.x+35,r.y+133,425,24,ink)
+    x_label:=r.x+35
+    shift:=item_icon_caption_offset(offer.item,x_label,r.y+137,rl.MeasureText(title,24),425)
+    trade_fit_text(title,x_label+shift,r.y+133,425-i32(shift),24,ink)
     if recipient!=nil && len(recipient)>0 {rl.DrawText(fmt.ctprintf("To: %s",recipient),x+36,y+169,18,deep)}
     rl.DrawText(note,x+36,y+197,17,ink)
     rl.DrawRectangleRounded({r.x+32,r.y+233,722,76},0.13,10,soft)
