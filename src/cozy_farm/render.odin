@@ -810,11 +810,12 @@ render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock
         quest_waypoint_world(g,elapsed)
         if chore_marker.target.kind!=.None {farm_chores_world_draw(chore_marker,g)}
     }
+    weather_elapsed:=weather_override if weather_override>=0 else elapsed
+    rain_impact_draw(studio_weather_resolve(g.day,sky),weather_elapsed,town,g.high_contrast,view)
     art_player_avatar(g,elapsed)
     art_air(WORLD_W,WORLD_H,elapsed,theme,view)
     rl.EndMode2D()
     light:=light_override if light_override>=0 else g.clock
-    weather_elapsed:=weather_override if weather_override>=0 else elapsed
     if g.high_contrast {
         scenery_daylight(light,true)
         art_forecast_weather(g.day,weather_elapsed,true,sky)

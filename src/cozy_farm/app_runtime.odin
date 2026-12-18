@@ -48,7 +48,9 @@ run_game :: proc(options:Options,started:^bool=nil) -> Save_Status {
         _=scenery_tree_assets_open()
         _=terrain_ground_assets_open()
         _=farm_crop_assets_open()
+        rain_impact_assets_open()
     }
+    defer rain_impact_assets_close()
     defer farm_crop_assets_close()
     defer terrain_ground_assets_close()
     defer scenery_tree_assets_close()
