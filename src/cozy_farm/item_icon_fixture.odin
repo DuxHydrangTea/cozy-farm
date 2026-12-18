@@ -49,6 +49,14 @@ test_item_icon_ui :: proc(o:Options) {
     s.game.panel=.Bag_Search;s.game.vi_ui=true;s.game.high_contrast=true
     s.bag_query={};_=bag_search_push(&s.bag_query,'l')
     qa_render_panel(&s,"qa-item-icons-search.png")
+    s.game.panel=.Seeds;s.game.area=.Town;s.game.player=STALL_POS[0]+{0,62}
+    shop_reset()
+    qa_render_panel(&s,"qa-item-icons-seeds.png")
+    test_require(trade_row_icon_item(.Seeds,.Wheat_Seed)==.Wheat_Seed &&
+        trade_row_icon_item(.Seeds,.Pumpkin_Seed)==.Pumpkin_Seed &&
+        trade_row_icon_item(.Seeds,.Wheat)==.None && trade_row_icon_item(.Seeds,.None)==.None &&
+        trade_row_icon_item(.Tools,.Wheat_Seed)==.None,
+        "seed-shelf icon follows the real seed identity, not barter, basket or upgrades")
     test_require(s.game.inv==g.inv && s.game.coins==g.coins && s.game.slot==g.slot,
         "painting item icons never changes stock, wallet or equipment")
     test_require(qa_window_is_hidden(),"optional item-art QA remained hidden")
