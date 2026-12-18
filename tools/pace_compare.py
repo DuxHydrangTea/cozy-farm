@@ -69,7 +69,10 @@ def campaign(root: Path, a: BuildProof, b: BuildProof, args: argparse.Namespace)
                 qa_guard.atomic_json(record, state)
                 # Neither branch gets a weaker release threshold. Gather all metrics
                 # first for diagnosis; applying the original floors occurs below.
-                raw = qa.visual_case(build.exe, work, scene, (WIDTH, HEIGHT), args.timeout)
+                # Historical releases predate measured elapsed telemetry. Only
+                # this explicitly non-release A/B/A diagnostic can classify it.
+                raw = qa.visual_case(build.exe, work, scene, (WIDTH, HEIGHT), args.timeout,
+                                     legacy_diagnostic=True)
                 sample = validate_sample(raw, width=WIDTH, height=HEIGHT, frames=frames)
                 allowed = {"runtime.log", sample["image"]}
                 if {p.name for p in work.iterdir()} != allowed:

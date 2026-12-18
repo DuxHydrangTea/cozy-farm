@@ -367,7 +367,7 @@ save_decode :: proc(data: []byte, out: ^Save_Envelope) -> Save_Status {
 
 save_validate :: proc(g: ^Game) -> bool {
     if g.order_claim_day < 0 || g.order_claim_day > g.day { return false }
-    if g.day < 1 || g.day > 1_000_000 || g.level < 0 || g.level > 4 { return false }
+    if !playable_day(g.day) || g.level < 0 || g.level > 4 { return false }
     if g.coins < 0 || g.coins > 1_000_000_000 || g.slot < 0 || g.slot > 8 { return false }
     if !(g.clock >= 0 && g.clock <= DAY_LENGTH) { return false }
     if g.area != .Farm && g.area != .Town { return false }

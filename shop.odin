@@ -481,15 +481,19 @@ Trade_Channel_Quotes :: struct { market,faye:int }
 Trade_Quote_Preview :: struct {
     item: Item,
     yesterday,today,next: int,
-    has_yesterday,after_sleep: bool,
+    has_yesterday,has_next,after_sleep: bool,
 }
 
 trade_quote_preview :: proc(g:^Game,item:Item) -> Trade_Quote_Preview {
-    if g.panel!=.Market || g.day<1 || !has(g,item,1) { return {} }
+    if g.panel!=.Market || !playable_day(g.day) || !has(g,item,1) { return {} }
     today:=sell_price(g,item)
     if today<=0 { return {} }
-    tomorrow:=market_quote(item,g.day+1)
-    p:=Trade_Quote_Preview{item=item,today=today,next=tomorrow,after_sleep=night(g.clock) && tomorrow!=today}
+    p:=Trade_Quote_Preview{item=item,today=today}
+    if next:=playable_day_after(g.day,1); next>0 {
+        p.has_next=true
+        p.next=market_quote(item,next)
+        p.after_sleep=night(g.clock) && p.next!=today
+    }
     if g.day>1 {
         p.yesterday=market_quote(item,g.day-1)
         p.has_yesterday=true
@@ -501,6 +505,9 @@ trade_quote_preview_label :: proc(p:Trade_Quote_Preview) -> cstring {
     if p.item==.None { return "Focus or hover an owned Market good to see its quotes." }
     then:cstring="n/a"
     if p.has_yesterday { then=fmt.ctprintf("%d g",p.yesterday) }
+    if !p.has_next {
+        return fmt.ctprintf("%s  |  Yesterday %s  |  Today %d g  |  Final day",item_name(p.item),then,p.today)
+    }
     next_label:cstring="Next dawn (projected)"
     if p.after_sleep { next_label="After sleep (projected)" }
     change:=p.next-p.today

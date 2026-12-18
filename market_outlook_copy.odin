@@ -6,7 +6,7 @@ import "core:strings"
 // The calendar view supplies Market unit quotes and the first best index.
 // Captioning does not compute a different quote, inspect stock, or sell anything.
 market_outlook_caption :: proc(view:^Market_Outlook_View)->(first,second:cstring) {
-    if view==nil || view.item==.None || view.count!=len(view.days) ||
+    if view==nil || view.item==.None || view.count<1 || view.count>len(view.days) ||
         view.bag<0 || view.best<0 || view.best>=view.count {
         return "No Market forecast for this item.","Choose a sellable item to compare daily quotes."
     }
@@ -14,8 +14,13 @@ market_outlook_caption :: proc(view:^Market_Outlook_View)->(first,second:cstring
     if best.day<1 || best.unit<1 {
         return "No Market forecast for this item.","Choose a sellable item to compare daily quotes."
     }
-    return fmt.ctprintf("Today + 6 days | Best: Day %d, %dc each (ties: earliest) | Bag: %d",
-        best.day,best.unit,view.bag),
+    if view.count==1 {
+        return fmt.ctprintf("Today only: Day %d, %dc each | Bag: %d",best.day,best.unit,view.bag),
+            "Sell separately at Market; not a Courier payout."
+    }
+    dates:="Today + 1 day" if view.count==2 else fmt.tprintf("Today + %d days",view.count-1)
+    return fmt.ctprintf("%s | Best: Day %d, %dc each (ties: earliest) | Bag: %d",
+        dates,best.day,best.unit,view.bag),
         "Compare quotes. Sell separately at Market; not a Courier payout."
 }
 

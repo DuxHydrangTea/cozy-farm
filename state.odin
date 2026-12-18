@@ -58,7 +58,12 @@ spend :: proc(g:^Game,item:Item,n:int) -> bool {
     return true
 }
 tell :: proc(g:^Game,s:string) { g.notice=s; g.notice_t=3.5 }
-advance_day :: proc(g:^Game) { g.day+=1; g.clock=0 }
+advance_day :: proc(g:^Game) -> bool {
+    next:=playable_day_after(g.day,1)
+    if next<0 {return false}
+    g.day,g.clock=next,0
+    return true
+}
 world_step :: proc(g:^Game,dt:f32) {
     if dt <= 0 { return }
     daylight := min(dt,max(0,DUSK-g.clock))

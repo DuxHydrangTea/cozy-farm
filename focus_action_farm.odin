@@ -10,6 +10,7 @@ focus_farm_action :: proc(g: ^Game, t: Target) -> cstring {
     case .Gate: return "Travel to Shop Town"
     case .Bed:
         if !night(g.clock) do return "Sleep is available after dusk"
+        if g.day==LAST_PLAYABLE_DAY do return "Review the final day"
         if sleep_review_needed(g) do return "Review the day before sleeping"
         return "Sleep until morning"
     case .Process: return "Open the workshop"
@@ -45,7 +46,7 @@ focus_plot_action :: proc(g: ^Game, index: int, item: Item) -> cstring {
             return "Equip a seed to plant here"
         }
         if item==.Fertilizer && p.fertilized do return "This crop is already fertilized"
-        if night(g.clock) do return "Crop growth resumes at dawn"
+        if night(g.clock) do return "No more daylight on the final day" if g.day==LAST_PLAYABLE_DAY else "Crop growth resumes at dawn"
         return "Crop is not ready to harvest"
     }
     return nil
@@ -58,6 +59,7 @@ focus_fertilizer_forecast :: proc(g:^Game,p:Plot)->cstring {
     boosted:=crop_work_left(g,faster)
     saved:=max(0,int(math.ceil(normal))-int(math.ceil(boosted)))
     seconds,dawn:=grow_forecast(g,boosted)
+    if seconds<0 {return "Not enough daylight, even with fertilizer"}
     return fmt.ctprintf("Fertilize: -%ds | ready dawn+%ds",saved,int(seconds)) if dawn else
         fmt.ctprintf("Fertilize: -%ds | ready in %ds",saved,int(seconds))
 }
@@ -80,7 +82,7 @@ focus_pen_action :: proc(g: ^Game, raw: int, choice: Item) -> cstring {
         return "No suitable animal feed in bag"
     }
     if busy {
-        if night(g.clock) do return "Production resumes at dawn"
+        if night(g.clock) do return "No more daylight on the final day" if g.day==LAST_PLAYABLE_DAY else "Production resumes at dawn"
         return "Animal product is not ready"
     }
     return "Empty enclosure; buy animals in Town"

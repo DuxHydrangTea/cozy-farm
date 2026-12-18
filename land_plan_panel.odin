@@ -67,11 +67,21 @@ land_line :: proc(g:^Game,en,vi:string,x,y,width:f32,base:i32,ink:rl.Color) {
     }
 }
 
-land_plan_goal_copy :: proc(goal:Land_Plan_Goal,vi:bool)->string {
+land_plan_goal_copy :: proc(g:^Game,goal:Land_Plan_Goal,vi:bool)->string {
     switch goal {
     case .None: return ""
     case .Make_Room: return "Chừa chỗ trong túi xu rồi bán bánh len." if vi else "Make room in the coin pouch, then sell the Wool Cake."
     case .Buy_Bees: return "Bắt đầu nuôi ong để lấy mật." if vi else "Start keeping bees for honey."
+    case .Bee_Pen_Full:
+        return fmt.tprintf("Đã đủ %d vật nuôi; chưa mua được ong.",len(g.animals)) if vi else
+            fmt.tprintf("Farm has %d animals. No room to add bees.",len(g.animals))
+    case .Save_Bee_Coins:
+        gap:=max(0,animal_price(.Bee)-g.coins)
+        return fmt.tprintf("Thiếu %d xu để mua ong.",gap) if vi else fmt.tprintf("Coins still needed for bees: %d.",gap)
+    case .Find_Bee_Feed: return "Tìm lúa mì hoặc quả mọng để cho ong ăn." if vi else "Find wheat or berries to feed the bees."
+    case .Free_Fertilizer_Space:
+        return "Chừa một chỗ đựng phân bón rồi thu mật." if vi else "Free one fertilizer space in your bag to collect honey."
+    case .Fetch_Honey: return "Lấy một phần mật ong từ rương." if vi else "Take one honey from the chest."
     case .Feed_Bees: return "Cho ong ăn để lấy mật." if vi else "Feed the bees to start a honey ration."
     case .Await_Honey: return "Chờ đàn ong làm xong mẻ mật." if vi else "Let the bees finish their honey."
     case .Collect_Honey: return "Thu mật đã sẵn tại tổ ong." if vi else "Collect honey at the apiary."
@@ -94,7 +104,7 @@ land_plan_draw_entry :: proc(g:^Game) {
             fmt.tprintf("Đã đủ bốn giấy đất | mở %d ô",plot_capacity(g.level)),r.x+25,r.y+167,r.width-50,20,ink)
         land_line(g,"Optional goal: Wool Cake","Mục tiêu tùy chọn: Bánh len",r.x+25,r.y+211,r.width-50,17,ink)
         goal:=land_plan_end_goal(g)
-        land_line(g,land_plan_goal_copy(goal,false),land_plan_goal_copy(goal,true),r.x+25,r.y+239,r.width-50,16,ink)
+        land_line(g,land_plan_goal_copy(g,goal,false),land_plan_goal_copy(g,goal,true),r.x+25,r.y+239,r.width-50,16,ink)
     }
 }
 
@@ -138,7 +148,7 @@ land_plan_draw :: proc(s:^Session) {
         land_line(g,"This deed is already unlocked.","Đã mở giấy đất này.",x,y+188,405,17,ink)
         if v.goal!=.None {
             land_line(g,"Optional goal: Wool Cake","Mục tiêu tùy chọn: Bánh len",x,y+222,405,16,ink)
-            land_line(g,land_plan_goal_copy(v.goal,false),land_plan_goal_copy(v.goal,true),x,y+246,405,15,ink)
+            land_line(g,land_plan_goal_copy(g,v.goal,false),land_plan_goal_copy(g,v.goal,true),x,y+246,405,15,ink)
         }
     } else {
         land_line(g,"Selected deed: bag / requirement","Giấy đang xem: trong túi / yêu cầu",x,y+180,405,15,ink)
@@ -201,7 +211,7 @@ test_land_plan_ui :: proc(o:Options) {
     qa_press_key(&s,.ESCAPE)
     test_require(s.game==g && profile_entry_status(SAVE_FILE,false)==.Missing,
         "Land Office planner returns to counter without creating a progress file")
-    s.game.level=4
+    s.game.level=4;s.game.coins=animal_price(.Bee)
     b:=land_plan_chip(trade_rect());qa_click_screen(&s,{b.x+b.width/2,b.y+b.height/2})
     test_require(s.game.panel==.Land_Plan && s.land_target==4 && land_plan_view(&s.game,4).goal==.Buy_Bees,
         "Max farm can open a read-only planner by mouse and see its optional goal")
@@ -220,4 +230,11 @@ capture_land_plan :: proc(o:Options) {
     qa_render_panel(&s,"qa-land-future-vi.png")
     s.game.panel=.Tools;s.game.level=4;s.game.inv[.Wool_Cake]=1
     qa_render_panel(&s,"qa-land-max-vi.png")
+    s.game.inv[.Wool_Cake]=0;s.game.inv[.Fertilizer]=INV_LIMIT
+    s.game.animals[0]={kind=.Bee,progress=1}
+    land_plan_open(&s)
+    qa_render_panel(&s,"qa-land-honey-blocked-vi.png")
+    s.game.vi_ui=false;s.game.high_contrast=false
+    s.game.animals={};s.game.coins=animal_price(.Bee)-1
+    qa_render_panel(&s,"qa-land-bee-budget-en.png")
 }

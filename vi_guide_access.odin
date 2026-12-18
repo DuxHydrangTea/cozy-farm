@@ -68,7 +68,7 @@ vi_guide_draw_footer :: proc(r:rl.Rectangle,paged:bool,ink:rl.Color) {
 @(test)
 vi_guide_compact_access_test :: proc(t:^testing.T) {
     s:=Session{game=new_game()}
-    s.game.day=MARKET_OUTLOOK_MAX_GAME_DAY
+    s.game.day=LAST_PLAYABLE_DAY
     s.game.save_profile="abcdefghijklmnopqrstuvwx"
     fits:=true
     for chapter in 0..<3 {

@@ -17,6 +17,7 @@ calendar_status_text :: proc(status:Planting_Status)->cstring {
     case .No_Plot: return "No free plot"
     case .Recovery_Seed: return "Recovery available"
     case .Plant_Now: return "Can plant"
+    case .No_Future_Season: return "No sowing window"
     }
     return ""
 }
@@ -45,6 +46,7 @@ calendar_status_vi :: proc(status:Planting_Status)->string {
     case .No_Plot: return "Hết ô trống"
     case .Recovery_Seed: return "Có hạt cứu trợ"
     case .Plant_Now: return "Có thể gieo"
+    case .No_Future_Season: return "Hết vụ gieo"
     }
     return ""
 }
@@ -68,8 +70,12 @@ calendar_draw_row :: proc(r:rl.Rectangle,row:Planting_Calendar_Row,selected,vi:b
     }
 }
 calendar_detail :: proc(row:Planting_Calendar_Row)->cstring {
+    if row.days_until_season<0 {return "No reachable sowing date for this crop."}
+    if row.sow_day<0 {return "Forecast appears once a sowing date is possible."}
     if row.harvest_day<0 {
-        return "Forecast appears once a sowing date is possible."
+        if row.fertilized_harvest_day<0 {return "Not enough daylight left to harvest this sowing."}
+        return fmt.ctprintf("Sow day %d  /  Harvest day %d +%ds only with fertilizer",
+            row.sow_day,row.fertilized_harvest_day,row.fertilized_harvest_clock_seconds)
     }
     if row.fertilized_harvest_day<0 {
         return fmt.ctprintf("Sow day %d  /  Harvest day %d at %ds after dawn",row.sow_day,row.harvest_day,row.harvest_clock_seconds)
@@ -77,7 +83,13 @@ calendar_detail :: proc(row:Planting_Calendar_Row)->cstring {
     return fmt.ctprintf("Sow day %d  /  Harvest day %d +%ds  /  Fertilized day %d +%ds",row.sow_day,row.harvest_day,row.harvest_clock_seconds,row.fertilized_harvest_day,row.fertilized_harvest_clock_seconds)
 }
 calendar_detail_vi :: proc(row:Planting_Calendar_Row)->string {
-    if row.harvest_day<0 {return "Chưa có ngày gieo; dự báo thu hoạch sẽ hiện khi có thể gieo."}
+    if row.days_until_season<0 {return "Không còn ngày gieo được loại cây này."}
+    if row.sow_day<0 {return "Chưa có ngày gieo; dự báo thu hoạch sẽ hiện khi có thể gieo."}
+    if row.harvest_day<0 {
+        if row.fertilized_harvest_day<0 {return "Không còn đủ thời gian ban ngày để thu hoạch."}
+        return fmt.tprintf("Gieo ngày %d | Thu ngày %d +%ds chỉ khi bón phân",
+            row.sow_day,row.fertilized_harvest_day,row.fertilized_harvest_clock_seconds)
+    }
     if row.fertilized_harvest_day<0 {
         return fmt.tprintf("Gieo ngày %d  |  Thu ngày %d, sau bình minh %d giây",row.sow_day,row.harvest_day,row.harvest_clock_seconds)
     }
@@ -85,10 +97,10 @@ calendar_detail_vi :: proc(row:Planting_Calendar_Row)->string {
         row.sow_day,row.harvest_day,row.harvest_clock_seconds,row.fertilized_harvest_day,row.fertilized_harvest_clock_seconds)
 }
 calendar_plan_line :: proc(row:Planting_Calendar_Row,vi:bool)->string {
-    last:="Year-round sowing" if row.season_last_plant_day<0 else fmt.tprintf("Last sowing day: %d",row.season_last_plant_day)
+    last:="Year-round sowing" if row.season_required<0 else "No later sowing window" if row.season_last_plant_day<0 else fmt.tprintf("Last sowing day: %d",row.season_last_plant_day)
     prefix:=fmt.tprintf("Plantable now: %d  |  %s",row.plantable_now,last)
     if vi {
-        last="Gieo quanh năm" if row.season_last_plant_day<0 else fmt.tprintf("Gieo muộn nhất: ngày %d",row.season_last_plant_day)
+        last="Gieo quanh năm" if row.season_required<0 else "Không còn vụ gieo" if row.season_last_plant_day<0 else fmt.tprintf("Gieo muộn nhất: ngày %d",row.season_last_plant_day)
         prefix=fmt.tprintf("Gieo ngay: %d ô  |  %s",row.plantable_now,last)
     }
     if row.status==.Recovery_Seed {
@@ -108,7 +120,10 @@ calendar_draw :: proc(s:^Session) {
     rl.DrawRectangleRounded(r,0.08,12,BAG_CREAM)
     if s.game.vi_ui {vi_draw(locale_farm_calendar_title(),x+24,y+18,26,BAG_INK)} else {rl.DrawText("PLANTING CALENDAR",x+24,y+20,30,BAG_INK)}
     panel_pin_draw(s,r)
-    if s.game.vi_ui {vi_draw(locale_farm_season_line(&s.game),x+24,y+61,17,BAG_INK)} else {rl.DrawText(fmt.ctprintf("%s day %d  /  Next season in %dd  /  %d free plots",season_name(cal.season_index),cal.season_day,cal.days_to_next_season,cal.empty_plots),x+24,y+64,17,BAG_INK)}
+    if s.game.vi_ui {vi_draw(locale_farm_season_line(&s.game),x+24,y+61,17,BAG_INK)} else {
+        season_next:="No next season" if cal.days_to_next_season<0 else fmt.tprintf("Next season in %dd",cal.days_to_next_season)
+        rl.DrawText(fmt.ctprintf("%s day %d  /  %s  /  %d free plots",season_name(cal.season_index),cal.season_day,season_next,cal.empty_plots),x+24,y+64,17,BAG_INK)
+    }
     vi:=s.game.vi_ui
     locale_ui_text(vi,"Seed","Hạt giống",x+33,y+96,14,BAG_INK)
     locale_ui_text(vi,"Season","Mùa",x+251,y+96,14,BAG_INK)
@@ -331,6 +346,8 @@ capture_overnight_panels :: proc(o:Options) {
     qa_render_panel(&s,"qa-calendar-planning-vi.png")
     s.game.day=28; s.calendar_index=int(Crop.Berry)-1; s.game.inv[.Berry_Seed]=0; s.game.stash[.Berry_Seed]=4
     qa_render_panel(&s,"qa-calendar-spring-vi.png")
+    s.game.day=LAST_PLAYABLE_DAY;s.game.clock=DUSK-70;s.calendar_index=int(Crop.Wheat)-1
+    qa_render_panel(&s,"qa-calendar-final-day-vi.png")
     show_save_health(&s)
     qa_render_panel(&s,"qa-save-health.png")
     capture_farm_batch_hint()

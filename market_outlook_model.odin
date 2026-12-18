@@ -1,9 +1,5 @@
 package cozy_farm
 
-// The save validator accepts current game days 1 through 1,000,000. Valid
-// outlooks always show today's quote plus six calendar days.
-MARKET_OUTLOOK_MAX_GAME_DAY :: 1_000_000
-
 Market_Outlook_Entry :: struct {day,unit:int,peak:bool}
 Market_Outlook_View :: struct {
     item:Item,
@@ -17,12 +13,13 @@ market_outlook_sellable :: proc(item:Item) -> bool {
 }
 
 market_outlook :: proc(g:^Game,item:Item) -> Market_Outlook_View {
-    if g==nil || g.day<1 || g.day>MARKET_OUTLOOK_MAX_GAME_DAY || !market_outlook_sellable(item) {
+    if g==nil || !playable_day(g.day) || !market_outlook_sellable(item) {
         return {best=-1}
     }
     view:=Market_Outlook_View{item=item,bag=max(0,g.inv[item]),best=-1}
     favored:=market_peak_season(item)
-    for i in 0..<len(view.days) {
+    count:=min(len(view.days),LAST_PLAYABLE_DAY-g.day+1)
+    for i in 0..<count {
         day:=g.day+i
         unit:=market_quote(item,day)
         view.days[i]={day,unit,favored>=0 && season(day)==favored}
@@ -99,13 +96,13 @@ test_market_outlook_model :: proc() {
     bad_item:=market_outlook(&g,Item(-1))
     g.day=0
     bad_day:=market_outlook(&g,.Wheat)
-    g.day=MARKET_OUTLOOK_MAX_GAME_DAY
+    g.day=LAST_PLAYABLE_DAY
     upper:=market_outlook(&g,.Wheat)
     g.day+=1
     huge:=market_outlook(&g,.Wheat)
     test_require(seed.count==0 && seed.best==-1 && bad_item.count==0 && bad_item.best==-1 &&
         bad_day.count==0 && bad_day.best==-1 && huge.count==0 && huge.best==-1 &&
-        upper.count==7 && upper.days[6].day==MARKET_OUTLOOK_MAX_GAME_DAY+6,
+        upper.count==1 && upper.best==0 && upper.days[0].day==LAST_PLAYABLE_DAY && upper.days[1].day==0,
         "Market Outlook rejects invalid item and date input without indexing or overflowing")
 
     g.day=1

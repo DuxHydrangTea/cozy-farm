@@ -7,8 +7,10 @@ festival_status :: proc(g:^Game)->cstring {
     switch festival_phase(g) {
     case .Before_Open: return "TODAY  /  Opens at 09:30"
     case .Open: return "NOW OPEN  /  Fountain Plaza"
-    case .Closed: return "CLOSED  /  See you next season"
-    case .Off_Day: return fmt.ctprintf("UP NEXT  /  In %d days",festival_days_until(g))
+    case .Closed: return "CLOSED  /  No later festival" if festival_days_until(g)<0 else "CLOSED  /  See you next season"
+    case .Off_Day:
+        if days:=festival_days_until(g); days>=0 {return fmt.ctprintf("UP NEXT  /  In %d days",days)}
+        return "NO LATER FESTIVAL"
     case .Invalid: return "SCHEDULE UNAVAILABLE"
     }
     return "SCHEDULE UNAVAILABLE"
@@ -36,8 +38,10 @@ festival_vi_status :: proc(g:^Game)->string {
         minute:=festival_vi_minute(FESTIVAL_OPEN)
         return fmt.tprintf("Hôm nay | Mở lúc %02d:%02d",minute/60,minute%60)
     case .Open: return "Đang mở | Đài phun nước"
-    case .Closed: return "Đã đóng | Hẹn gặp lại mùa sau"
-    case .Off_Day: return fmt.tprintf("Còn %d ngày đến lễ hội",festival_days_until(g))
+    case .Closed: return "Đã đóng | Không còn lễ hội" if festival_days_until(g)<0 else "Đã đóng | Hẹn gặp lại mùa sau"
+    case .Off_Day:
+        if days:=festival_days_until(g); days>=0 {return fmt.tprintf("Còn %d ngày đến lễ hội",days)}
+        return "Không còn lễ hội"
     case .Invalid: return "Chưa có lịch lễ hội"
     }
     return "Chưa có lịch lễ hội"
@@ -45,7 +49,10 @@ festival_vi_status :: proc(g:^Game)->string {
 
 festival_vi_date :: proc(g:^Game)->string {
     next:=festival_next_day(g)
-    if next<1 do return "Chưa xác định ngày lễ hội tiếp theo."
+    if next<1 {
+        if festival_phase(g)==.Invalid {return "Chưa xác định ngày lễ hội tiếp theo."}
+        return fmt.tprintf("Hôm nay: ngày %d | Không còn ngày lễ hội.",g.day)
+    }
     return fmt.tprintf("Hôm nay: ngày %d | Lễ hội tiếp theo: ngày %d",g.day,next)
 }
 
@@ -74,14 +81,17 @@ festival_board_draw :: proc(s:^Session) {
     rl.DrawRectangle(0,0,sx,sy,{22,30,23,168})
     rl.DrawRectangleRounded({f32(x),f32(y),850,448},0.045,12,BAG_CREAM)
     rl.DrawRectangleRounded({f32(x+22),f32(y+20),806,97},0.17,12,BAG_DEEP)
+    next:=festival_next_day(g)
+    upcoming:=next>0 && festival_phase(g)==.Closed
     if g.vi_ui {
-        vi_draw("LỄ HỘI KẾ TIẾP" if festival_phase(g)==.Closed else FESTIVAL_VI_HEADER,x+41,y+23,17,BAG_CREAM)
+        vi_draw("LỄ HỘI KẾ TIẾP" if upcoming else FESTIVAL_VI_HEADER,x+41,y+23,17,BAG_CREAM)
         vi_draw(FESTIVAL_VI_PARTIAL,x+806-vi_width(FESTIVAL_VI_PARTIAL,14),y+25,14,BAG_CREAM)
     } else {
-        rl.DrawText("NEXT SEASONAL FESTIVAL" if festival_phase(g)==.Closed else "SEASONAL FESTIVALS",x+41,y+32,17,BAG_CREAM)
+        rl.DrawText("NEXT SEASONAL FESTIVAL" if upcoming else "SEASONAL FESTIVALS",x+41,y+32,17,BAG_CREAM)
     }
     subject:=festival_board_lore(g)
-    rl.DrawText(subject.title,x+41,y+61,29,BAG_CREAM)
+    if next>0 {rl.DrawText(subject.title,x+41,y+61,29,BAG_CREAM)}
+    else {locale_ui_text(g.vi_ui,"No upcoming festival","Không còn lễ hội",x+41,y+61,26,BAG_CREAM)}
     if g.vi_ui {
         vi_draw(festival_vi_status(g),x+32,y+128,20,BAG_INK)
         vi_draw(festival_vi_schedule(),x+32,y+161,18,BAG_DEEP)
@@ -89,21 +99,29 @@ festival_board_draw :: proc(s:^Session) {
     } else {
         rl.DrawText(festival_status(g),x+32,y+137,20,BAG_INK)
         rl.DrawText("Last day of each season  |  09:30 to 18:15  |  Town fountain",x+32,y+170,18,BAG_DEEP)
-        rl.DrawText(fmt.ctprintf("Calendar day %d  /  Next finale: day %d",g.day,festival_next_day(g)),x+32,y+197,17,BAG_DEEP)
+        date:=fmt.ctprintf("Calendar day %d  /  Next finale: day %d",g.day,next) if next>0 else
+            fmt.ctprintf("Calendar day %d  /  No later festival date",g.day)
+        rl.DrawText(date,x+32,y+197,17,BAG_DEEP)
     }
     countdown:=festival_countdown(g,g.vi_ui)
     if len(countdown)>0 {locale_ui_text(g.vi_ui,fmt.ctprintf("%s",countdown),countdown,x+548,y+(132 if g.vi_ui else 140),13,BAG_INK)}
     rl.DrawRectangleRounded({f32(x+26),f32(y+226),798,145},0.12,10,BAG_SOFT)
     quotes:=subject.lines
-    rl.DrawText(fmt.ctprintf("Mira: %s",quotes[0]),x+43,y+239,17,BAG_INK)
-    rl.DrawText(fmt.ctprintf("Theo: %s",quotes[1]),x+43,y+270,17,BAG_INK)
+    if next>0 {
+        rl.DrawText(fmt.ctprintf("Mira: %s",quotes[0]),x+43,y+239,17,BAG_INK)
+        rl.DrawText(fmt.ctprintf("Theo: %s",quotes[1]),x+43,y+270,17,BAG_INK)
+    } else {
+        locale_ui_text(g.vi_ui,"The notes below describe today, not a future festival.",
+            "Gợi ý bên dưới chỉ nói về hôm nay.",x+43,y+255,17,BAG_INK)
+    }
     rl.DrawText(fmt.ctprintf("Today: %s",festival_farm_tip(g)),x+43,y+304,16,BAG_DEEP)
     rl.DrawText(fmt.ctprintf("Today: %s",festival_market_tip(g)),x+43,y+336,16,BAG_DEEP)
     if g.vi_ui {
-        vi_draw(FESTIVAL_VI_NOTE,x+32,y+377,17,BAG_INK)
+        vi_draw(FESTIVAL_VI_NOTE if next>0 else "Bảng chỉ để xem, không đổi giá hay mua bán.",x+32,y+377,17,BAG_INK)
         vi_draw(FESTIVAL_VI_CLOSE,x+32,y+408,16,BAG_DEEP)
     } else {
-        rl.DrawText("Optional visit. No fee, new prices, or purchases here.",x+32,y+386,17,BAG_INK)
+        rl.DrawText("Optional visit. No fee, new prices, or purchases here." if next>0 else
+            "Read-only board. No new prices or purchases here.",x+32,y+386,17,BAG_INK)
         rl.DrawText("U or Esc/B: close  |  Controller from world: hold LB + tap RB",x+32,y+417,16,BAG_DEEP)
     }
 }
@@ -197,5 +215,7 @@ capture_festival :: proc(o:Options) {
     qa_render_panel(&s,"qa-festival-next-after-close.png")
     s.game.clock=FESTIVAL_OPEN-1;s.game.vi_ui=true
     qa_render_panel(&s,"qa-festival-countdown-vi.png")
+    s.game.day=LAST_PLAYABLE_DAY-1;s.game.clock=FESTIVAL_CLOSE
+    qa_render_panel(&s,"qa-festival-final-closed-vi.png")
     capture_quest_delivery_edges()
 }

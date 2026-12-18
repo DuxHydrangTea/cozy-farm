@@ -17,6 +17,7 @@ market_outlook_crop_hint :: proc(g: ^Game, item: Item) -> cstring {
     }
     days := days_until_crop_season(crop,g.day)
     if days==0 do return fmt.ctprintf("%s sowing open. Sell held stock all year.",label)
+    if playable_day_after(g.day,days)<0 do return "No later sowing window. Held stock can still be sold."
     if days==1 do return fmt.ctprintf("%s sowing tomorrow. Sell held stock all year.",label)
     return fmt.ctprintf("%s sowing in %d days. Sell held stock all year.",label,days)
 }

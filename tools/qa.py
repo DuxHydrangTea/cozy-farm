@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -20,7 +21,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from qa_guard import atomic_json, guarded, qa_results_directory, run_tracked, tracked_child
+from qa_guard import (QA_LOG_LIMIT, LogBudgetExceeded, atomic_json, cap_log_evidence,
+                      guarded, qa_results_directory, run_tracked_to_log, tracked_child)
 from release_provenance import candidate_snapshot
 from playtest_report import (
     NATIVE_IMAGES as PLAYTEST_IMAGES,
@@ -36,6 +38,7 @@ from playtest_report import (
     missing_stages as playtest_missing_stages,
     relative_tree as playtest_relative_tree,
     stages_from_log as playtest_stages_from_log,
+    validate_stages as playtest_validate_stages,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -69,10 +72,12 @@ NIGHT_PANEL_IMAGES = ("qa-night-shop.png", "qa-night-help.png")
 RARE_BAG_IMAGES = ("qa-rare-bag.png",)
 DAYBOOK_IMAGES = ("qa-daybook.png", "qa-daybook-vi.png", "qa-daybook-filter-vi.png",
                   "qa-daybook-quests-vi.png", "qa-daily-guide-chest-order.png")
-DUSK_IMAGES = ("qa-dusk-review.png", "qa-dusk-festival-vi.png", "qa-dusk-blocked-vi.png")
+DUSK_IMAGES = ("qa-dusk-review.png", "qa-dusk-festival-vi.png", "qa-dusk-blocked-vi.png",
+               "qa-dusk-final-day-vi.png", "qa-dusk-final-day-en.png")
 PAUSE_IMAGES = ("qa-pause.png",)
 OVERNIGHT_PANEL_IMAGES = ("qa-calendar.png", "qa-save-health.png", "qa-calendar-planning-vi.png",
-                          "qa-calendar-spring-vi.png", "qa-farm-batch-space.png")
+                          "qa-calendar-spring-vi.png", "qa-farm-batch-space.png",
+                          "qa-calendar-final-day-vi.png")
 COMFORT_PANEL_IMAGES = ("qa-options.png", "qa-compost.png", "qa-compost-vi.png", "qa-compost-vi-made.png")
 ARTISAN_PANEL_IMAGES = ("qa-artisan-pantry.png", "qa-artisan-workshop.png", "qa-artisan-pantry-short.png")
 HOTBAR_PANEL_IMAGES = ("qa-custom-hotbar.png", "qa-hotbar-controller-target.png")
@@ -81,7 +86,8 @@ VI_GUIDE_IMAGES = ("qa-vi-ngay-dau.png", "qa-vi-cho.png", "qa-vi-luu.png")
 STUDIO_IMAGES = ("qa-studio-overlay.png", "qa-studio-clean.png")
 FESTIVAL_IMAGES = ("qa-festival-plaza.png", "qa-festival-board.png", "qa-festival-winter.png",
                    "qa-festival-next-after-close.png", "qa-festival-countdown-vi.png",
-                   "qa-quest-stock.png", "qa-quest-wallet.png", "qa-quest-wallet-exact.png")
+                   "qa-quest-stock.png", "qa-quest-wallet.png", "qa-quest-wallet-exact.png",
+                   "qa-festival-final-closed-vi.png")
 ORDER_IMAGES = ("qa-orders-ready.png", "qa-orders-confirm.png", "qa-orders-claimed.png")
 ROUTE_IMAGES = ("qa-route-town.png", "qa-route-farm.png", "qa-route-disabled.png")
 CHEST_IMAGES = ("qa-chest-world.png", "qa-chest-store.png", "qa-chest-take.png",
@@ -109,7 +115,8 @@ START_LOCALE_IMAGES = ("qa-vi-lesson.png", "qa-vi-order.png", "qa-vi-festival.pn
                        "qa-vi-health.png", "qa-vi-picker.png")
 SECONDARY_LOCALE_IMAGES = ("qa-vi-chest.png", "qa-vi-care.png", "qa-vi-controls.png",
                            "qa-vi-save-compare.png", "qa-vi-outlook.png")
-OUTLOOK_IMAGES = ("qa-outlook-harvest.png", "qa-outlook-season.png", "qa-outlook-livestock.png")
+OUTLOOK_IMAGES = ("qa-outlook-harvest.png", "qa-outlook-season.png", "qa-outlook-livestock.png",
+                  "qa-outlook-three-dates.png", "qa-outlook-final-day-vi.png")
 SAVE_REVIEW_IMAGES = ("qa-review-compare.png", "qa-review-missing.png", "qa-review-demo.png")
 PROFILE_PICKER_IMAGES = ("qa-picker-main.png", "qa-picker-named.png", "qa-picker-typed.png")
 FOCUS_GOLD = bytes((232, 163, 61))
@@ -340,26 +347,28 @@ def run_logged(command: list[str], cwd: Path, log: Path, timeout: float,
                expected_returncode: int = 0, *, check_runtime_logs: bool = True) -> tuple[str, float]:
     started = time.perf_counter()
     try:
-        result = run_tracked(
-            command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, encoding="utf-8", errors="replace", timeout=timeout, check=False,
-        )
+        returncode = run_tracked_to_log(command, cwd=cwd, log=log, timeout=timeout)
     except subprocess.TimeoutExpired as exc:
-        captured = exc.stdout or ""
-        if isinstance(captured, bytes):
-            captured = captured.decode("utf-8", errors="replace")
-        log.write_text(captured + f"\nQA: timed out after {timeout:g}s\n", encoding="utf-8")
+        cap_log_evidence(log, f"timed out after {timeout:g}s")
         raise QAFailure(f"Timed out after {timeout:g}s (see {log.name})") from exc
+    except LogBudgetExceeded as exc:
+        cap_log_evidence(log, str(exc))
+        raise QAFailure(f"Log budget exceeded (see {log.name})") from exc
     except OSError as exc:
         log.write_text(f"{exc}\n", encoding="utf-8")
         raise QAFailure(f"Could not launch {Path(command[0]).name}: {exc}") from exc
     elapsed = time.perf_counter() - started
-    log.write_text(result.stdout, encoding="utf-8")
-    if result.returncode != expected_returncode:
-        raise QAFailure(f"Process exit code {result.returncode}, expected {expected_returncode} (see {log.name})")
+    with log.open("rb") as stream:
+        payload = stream.read(QA_LOG_LIMIT + 1)
+    if len(payload) > QA_LOG_LIMIT:
+        cap_log_evidence(log, "late log output exceeded the bounded evidence size")
+        raise QAFailure(f"Log budget exceeded (see {log.name})")
+    output = payload.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+    if returncode != expected_returncode:
+        raise QAFailure(f"Process exit code {returncode}, expected {expected_returncode} (see {log.name})")
     if check_runtime_logs:
-        ensure_clean_log(result.stdout)
-    return result.stdout, elapsed
+        ensure_clean_log(output)
+    return output, elapsed
 
 
 def verify_viewports(stdout: str, expected: tuple[int, int], count: int) -> None:
@@ -368,9 +377,41 @@ def verify_viewports(stdout: str, expected: tuple[int, int], count: int) -> None
         raise QAFailure(f"Expected {count} viewport log(s) at {expected[0]}x{expected[1]}, got {reported}")
 
 
+_BENCHMARK_TAGS = ("FPS", "MEDIAN_MS", "P95_MS", "P99_MS", "MAX_MS")
+_BENCHMARK_FLAGS = frozenset((*_BENCHMARK_TAGS, "MEASURED_FRAMES", "MEASURED_ELAPSED_S"))
+_BENCHMARK_LINE = re.compile(r"^QA_([A-Z0-9_]+)=(.*)$", re.M)
+
+
+def benchmark_metrics(output: str, frames: int, *, legacy_diagnostic: bool = False) -> dict[str, float]:
+    values: dict[str, float] = {}
+    for key, value in _BENCHMARK_LINE.findall(output):
+        if key not in _BENCHMARK_FLAGS:
+            continue
+        if key in values or re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", value) is None:
+            raise QAFailure(f"Duplicate or malformed benchmark metric QA_{key}")
+        if key == "MEASURED_FRAMES" and not value.isdecimal():
+            raise QAFailure("Benchmark frame count must be an integer")
+        number = float(value)
+        if not math.isfinite(number) or number <= 0:
+            raise QAFailure(f"Benchmark metric QA_{key} must be finite and positive")
+        values[key] = number
+    legacy = legacy_diagnostic and set(values) == set(_BENCHMARK_TAGS)
+    if not legacy and (set(values) != _BENCHMARK_FLAGS or values["MEASURED_FRAMES"] != frames):
+        raise QAFailure(f"Incomplete benchmark metrics or wrong sample count (expected {frames})")
+    rank = tuple(values[key] for key in _BENCHMARK_TAGS[1:])
+    if rank != tuple(sorted(rank)):
+        raise QAFailure("Benchmark percentiles are not ordered")
+    if not legacy:
+        computed = frames / values["MEASURED_ELAPSED_S"]
+        # FPS is published to 0.01; the elapsed field uses microseconds.
+        if abs(values["FPS"] - computed) > max(0.02, computed * 1e-5):
+            raise QAFailure("Benchmark elapsed/sample count does not match reported FPS")
+    return values
+
+
 def visual_case(executable: Path, workspace: Path, scene: str, expected: tuple[int, int],
                 timeout: float, min_fps: float | None = None, max_p95: float | None = None,
-                *, require_pacer: bool = False) -> dict:
+                *, require_pacer: bool = False, legacy_diagnostic: bool = False) -> dict:
     width, height = expected
     output, elapsed = run_logged(
         [str(executable), f"--qa-{scene}", f"--width={width}", f"--height={height}"],
@@ -387,6 +428,14 @@ def visual_case(executable: Path, workspace: Path, scene: str, expected: tuple[i
     p99_matches, max_matches = P99_LINE.findall(output), MAX_FRAME_LINE.findall(output)
     p99 = float(p99_matches[-1]) if p99_matches else None
     max_frame = float(max_matches[-1]) if max_matches else None
+    if scene in ("stress", "paced", "paced-long"):
+        metrics = benchmark_metrics(output, 600 if scene == "paced-long" else 240,
+                                    legacy_diagnostic=legacy_diagnostic)
+        fps, median, p95, p99, max_frame = (metrics[key] for key in _BENCHMARK_TAGS)
+        result["telemetry_protocol"] = "window-verified" if "MEASURED_FRAMES" in metrics else "legacy-diagnostic"
+        if "MEASURED_FRAMES" in metrics:
+            result["measured_frames"] = int(metrics["MEASURED_FRAMES"])
+            result["measured_interval_seconds"] = metrics["MEASURED_ELAPSED_S"]
     if (p99 is not None and p95 is not None and p99 < p95) or (
         max_frame is not None and p99 is not None and max_frame < p99
     ):
@@ -714,15 +763,45 @@ def round7_case(executable: Path, work: Path, name: str, timeout: float, *, save
         raise QAFailure("Bed autosave didn't preserve day 8 / dawn / 209 coins")
     if farm.get("inv", {}).get("Wheat_Seed") != 6 or plot.get("crop") != 1 or not plot.get("fertilized") or abs(plot.get("growth", 0)-0.6) > 0.00001:
         raise QAFailure("Bed autosave lost seeds, crop growth, or fertilizer")
+    # The terminal-date fixture is separate from the ordinary main-farm case.
+    expected_names = {"write.log", "read.log", "cozy-save.json", "qa-bed.marker", "profiles"}
+    profiles = work / "profiles"
+    final_name = "cozy-qa-end-day.json"
+    final_backup_name = f"{final_name}.bak"
+    expected_profile_names = {final_name, final_backup_name}
+    if (not profiles.is_dir() or profiles.is_symlink() or profiles.resolve().parent != work.resolve() or
+        {p.name for p in profiles.iterdir()} != expected_profile_names):
+        raise QAFailure("The last-day bed fixture must use only its dedicated synthetic profile")
+    final_path, final_backup_path = (profiles / name for name in (final_name, final_backup_name))
+    if any(not p.is_file() or p.is_symlink() or p.resolve().parent != profiles.resolve()
+           for p in (final_path, final_backup_path)):
+        raise QAFailure("The last-day synthetic profile contains an unsafe file path")
+    final_raw, final_backup_raw = final_path.read_bytes(), final_backup_path.read_bytes()
+    try:
+        final, final_backup = json.loads(final_raw), json.loads(final_backup_raw)
+        final_farm, dawn_farm = final["farm"], final_backup["farm"]
+        dawn_fields = dict(dawn_farm, clock=480)
+    except (ValueError, TypeError, KeyError) as exc:
+        raise QAFailure("Last-day synthetic profile and its exact previous version must be valid JSON") from exc
+    if ((final.get("version"), final_backup.get("version")) != (save_schema, save_schema) or
+        (final_farm.get("day"), dawn_farm.get("day"), final_farm.get("clock"), dawn_farm.get("clock")) !=
+            (1_000_000, 1_000_000, 480, 0) or final_farm != dawn_fields):
+        raise QAFailure("The final-night save must differ from its dawn backup only in clock")
     read = process("--test-bed-read", "read.log")
-    if primary.read_bytes() != save or marker.read_bytes() != BED_MARKER:
-        raise QAFailure("Fresh bed reader modified fixture bytes or marker")
-    if {p.name for p in work.iterdir()} != {"write.log", "read.log", "cozy-save.json", "qa-bed.marker"}:
+    if (primary.read_bytes() != save or marker.read_bytes() != BED_MARKER or
+        final_path.read_bytes() != final_raw or final_backup_path.read_bytes() != final_backup_raw):
+        raise QAFailure("Fresh bed reader modified the default or final-day fixture bytes")
+    if ({p.name for p in work.iterdir()} != expected_names or
+        {p.name for p in profiles.iterdir()} != expected_profile_names):
         raise QAFailure("Unexpected side file while verifying isolated bed autosave")
     return {"write_reported_passes": write["reported_passes"], "read_reported_passes": read["reported_passes"],
             "write_seconds": write["elapsed_seconds"], "read_seconds": read["elapsed_seconds"],
             "day": 8, "clock": 0, "coins": 209, "wheat_seed_stock": 6, "wheat_crop_preserved": True,
-            "fresh_process_reload": True, "primary_sha256": hashlib.sha256(save).hexdigest()}
+            "fresh_process_reload": True, "primary_sha256": hashlib.sha256(save).hexdigest(),
+            "last_day_profile_day": final_farm["day"], "last_day_manual_clock": final_farm["clock"],
+            "last_day_backup_clock": dawn_farm["clock"], "last_day_only_clock_differs": True,
+            "last_day_profile_sha256": hashlib.sha256(final_raw).hexdigest(),
+            "last_day_backup_sha256": hashlib.sha256(final_backup_raw).hexdigest()}
 
 
 def round8_case(executable: Path, work: Path, name: str, timeout: float, *, save_schema: int = 2) -> dict:
@@ -2546,7 +2625,7 @@ LOCALIZED_PANELS_CHECK_COUNTS = {'localized care title and subtitle use supporte
  'only a comparable conflict reports an external file change': 1,
  'Vietnamese demo comparison hides cached disk details and restore offer': 1,
  'Vietnamese recovery guidance requires review and a second F8, never offering invalid or unsupported recovery': 1,
- 'Vietnamese Outlook copy fits every sellable item and preserves real seven-day quotes without transacting': 1}
+ 'Vietnamese Outlook copy fits every sellable item and preserves final-day quotes without transacting': 1}
 
 IDLE_PACER_CHECK_COUNTS = {'idle pacing: all paced QA focus and pause combinations stay at 60 Hz': 1,
  'idle pacing: 30 Hz only when paused and unfocused, never when keep-running is requested': 1,
@@ -3536,12 +3615,14 @@ def playtest_route(executable: Path, work: Path, route: str, timeout: float, dea
     width, height = SMOKE_SIZE
     command = [str(executable), name, f"--width={width}", f"--height={height}"]
     output, elapsed = run_logged(command, work, log, playtest_time_left(deadline, timeout))
-    valid = PLAYTEST_STAGES[route]
     stages = playtest_stages_from_log(output)
-    if not PASS_MARKER.search(output) or tuple(row["id"] for row in stages) != valid:
+    if not PASS_MARKER.search(output):
         raise QAFailure(f"{route} did not complete the expected scripted checkpoint sequence")
-    if any(row["viewport"] != [width, height] for row in stages):
-        raise QAFailure(f"{route} viewport differs from the compact playtest size")
+    try:
+        playtest_validate_stages(route, stages)
+    except ValueError as exc:
+        raise QAFailure(f"{route}: {exc}") from exc
+    playtest_time_left(deadline, timeout)
     expected_images = PLAYTEST_IMAGES[route]
     verify_viewports(output, SMOKE_SIZE, len(expected_images))
     extra_paths = set()
@@ -3555,6 +3636,11 @@ def playtest_route(executable: Path, work: Path, route: str, timeout: float, dea
         if not PASS_MARKER.search(later) or [row["id"] for row in secondary] != ["profile-reopen"]:
             raise QAFailure("Fresh process did not reload the generated named profile")
         stages += secondary
+        try:
+            playtest_validate_stages(route, stages, reopened=True)
+        except ValueError as exc:
+            raise QAFailure(f"{route}: {exc}") from exc
+        playtest_time_left(deadline, timeout)
         elapsed += seconds
         assertions += len(PASS_LINE.findall(later))
         extra_paths.update(("reopen.log", "cozy-save.json", "profiles/",
@@ -3572,7 +3658,24 @@ def playtest_route(executable: Path, work: Path, route: str, timeout: float, dea
         raise QAFailure(str(exc)) from exc
     if found != files:
         raise QAFailure(f"{route} emitted unexpected files or omitted an artifact")
-    images = {name: asdict(inspect_png(work / name, SMOKE_SIZE)) for name in expected_images}
+    images = {}
+    for name in expected_images:
+        playtest_time_left(deadline, timeout)
+        image = work / name
+        # A 960x600 RGBA image is ~2.2 MiB raw. Limit input allocation as
+        # well as artifact decoding when validating caller-provided binaries.
+        if image.stat().st_size > 4 * 1024 * 1024:
+            raise QAFailure(f"{name} exceeds the compact playtest image budget")
+        images[name] = asdict(inspect_png(image, SMOKE_SIZE))
+    if time.monotonic() > deadline:
+        raise QAFailure("Playtest deadline reached while verifying native evidence")
+    timing_notes = re.findall(r"(?m)^PLAYTEST_WALK_TICKS=(\d+) PLAYTEST_WALK_PRESENTS=(\d+)\s*$", output)
+    if timing_notes:
+        steps = sum(int(engine) for engine, _ in timing_notes)
+        draws = sum(int(visible) for _, visible in timing_notes)
+        if not 0 < draws <= steps:
+            raise QAFailure("Invalid playtest walk presentation evidence")
+        detail.update(walk_steps=steps, walk_presented=draws)
     if len({v["pixel_sha256"] for v in images.values()}) != len(images):
         raise QAFailure(f"{route} screenshots duplicate the same frame")
     for artifact in ("qa-playtest-market-en.png", "qa-playtest-market-handover.png", "qa-playtest-picker.png"):
@@ -3599,9 +3702,10 @@ def playtest_failure_stages(work: Path) -> list[dict]:
 def playtest_bundle(executable: Path, work: Path, timeout: float, budget: float) -> dict:
     began = time.monotonic()
     deadline = began + budget
+    original_digest = executable_digest(executable)
     result = {"recipe": "playtest-smoke", "scope": "scripted-native-diagnostic", "release_eligible": False,
               "time_budget_seconds": budget, "viewport": list(SMOKE_SIZE), "cases": {},
-              "evidence": playtest_evidence_scope(executable_digest(executable))}
+              "evidence": playtest_evidence_scope(original_digest)}
     ok = True
     for route in PLAYTEST_FLAGS:
         folder = work / route
@@ -3610,8 +3714,10 @@ def playtest_bundle(executable: Path, work: Path, timeout: float, budget: float)
                                       "missing_stages": playtest_missing_stages(route, [])}
             ok = False
             continue
-        passed = output_case(result, route, folder,
-                             lambda _work, r=route: playtest_route(executable, _work, r, timeout, deadline))
+        def run_route(_work, name=route):
+            verify_executable_digest(executable, original_digest)
+            return playtest_route(executable, _work, name, timeout, deadline)
+        passed = output_case(result, route, folder, run_route)
         entry = result["cases"][route]
         if not passed:
             observed = playtest_failure_stages(folder) if folder.is_dir() else []
@@ -3619,12 +3725,21 @@ def playtest_bundle(executable: Path, work: Path, timeout: float, budget: float)
             entry["last_stage"] = observed[-1] if observed else None
         entry["missing_stages"] = playtest_missing_stages(route, entry.get("stages", []))
         ok = passed and ok
-    result["elapsed_seconds"] = round(time.monotonic() - began, 3)
-    result["status"] = "pass" if ok else "fail"
+    try:
+        verify_executable_digest(executable, original_digest)
+        result["nested_artifact_integrity"] = "pass"
+    except (OSError, QAFailure) as exc:
+        result["nested_artifact_integrity"] = "fail"
+        result["artifact_error"] = str(exc)
+        ok = False
+    finished = time.monotonic()
+    result["elapsed_seconds"] = round(finished - began, 3)
+    result["budget_exhausted"] = finished > deadline
+    result["status"] = "pass" if ok and not result["budget_exhausted"] else "fail"
     report_name = "playtest-report.json"
     atomic_json(work / report_name, result)
-    if not ok:
-        raise QAFailure("Scripted playtest smoke incomplete; see playtest-report.json for missing stages")
+    if result["status"] != "pass":
+        raise QAFailure("Scripted playtest smoke incomplete; see playtest-report.json for missing stages, budget or artifact evidence")
     return {"playtest_report": f"{work.name}/{report_name}", "scripted_native": True,
             "human_hands_on_verified": False, "physical_controller_verified": False,
             "reported_passes": sum(item["reported_passes"] for item in result["cases"].values())}
@@ -3636,7 +3751,15 @@ def run_focused(run: Path, args: argparse.Namespace) -> int:
                "requested_suites": list(dict.fromkeys(args.focused)), "cases": {}}
     initial_digest = executable_digest(executable) if executable is not None else None
     ok = True
+    graphics_blocked = False
+    if args.graphics_host_probe and any(name in FOCUSED_NATIVE for name in summary["requested_suites"]):
+        probe = "graphics-host-probe"
+        ok = output_case(summary, probe, run / probe, lambda work: graphics_probe(executable, work, args.timeout))
+        graphics_blocked = summary["cases"][probe].get("error_type") == "GraphicsHostUnavailable"
     for name in summary["requested_suites"]:
+        if graphics_blocked and name in FOCUSED_NATIVE:
+            summary["cases"][name] = {"status": "not-run", "skip_reason": "graphics host unavailable"}
+            continue
         if name == "gameplay":
             case = lambda work: focused_gameplay(executable, work, args.timeout)
         elif name == "practice-safety":
@@ -3663,6 +3786,41 @@ def run_focused(run: Path, args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
+_GRAPHICS_HOST_LINE = re.compile(
+    r"(?im)^(?:WARNING|ERROR): (?:GLFW: )?(?:"
+    r"(?:Error: [0-9]+ Description: )?.*DISPLAY environment variable is missing"
+    r"|Failed to initialize GLFW"
+    r"|GLFW: Failed to initialize the graphics device"
+    r"|Could not initialize GLFW"
+    r"|Could not open display)[ .!]*$"
+)
+
+
+class GraphicsHostUnavailable(QAFailure):
+    pass
+
+
+def graphics_probe(executable: Path, work: Path, timeout: float) -> dict:
+    log = work / "runtime.log"
+    try:
+        output, elapsed = run_logged(
+            [str(executable), "--qa-graphics-probe", "--width=960", "--height=600"],
+            work, log, timeout,
+        )
+    except QAFailure:
+        if log.is_file():
+            with log.open("rb") as source:
+                output = source.read(QA_LOG_LIMIT).decode("utf-8", "replace").replace("\r\n", "\n")
+            if (_GRAPHICS_HOST_LINE.search(output) and "QA_GRAPHICS_READY" not in output
+                    and not re.search(r"(?im)^(?:QA_TEST_FAIL|FAIL |(?:ERROR: )?assertion failed)", output)):
+                raise GraphicsHostUnavailable("Graphics host could not initialize; native/visual QA not run")
+        raise
+    if (output.split().count("QA_GRAPHICS_READY") != 1 or
+            {path.name for path in work.iterdir()} != {"runtime.log"}):
+        raise QAFailure("Graphics host probe did not establish one native drawable frame")
+    return {"elapsed_seconds": round(elapsed, 3), "drawable_frame": True}
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exe", type=Path, help="Test this existing game binary instead of building")
@@ -3675,6 +3833,8 @@ def build_parser() -> argparse.ArgumentParser:
         parser.add_argument(f"--round{number}", dest="rounds", action="append_const", const=number, help=help_text)
     parser.add_argument("--run-id", help="Set a fresh UTC ID for a resumable companion workflow")
     parser.add_argument("--skip-visual", action="store_true", help="Run only gameplay assertions")
+    parser.add_argument("--graphics-host-probe", action="store_true",
+                        help="Try one native frame before graphical QA; skip remaining graphics only for recognized host failures")
     parser.add_argument("--self-test", action="store_true", help="Test the validator, not the game")
     parser.add_argument("--focused", action="append", choices=FOCUSED_HEADLESS + FOCUSED_NATIVE,
                         help="Run a named diagnostic suite (repeatable, cannot certify a release)")
@@ -3706,6 +3866,9 @@ def main() -> int:
         parser.error("--min-fps must be finite and positive and requires visual cases")
     if args.max_p95_ms is not None and (not (0 < args.max_p95_ms < float("inf")) or args.skip_visual):
         parser.error("--max-p95-ms must be finite and positive and requires visual cases")
+    if args.graphics_host_probe and (args.skip_visual or args.build_only or args.self_test or (
+            args.focused and not any(name in FOCUSED_NATIVE for name in args.focused))):
+        parser.error("--graphics-host-probe applies only to native graphical QA")
     if args.playtest_budget is not None and (not SMOKE_MIN_SECONDS <= args.playtest_budget <= SMOKE_MAX_SECONDS or
                                              "playtest-smoke" not in (args.focused or ())):
         parser.error("--playtest-budget must be 12–180 seconds and requires --focused playtest-smoke")
@@ -3793,6 +3956,14 @@ def main() -> int:
             "compiled_source_sha256": summary["cases"]["geometry-source"].get("source_sha256") if not args.exe else None,
         }
         print("PASS build" if not args.exe else "PASS existing executable located", flush=True)
+        graphics_gate_ok = True
+        if not args.skip_visual and args.graphics_host_probe:
+            name = "graphics-host-probe"
+            graphics_gate_ok = output_case(summary, name, run / name,
+                                           lambda work: graphics_probe(executable, work, args.timeout))
+            if summary["cases"][name].get("error_type") == "GraphicsHostUnavailable":
+                args.skip_visual = True
+                summary["graphics_skipped_reason"] = "host initialization unavailable"
         phase_started_at, phase_started = utc_now(), time.perf_counter()
         def logic_case(work: Path) -> dict:
             output, duration = run_logged([str(executable), "--test"], work, work / "runtime.log", args.timeout)
@@ -3881,7 +4052,7 @@ def main() -> int:
                     raise QAFailure(f"Market Outlook headless coverage incomplete: {counts}")
                 result["market_outlook_checks"] = counts
             return result
-        ok = output_case(summary, "gameplay", run / "gameplay", logic_case) and geometry_ok
+        ok = output_case(summary, "gameplay", run / "gameplay", logic_case) and geometry_ok and graphics_gate_ok
         def persistence_case(work: Path) -> dict:
             durations = {}
             for step in ("write", "read"):

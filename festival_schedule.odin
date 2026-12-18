@@ -9,11 +9,11 @@ Festival_Phase :: enum { Invalid, Off_Day, Before_Open, Open, Closed }
 
 // The last day of each season is a festival date, independent of game area.
 festival_day :: proc(g: ^Game) -> bool {
-    return g != nil && g.day > 0 && g.day % DAYS_PER_SEASON == 0
+    return g != nil && playable_day(g.day) && g.day % DAYS_PER_SEASON == 0
 }
 
 festival_phase :: proc(g: ^Game) -> Festival_Phase {
-    if g == nil || g.day < 1 || !(g.clock >= 0 && g.clock <= DAY_LENGTH) { return .Invalid }
+    if g == nil || !playable_day(g.day) || !(g.clock >= 0 && g.clock <= DAY_LENGTH) { return .Invalid }
     if !festival_day(g) { return .Off_Day }
     if g.clock < FESTIVAL_OPEN { return .Before_Open }
     if g.clock < FESTIVAL_CLOSE { return .Open }
@@ -27,20 +27,20 @@ festival_active :: proc(g: ^Game) -> bool {
 // Before closing, today is still the next occurrence; after closing, the next
 // occurrence is the last day of the following season, not tomorrow.
 festival_days_until :: proc(g: ^Game) -> int {
-    phase := festival_phase(g)
-    switch phase {
+    days:int
+    switch festival_phase(g) {
     case .Invalid: return -1
     case .Before_Open, .Open: return 0
-    case .Closed: return DAYS_PER_SEASON
-    case .Off_Day: return DAYS_PER_SEASON - g.day%DAYS_PER_SEASON
+    case .Closed: days=DAYS_PER_SEASON
+    case .Off_Day: days=DAYS_PER_SEASON-g.day%DAYS_PER_SEASON
     }
-    return -1
+    return days if playable_day_after(g.day,days)>0 else -1
 }
 
 festival_next_day :: proc(g: ^Game) -> int {
     days := festival_days_until(g)
-    if days < 0 || days > max(int)-g.day { return -1 }
-    return g.day + days
+    if days < 0 {return -1}
+    return playable_day_after(g.day,days)
 }
 
 test_festival_schedule :: proc() {

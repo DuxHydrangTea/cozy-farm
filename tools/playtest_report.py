@@ -54,6 +54,42 @@ def missing_stages(route: str, observed: list[dict]) -> list[str]:
     return [stage for stage in wanted if stage not in ids]
 
 
+_STAGE_CONTEXT = {
+    "keyboard-spawn": ("keyboard", "Farm", 1),
+    "keyboard-plant": ("keyboard", "Farm", 1),
+    "keyboard-harvest": ("keyboard", "Farm", 1),
+    "keyboard-market": ("keyboard", "Farm", 1),
+    "keyboard-return": ("keyboard", "Town", 1),
+    "keyboard-walk-home": ("keyboard", "Farm", 1),
+    "keyboard-dawn": ("keyboard", "Farm", 1),
+    "handover-market-open": ("keyboard", "Town", 1),
+    "handover-pad-trade": ("virtual-pad", "Town", 1),
+    "handover-reconnect": ("virtual-pad", "Town", 1),
+    "handover-keyboard-close": ("keyboard", "Town", 1),
+    "profile-picker": ("keyboard", "Farm", 1),
+    "profile-walk-save": ("keyboard", "Farm", 1),
+    "profile-reopen": ("headless-reload", "Farm", 1),
+}
+
+
+def validate_stages(route: str, observed: list[dict], *, reopened: bool = False) -> None:
+    wanted = (*NATIVE_STAGES[route], "profile-reopen") if reopened else NATIVE_STAGES[route]
+    if tuple(row["id"] for row in observed) != wanted:
+        raise ValueError("missing or out-of-order scripted checkpoints")
+    prior = 0.0
+    for row in observed:
+        name = row["id"]
+        ui = name != "profile-reopen"
+        if (row["mode"], row["area"], row["day"]) != _STAGE_CONTEXT[name]:
+            raise ValueError(f"{name}: unexpected input mode, area, or day")
+        if row["viewport"] != (list(SMOKE_SIZE) if ui else [0, 0]):
+            raise ValueError(f"{name}: unexpected viewport for native or headless stage")
+        elapsed = row["elapsed_game_seconds"]
+        if (ui and elapsed < prior) or (not ui and elapsed != 0):
+            raise ValueError(f"{name}: elapsed game time regressed or a reopen was not fresh")
+        prior = elapsed
+
+
 def manual_checklist() -> list[dict]:
     return [{"id": name, "expected": expectation, "status": "not-run", "required_mode": "human-hands-on"}
             for name, expectation in MANUAL_CHECKS]

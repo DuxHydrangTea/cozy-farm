@@ -18,12 +18,16 @@ vi_market_lines :: proc(g:^Game) -> [5]string {
     sell_cap:=trade_batch_max(trade_stock_limits(g,.Wheat,wheat))
     keep:=trade_keep_advice(g,.Wheat)
     goal:=keep.upgrade+keep.recipe+keep.starter
-    next:=market_quote(.Wheat,g.day+1)
+    forecast:="Ngày cuối cùng: không có giá sáng mai."
+    if next_day:=playable_day_after(g.day,1); next_day>0 {
+        next:=market_quote(.Wheat,next_day)
+        forecast=fmt.tprintf("Dự báo sáng mai: lúa mì %d vàng/phần (%+d).",next,next-wheat)
+    }
     return {
         fmt.tprintf("Mua hạt lúa mì: %d vàng. Hôm nay bán: %d vàng/phần.",seed,wheat),
         fmt.tprintf("Giữ Shift/RT: mua tối đa %d hạt, bán tối đa %d phần lúa mì.",buy_cap,sell_cap),
         fmt.tprintf("Gợi ý giữ %d phần để nâng cấp, nấu hoặc cho ăn; dư %d.",goal,keep.spare),
-        fmt.tprintf("Dự báo sáng mai: lúa mì %d vàng/phần (%+d).",next,next-wheat),
+        forecast,
         vi_market_artisan_line(g.level),
     }
 }

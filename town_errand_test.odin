@@ -82,6 +82,72 @@ test_town_errand :: proc() {
         chip.y>=mapr.y+475 && chip.y+chip.height<=mapr.y+mapr.height-10 &&
         chip.x+chip.width<quest_roadmap_tab_rect(mapr).x && mapr.x+24+f32(vi_width(map_footer,14))<chip.x && vi_supported(town_errand_stop_series({.Market,.Recipes,.Seeds,.Animals,.Tools},5,true)),
         "Errand overlay, bilingual labels and Map entry fit the compact viewport")
+    planned:=town_errand_right(box,4);done:=town_errand_done_button(planned);earlier:=town_errand_order_button(planned,false)
+    test_require(planned.x+262<done.x && done.x+done.width<earlier.x &&
+        done.y>=planned.y && done.y+done.height<=planned.y+planned.height &&
+        vi_supported("Đã ghé; không tính giờ.") && vi_width("Đã ghé; không tính giờ.",13)<=252 &&
+        vi_width("Bỏ dấu",12)<=i32(done.width)-15,
+        "Done and Undo buttons leave room for compact Vietnamese labels and both reorder arrows")
+    test_town_errand_follow_through()
+}
+
+test_town_errand_follow_through :: proc() {
+    g:=new_game()
+    d:=Town_Errand{back=.Bed,shortest=true,sprint=true}
+    town_errand_toggle_stop(&d,.Market);town_errand_toggle_stop(&d,.Seeds)
+    _=town_errand_fill_for_test(&g,&d)
+    first:=d.cache;g.player+=rl.Vector2{25,0}
+    moved:=g;town_errand_sync_origin(&g,&d)
+    test_require(first.farm_start.state==.Found && d.cache.farm_start.state==.Pending &&
+        d.cache.town==first.town && d.cache.bed==first.bed && d.cache.origin==g.player && g==moved,
+        "Moving on Farm invalidates only dynamic departure, not the stationary Town spawn or return legs")
+    test_require(town_errand_fill_for_test(&g,&d)==1 && d.cache.farm_start==town_errand_leg(.Farm,g.player,GATE_FARM),
+        "Replanning from an exact Farm position recomputes the correct first path")
+    g.area=.Town;g.player=town_errand_point(.Animals)
+    town_errand_sync_origin(&g,&d)
+    test_require(d.cache.town[0][int(Town_Errand_Stop.Seeds)].state==.Pending &&
+        d.cache.town[int(Town_Errand_Stop.Market)]==first.town[int(Town_Errand_Stop.Market)] &&
+        d.cache.origin_area==.Town && d.cache.bed==first.bed && town_errand_fill_for_test(&g,&d)==2,
+        "Crossing areas rekeys the Town departure and preserves the fixed counter and bed cache")
+    g.player.x+=1
+    town_errand_sync_origin(&g,&d)
+    move_cleared:=d.cache.town[0][int(Town_Errand_Stop.Seeds)].state==.Pending
+    _=town_errand_fill_for_test(&g,&d)
+    cache:=d.cache
+    before,_:=town_errand_clock(&g,town_errand_trip(&g,&d,d.order).total,true)
+    g.clock+=46
+    after,_:=town_errand_clock(&g,town_errand_trip(&g,&d,d.order).total,true)
+    test_require(move_cleared && town_errand_fill_for_test(&g,&d)==0 && d.cache==cache && after>before,
+        "Exact Town movement rekeys departure, but changing clock reuses paths and updates arrival time")
+
+    orig,order:=g,d.order
+    marked:=town_errand_mark(&d,.Market)
+    trip:=town_errand_trip(&g,&d,d.order);best:=town_errand_best(&g,&d)
+    test_require(marked && !town_errand_mark(&d,.Animals) && d.order==order && d.done[.Market] && g==orig &&
+        trip.stops[0].state==.Pending && trip.legs[1]==d.cache.town[0][int(Town_Errand_Stop.Seeds)] &&
+        best.order[0]==.Seeds && best.order[1]==.None,
+        "Manual done keeps numbering, skips the completed stop in both routes and changes no game state")
+    _=town_errand_mark(&d,.Market)
+    test_require(!d.done[.Market] && town_errand_trip(&g,&d,d.order).stops[0].state==.Found &&
+        d.order==order && g==orig,"Undo restores a visit to the trip without changing the existing ordering")
+    _=town_errand_mark(&d,.Market);_=town_errand_mark(&d,.Seeds)
+    _=town_errand_fill_for_test(&g,&d)
+    home:=town_errand_trip(&g,&d,d.order).total
+    via:=town_errand_leg_join(town_errand_leg(.Town,g.player,GATE_TOWN),town_errand_leg(.Farm,FARM_RETURN_POS,BED_POS))
+    test_require(home==via && home.state==.Found && g==orig,
+        "All completed stops produce a direct Town gate plus Farm spawn-to-bed route")
+    town_errand_clear_stops(&d)
+    d.back=.Farm
+    farm:=town_errand_trip(&g,&d,d.order).total
+    test_require(d.count==0 && d.done=={} && farm==town_errand_leg(.Town,g.player,GATE_TOWN) &&
+        d.sprint && d.shortest,"Clear stops removes visited marks but preserves route preferences and remaining return")
+    g.area=.Farm;g.player=FARM_START
+    _=town_errand_fill_for_test(&g,&d)
+    here:=town_errand_trip(&g,&d,d.order).total
+    d.back=.Bed;_=town_errand_fill_for_test(&g,&d)
+    test_require(here.state==.Found && here.world_units==0 &&
+        town_errand_trip(&g,&d,d.order).total==town_errand_leg(.Farm,g.player,BED_POS) &&
+        d.cache.bed_direct.state==.Found,"Return-only from Farm stays here or goes directly to bed without detouring through Town")
 }
 
 town_errand_test_click :: proc(s:^Session,b:rl.Rectangle) {
@@ -112,11 +178,25 @@ test_town_errand_ui :: proc(o:Options) {
     test_require(town_errand_best(&s.game,&s.town_errand).leg.state==.Found &&
         town_errand_trip(&s.game,&s.town_errand,s.town_errand.order).total.state==.Found,
         "Visible modal input ticks complete collision-aware calculations without a background executor")
+    qa_chord_frame(&s,.RIGHT_FACE_DOWN,.LEFT_TRIGGER_1)
+    marked:=s.town_errand.done[.Market]
     qa_chord_frame(&s,.RIGHT_FACE_RIGHT)
     pad_mock=false
     town_errand_test_click(&s,town_errand_map_rect(quest_panel_rect(true)))
-    test_require(s.game.panel==.Town_Errand && s.town_errand.count==0,
-        "Closing and reopening with the Map chip starts a fresh errand list")
+    test_require(marked && s.game.panel==.Town_Errand && s.town_errand.count==2 &&
+        s.town_errand.order[0]==.Market && s.town_errand.done[.Market] && s.town_errand.back==.Farm && s.town_errand.shortest,
+        "Controller marks visited, and closing then reopening retains ordering, mark and trip options in this session")
+    town_errand_test_click(&s,town_errand_done_button(town_errand_right(town_errand_rect(),0)))
+    undone:=!s.town_errand.done[.Market]
+    qa_press_key(&s,.D)
+    test_require(undone && s.town_errand.done[.Market] && s.town_errand.count==2,
+        "Mouse Undo and keyboard Done edit the visit mark without removing the stop")
+    qa_press_key(&s,.DELETE)
+    qa_press_key(&s,.R)
+    for i in 0..<5 {qa_tick(&s,0.017)}
+    test_require(s.town_errand.count==0 && s.town_errand.done=={} && s.town_errand.back==.Bed &&
+        town_errand_trip(&s.game,&s.town_errand,s.town_errand.order).total.state==.Found,
+        "Clearing marked counters leaves a usable direct bed route through the native UI")
     qa_press_key(&s,.F5);qa_press_key(&s,.F6);qa_press_key(&s,.F8);qa_press_key(&s,.F9)
     town_errand_test_click(&s,town_errand_exit(town_errand_rect()))
     after,result:=save_payload(&s.game);defer delete(after)
@@ -156,5 +236,11 @@ capture_town_errand :: proc(o:Options) {
     s.town_errand.cache={};s.town_errand.sprint=true
     town_errand_toggle_stop(&s.town_errand,.Recipes)
     _=town_errand_fill_for_test(&s.game,&s.town_errand)
+    _=town_errand_mark(&s.town_errand,.Market)
+    _=town_errand_mark(&s.town_errand,.Tools)
+    _=town_errand_fill_for_test(&s.game,&s.town_errand)
     qa_render_panel(&s,"qa-errand-town-vi.png")
+    town_errand_clear_stops(&s.town_errand)
+    _=town_errand_fill_for_test(&s.game,&s.town_errand)
+    qa_render_panel(&s,"qa-errand-home-vi.png")
 }

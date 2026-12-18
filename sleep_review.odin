@@ -4,8 +4,8 @@ import "core:fmt"
 import "core:strings"
 
 bedtime_festival_tomorrow :: proc(day:int)->bool {
-    if day<1 || day==max(int) {return false}
-    return (day+1)%DAYS_PER_SEASON==0
+    next:=playable_day_after(day,1)
+    return next>0 && next%DAYS_PER_SEASON==0
 }
 
 sleep_review_needed :: proc(g:^Game) -> bool {
@@ -15,7 +15,7 @@ sleep_review_needed :: proc(g:^Game) -> bool {
 }
 start_sleep :: proc(g:^Game) {
     if !night(g.clock) {tell(g,"Come back after dusk to sleep.");return}
-    if sleep_review_needed(g) {
+    if playable_day_after(g.day,1)<0 || sleep_review_needed(g) {
         g.panel=.Sleep_Check
         return
     }
@@ -23,9 +23,10 @@ start_sleep :: proc(g:^Game) {
 }
 finish_sleep :: proc(g:^Game) {
     if !night(g.clock) {return}
-    g.panel=.None
     old_season:=season(g.day)
-    advance_day(g)
+    // Refuse before quest rollover or any access to the real save path.
+    if !advance_day(g) {return}
+    g.panel=.None
     npc_update(g,0)
     if g.demo_mode {tell(g,"A new morning. Demo did not access your save.")}
     else {
@@ -52,7 +53,7 @@ sleep_review_update :: proc(g:^Game) {
 }
 Bedtime_Copy :: struct {
     title, next_day, crop_ready, crop_next, animal_ready, animal_next, overnight, delivery, delivery_next, festival, stay, rest:string,
-    delivery_due: bool,
+    delivery_due, final_day: bool,
 }
 
 bedtime_eta :: proc(item:Item,seconds:int,vi:bool)->string {
@@ -65,15 +66,20 @@ bedtime_copy :: proc(g:^Game)->(copy:Bedtime_Copy) {
     report:=farm_dusk_report(g)
     orders:=quest_due_reserve(g)
     copy.delivery_due=orders.due>0
-    next:=g.day+1
+    next:=playable_day_after(g.day,1)
+    copy.final_day=next<0
     vi:=g.vi_ui
     crop_eta:=bedtime_eta(report.next_crop_item,report.next_crop_seconds,vi)
     animal_eta:=bedtime_eta(report.next_animal_item,report.next_animal_seconds,vi)
     first:="Mira" if orders.first==.Mira else "Theo" if orders.first==.Theo else ""
     if vi {
         copy.title="TRƯỚC KHI NGỦ"
-        copy.next_day=fmt.tprintf("Nay: ngày %d  |  Mai: ngày %d, %s, %s",
-            g.day,next,locale_farm_season(next),locale_hud_forecast(weather(next),false))
+        if copy.final_day {
+            copy.next_day=fmt.tprintf("Ngày %d: ngày cuối cùng. Không có ngày mai.",g.day)
+        } else {
+            copy.next_day=fmt.tprintf("Nay: ngày %d  |  Mai: ngày %d, %s, %s",
+                g.day,next,locale_farm_season(next),locale_hud_forecast(weather(next),false))
+        }
         copy.crop_ready=fmt.tprintf("Cây chín: %d  |  Túi còn chỗ thu: %d",report.plots_ready,report.plots_collectible)
         copy.crop_next=fmt.tprintf("Sắp chín: %s",crop_eta)
         copy.animal_ready=fmt.tprintf("Sản phẩm sẵn: %d  |  Túi còn chỗ thu: %d",report.animals_ready,report.animals_collectible)
@@ -88,8 +94,12 @@ bedtime_copy :: proc(g:^Game)->(copy:Bedtime_Copy) {
         copy.stay="Chơi tiếp   Esc / B";copy.rest="Đi ngủ   E / Enter / A"
     } else {
         copy.title="BEFORE YOU REST"
-        copy.next_day=fmt.tprintf("Today: day %d  |  Tomorrow: day %d, %s, %s",
-            g.day,next,season_name(season(next)),weather_name(next))
+        if copy.final_day {
+            copy.next_day=fmt.tprintf("Day %d is the final day. There is no next morning.",g.day)
+        } else {
+            copy.next_day=fmt.tprintf("Today: day %d  |  Tomorrow: day %d, %s, %s",
+                g.day,next,season_name(season(next)),weather_name(next))
+        }
         copy.crop_ready=fmt.tprintf("Ripe plots: %d  |  Bag room to harvest: %d",report.plots_ready,report.plots_collectible)
         copy.crop_next=fmt.tprintf("Next crop: %s",crop_eta)
         copy.animal_ready=fmt.tprintf("Ready products: %d  |  Bag room to collect: %d",report.animals_ready,report.animals_collectible)
@@ -103,6 +113,23 @@ bedtime_copy :: proc(g:^Game)->(copy:Bedtime_Copy) {
         }
         if bedtime_festival_tomorrow(g.day) {copy.festival="Tomorrow: seasonal festival at the Town fountain."}
         copy.stay="Keep playing   Esc / B";copy.rest="Sleep   E / Enter / A"
+    }
+    if copy.final_day {
+        if vi {
+            copy.rest="Không thể ngủ tiếp"
+            copy.crop_next="Cây chưa chín không thể lớn thêm đêm nay."
+            copy.animal_next="Vật nuôi không tạo thêm sản phẩm đêm nay."
+            copy.overnight="Vẫn có thể thu đồ đã sẵn và bấm F5 để lưu."
+            copy.delivery=fmt.tprintf("Đơn đến hạn hôm nay: %d  |  Giao được: %d",orders.due,orders.ready)
+            if first!="" {copy.delivery_next=fmt.tprintf("Gặp %s để giao đơn đã nhận.",first)}
+        } else {
+            copy.rest="No next morning"
+            copy.crop_next="Unripe crops cannot grow further tonight."
+            copy.animal_next="No more animal products can finish tonight."
+            copy.overnight="You can still collect ready items and save with F5."
+            copy.delivery=fmt.tprintf("Due today: %d  |  Can deliver: %d",orders.due,orders.ready)
+            if first!="" {copy.delivery_next=fmt.tprintf("Visit %s to finish an accepted delivery.",first)}
+        }
     }
     return
 }
@@ -132,9 +159,9 @@ sleep_review_draw :: proc(g:^Game) {
     bedtime_draw_text(vi,copy.festival,x+28,y+303,14,BAG_DEEP)
     stay,rest:=sleep_buttons(r)
     rl.DrawRectangleRounded(stay,0.29,8,BAG_SOFT)
-    rl.DrawRectangleRounded(rest,0.29,8,BAG_DEEP)
+    rl.DrawRectangleRounded(rest,0.29,8,BAG_SOFT if copy.final_day else BAG_DEEP)
     bedtime_draw_text(vi,copy.stay,i32(stay.x)+20,i32(stay.y)+9,16,BAG_INK)
-    bedtime_draw_text(vi,copy.rest,i32(rest.x)+20,i32(rest.y)+9,16,BAG_CREAM)
+    bedtime_draw_text(vi,copy.rest,i32(rest.x)+20,i32(rest.y)+9,16,BAG_INK if copy.final_day else BAG_CREAM)
 }
 
 test_bedtime_copy :: proc() {
@@ -192,6 +219,12 @@ capture_dusk_review :: proc(o:Options) {
     qa_render_panel(&s,"qa-dusk-festival-vi.png")
     s.game.coins=Q_COINS_MAX
     qa_render_panel(&s,"qa-dusk-blocked-vi.png")
+    s.game.day=LAST_PLAYABLE_DAY
+    s.game.quests={}
+    s.game.quests.records[0][0]={status=.Active,item=.Wheat,qty=2,reward=40,offer_day=LAST_PLAYABLE_DAY,deadline=LAST_PLAYABLE_DAY+1}
+    qa_render_panel(&s,"qa-dusk-final-day-vi.png")
+    s.game.vi_ui=false
+    qa_render_panel(&s,"qa-dusk-final-day-en.png")
 }
 test_dusk_sleep :: proc(o:Options) {
     init_screen(o,true)
@@ -211,6 +244,20 @@ test_dusk_sleep :: proc(o:Options) {
     before:=s.game.day
     qa_press_key(&s,.E)
     test_require(s.game.day==before && s.game.panel==.None,"daylight bed interaction cannot skip time")
+    s.game.day=LAST_PLAYABLE_DAY;s.game.clock=DUSK+20
+    qa_press_key(&s,.E)
+    test_require(s.game.panel==.Sleep_Check && bedtime_copy(&s.game).final_day &&
+        strings.contains(string(hud_bed_hint(&s.game)),"final day"),"The terminal bed opens an explanatory review, not an invalid tomorrow")
+    final:=s.game
+    _,rest:=sleep_buttons(sleep_rect())
+    qa_press_key(&s,.ENTER)
+    qa_click_screen(&s,{rest.x+rest.width/2,rest.y+rest.height/2})
+    // Notice fade is a regular UI timer, not farm progress.
+    s.game.notice_t=final.notice_t
+    test_require(s.game==final,"Terminal keyboard and disabled button cannot roll over day, quests, or clock")
+    qa_press_key(&s,.ESCAPE)
+    test_require(s.game.panel==.None && s.game.day==LAST_PLAYABLE_DAY &&
+        profile_entry_status(SAVE_FILE,false)==.Missing,"The last review closes without creating a synthetic save")
     fmt.println("QA_TEST_PASS")
 }
 
@@ -230,6 +277,7 @@ test_bed_save :: proc() {
     start_sleep(&g)
     test_require(g.panel==.None && g.day==8 && g.clock==0,"quiet farm sleeps directly into next season")
     test_require(g.notice=="Summer begins. Progress saved.","normal bed autosave announces the new season")
+    test_final_day_bed_save()
     fmt.println("QA_TEST_PASS")
 }
 test_bed_save_read :: proc() {

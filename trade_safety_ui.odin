@@ -28,7 +28,10 @@ trade_seed_offer_hint :: proc(g:^Game,crop:Crop,limits:Trade_Batch_Limits)->cstr
     gate:=crop_unlock(crop)
     if g.level<gate {return fmt.ctprintf("Farm level %d first",gate)}
     wait:=days_until_crop_season(crop,g.day)
-    if wait>0 {return fmt.ctprintf("Opens in %d day%s",wait,"" if wait==1 else "s")}
+    if wait>0 {
+        if playable_day_after(g.day,wait)<0 {return "No later sowing window"}
+        return fmt.ctprintf("Opens in %d day%s",wait,"" if wait==1 else "s")
+    }
     return trade_batch_hint(limits,"coins","bag room")
 }
 

@@ -124,8 +124,12 @@ map_forecast_vi :: proc(g:^Game)->string {
     phase:="Ban ngày"
     if night(g.clock) {phase="Đêm"}
     else if g.clock>=DUSK-QUEST_DUSK_NOTICE {phase="Sắp tối"}
+    next:=playable_day_after(g.day,1)
+    if next<0 {
+        return fmt.tprintf("Nay: %s | Ngày cuối | %s",locale_hud_forecast(weather(g.day),true),phase)
+    }
     return fmt.tprintf("Nay: %s | Mai: %s | %s",locale_hud_forecast(weather(g.day),true),
-        locale_hud_forecast(weather(g.day+1),true),phase)
+        locale_hud_forecast(weather(next),true),phase)
 }
 
 MAP_TITLE_VI :: "BẢN ĐỒ VÀ SỔ TAY"

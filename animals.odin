@@ -300,6 +300,7 @@ farm_pen_hint :: proc(g: ^Game, beast: Beast, choice := Item.None, batch := fals
             }
         }
         n, dawn := grow_forecast(g, work)
+        if n<0 {return "Not enough daylight left for produce"}
         return rl.TextFormat("Produce ready %ds after dawn", n) if dawn else rl.TextFormat("Produce ready in %ds", n)
     }
     if hungry != nil {

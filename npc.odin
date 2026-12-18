@@ -123,10 +123,11 @@ quest_ready_neighbor :: proc(g: ^Game, today_only := false) -> Quest_Waypoint {
     best := Quest_Waypoint.None
     for board, who in g.quests.records {
         for q in board {
-            if today_only && q.deadline != g.day do continue
-            if q.deadline < due && quest_delivery_status(g,q)==.Ready {
+            last:=quest_playable_deadline(q)
+            if today_only && last != g.day do continue
+            if last < due && quest_delivery_status(g,q)==.Ready {
                 best = .Mira if who == 0 else .Theo
-                due = q.deadline
+                due = last
             }
         }
     }
@@ -267,6 +268,14 @@ quest_journal_guide :: proc(g: ^Game) -> (Quest_Waypoint, cstring) {
 
 quest_guide_from_plan :: proc(g: ^Game, plan: ^Quest_Daily_Plan) -> (Quest_Waypoint, cstring) {
     if night(g.clock) {
+        if g.day==LAST_PLAYABLE_DAY {
+            if plan.orders.ready>0 do return plan.orders.first,"Final day: deliver the ready order."
+            if plan.now.kind==.Retrieve_Order || plan.now.kind==.Harvest || plan.now.kind==.Collect {
+                return plan.now.pin,quest_daily_action_label(plan.now)
+            }
+            if plan.orders.due>0 do return .Bed,"Final day: review the orders you can still deliver."
+            return .Bed,"This is the final day. You can still save manually."
+        }
         if plan.orders.ready>0 {
             return plan.orders.first,"Deliver tonight's ready order before sleeping."
         }
@@ -292,6 +301,7 @@ quest_guide_from_plan :: proc(g: ^Game, plan: ^Quest_Daily_Plan) -> (Quest_Waypo
         any_crop = true
     }
     if g.area == .Farm && g.clock >= DUSK-QUEST_DUSK_NOTICE && any_crop {
+        if g.day==LAST_PLAYABLE_DAY do return .Field,"Final dusk is close. Check for crops ready to harvest."
         return .Field,"Dusk is close. Growth pauses at night; you can rest after dusk."
     }
     rare_pin,rare_hint := quest_rare_next(g,empty_plot)
@@ -488,6 +498,12 @@ quest_validate :: proc(g: ^Game) -> bool {
 
 Quest_Delivery_Status :: enum {Unavailable, Expired, Bag_Short, Pouch_Full, Ready}
 
+// A V5 file can contain a pre-fix order accepted on the final day, with
+// a deadline one day past it. Preserve that record for validation and delivery.
+quest_playable_deadline :: proc(q:Quest_Record)->int {
+    return min(q.deadline,LAST_PLAYABLE_DAY)
+}
+
 quest_delivery_status :: proc(g:^Game,q:Quest_Record)->Quest_Delivery_Status {
     if q.status==.Expired || (q.status==.Active && q.deadline<g.day) {return .Expired}
     if q.status!=.Active || q.qty<=0 || q.qty>INV_LIMIT || q.item<=.None ||
@@ -498,8 +514,8 @@ quest_delivery_status :: proc(g:^Game,q:Quest_Record)->Quest_Delivery_Status {
 }
 
 quest_offer_deadline :: proc(g:^Game,q:Quest_Record)->int {
-    if q.status!=.Offered || q.offer_day!=g.day || g.day<1 || g.day==max(int) {return 0}
-    return g.day+1
+    if q.status!=.Offered || q.offer_day!=g.day {return 0}
+    return max(0,playable_day_after(g.day,1))
 }
 
 quest_accept :: proc(g: ^Game, npc, slot: int) -> bool {
@@ -680,7 +696,9 @@ quest_action :: proc(g: ^Game, npc, slot: int) {
     if npc<0 || npc>=len(g.quests.records) || slot<0 || slot>=len(g.quests.records[npc]) do return
     q:=g.quests.records[npc][slot]
     if q.status==.Offered {
-        if !quest_accept(g,npc,slot) {tell(g,"This offer is no longer available.")}
+        if !quest_accept(g,npc,slot) {
+            tell(g,"No new deliveries on the final day." if g.day==LAST_PLAYABLE_DAY else "This offer is no longer available.")
+        }
         return
     }
     switch quest_delivery_status(g,q) {
@@ -859,6 +877,9 @@ quest_draw_conversation :: proc(g: ^Game, r: rl.Rectangle) {
         } else if deadline:=quest_offer_deadline(g,q); deadline>0 {
             quest_textf(r.x+36,y+43,15,Q_MUTED,"Available  |  If accepted: due day %d",deadline)
             quest_button(quest_button_rect(r,slot),"Accept")
+        } else if q.status==.Offered && g.day==LAST_PLAYABLE_DAY {
+            locale_ui_text(g.vi_ui,"Final day: no new deliveries","Ngày cuối: không nhận đơn mới",i32(r.x)+36,
+                i32(y)+(38 if g.vi_ui else 43),15,Q_MUTED)
         } else {
             quest_text(quest_status_label(q.status),r.x+36,y+43,16,Q_MUTED)
         }
@@ -937,8 +958,12 @@ quest_forecast_line :: proc(buf: []byte, day: int, clock: f32) -> string {
     } else if clock >= DUSK-QUEST_DUSK_NOTICE {
         phase = "Dusk soon"
     }
+    next:=playable_day_after(day,1)
+    if next<0 {
+        return fmt.bprintf(buf,"Today: %s  |  Final day  |  %s",string(weather_name(day)),phase)
+    }
     return fmt.bprintf(buf,"Today: %s  |  Tomorrow: %s  |  %s",
-        string(weather_name(day)),string(weather_name(day+1)),phase)
+        string(weather_name(day)),string(weather_name(next)),phase)
 }
 
 quest_draw_forecast :: proc(g: ^Game, r: rl.Rectangle) {
@@ -981,7 +1006,7 @@ quest_draw_journal :: proc(g: ^Game, r: rl.Rectangle) {
             } else {
                 quest_textf(x+10,y+8,17,Q_INK,"%d x %s  |  %d coins",q.qty,string(item_name(q.item)),q.reward)
                 if q.status == .Active {
-                    if q.deadline==g.day && quest_delivery_status(g,q)==.Ready && !plan.orders.assigned[npc][slot] {
+                    if quest_playable_deadline(q)==g.day && quest_delivery_status(g,q)==.Ready && !plan.orders.assigned[npc][slot] {
                         quest_text("Not reserved: shared stock or coin space",x+10,y+31,14,Q_RED)
                     } else {
                         quest_draw_active_line(g,q,x+10,y+31)
@@ -1105,7 +1130,8 @@ quest_draw_rare_help :: proc(g: ^Game, r: rl.Rectangle) {
 }
 
 quest_draw_active_line :: proc(g: ^Game, q: Quest_Record, x, y: f32) {
-    due:="Due tonight" if g.day==q.deadline else fmt.tprintf("Ends day %d",q.deadline)
+    deadline:=quest_playable_deadline(q)
+    due:="Final day" if g.day==LAST_PLAYABLE_DAY && g.day==deadline else "Due tonight" if g.day==deadline else fmt.tprintf("Ends day %d",deadline)
     switch quest_delivery_status(g,q) {
     case .Ready: quest_textf(x,y,15,Q_DARK,"Ready to deliver  |  %s",due)
     case .Pouch_Full: quest_textf(x,y,15,Q_RED,"Free %d coin space  |  %s",q.reward-(Q_COINS_MAX-g.coins),due)
@@ -1356,7 +1382,7 @@ quest_due_reserve :: proc(g: ^Game) -> (out: Quest_Due_Reserve) {
     count := 0
     for board,npc in g.quests.records {
         for q,slot in board {
-            if q.status != .Active || q.deadline != g.day do continue
+            if q.status != .Active || quest_playable_deadline(q) != g.day do continue
             out.due += 1
             if quest_delivery_status(g,q)!=.Ready do continue
             eligible[count] = {q,npc,slot}
@@ -1461,7 +1487,7 @@ quest_daily_fundable_order :: proc(g: ^Game, s: ^Quest_Daily_Survey, orders: ^Qu
     best: Quest_Daily_Step
     for board,npc in g.quests.records {
         for q,slot in board {
-            if q.status!=.Active || q.deadline!=g.day || orders.assigned[npc][slot] do continue
+            if q.status!=.Active || quest_playable_deadline(q)!=g.day || orders.assigned[npc][slot] do continue
             if q.qty<=0 || q.reward<=0 || g.coins>Q_COINS_MAX-q.reward || q.item<=.None || int(q.item)>=len(g.inv) do continue
             free := g.inv[q.item]-orders.reserved[q.item]
             deficit := q.qty-free
@@ -1476,7 +1502,7 @@ quest_hold_due_stock :: proc(g: ^Game, orders: ^Quest_Due_Reserve) -> (protected
     protected = orders.reserved
     for board,npc in g.quests.records {
         for q,slot in board {
-            if q.status!=.Active || q.deadline!=g.day || orders.assigned[npc][slot] do continue
+            if q.status!=.Active || quest_playable_deadline(q)!=g.day || orders.assigned[npc][slot] do continue
             if q.qty<=0 || q.item<=.None || int(q.item)>=len(g.inv) do continue
             // Keep partial ingredients available too; the player can still choose to use them.
             protected[q.item] += min(q.qty,g.inv[q.item]-protected[q.item])
@@ -1524,6 +1550,8 @@ quest_daily_feed :: proc(g: ^Game, protected: [Item]int) -> Quest_Daily_Step {
 }
 
 quest_daily_tomorrow :: proc(g: ^Game, s: ^Quest_Daily_Survey) -> Quest_Daily_Step {
+    next:=playable_day_after(g.day,1)
+    if next<0 do return {}
     if s.first_plot>=0 do return quest_daily_gather(crop_produce(g.plots[s.first_plot].crop),s)
     if s.first_beast!=.None do return quest_daily_gather(beast_product(s.first_beast),s)
 
@@ -1556,12 +1584,12 @@ quest_daily_tomorrow :: proc(g: ^Game, s: ^Quest_Daily_Survey) -> Quest_Daily_St
     if morning.kind!=.None do return morning
     if empty_plot<0 do return {}
     for seed in TRADE_SEEDS {
-        if g.inv[seed]>0 && can_plant_crop(seed_crop(seed),g.day+1,g.level) {
+        if g.inv[seed]>0 && can_plant_crop(seed_crop(seed),next,g.level) {
             return {kind=.Plant,pin=.Field,item=seed,plot=empty_plot}
         }
     }
     tomorrow:=g^
-    tomorrow.day+=1;tomorrow.clock=0
+    tomorrow.day=next;tomorrow.clock=0
     if stored:=farm_chest_plantable_seed(&tomorrow); stored!=.None {
         return {kind=.Retrieve_Seed,pin=.Bed,item=stored,count=1,plot=empty_plot}
     }
@@ -1634,7 +1662,8 @@ quest_daily_morning_label :: proc(step: Quest_Daily_Step) -> cstring {
 }
 
 quest_daily_note :: proc(g: ^Game, p: ^Quest_Daily_Plan) -> cstring {
-    if g.clock>=DUSK-QUEST_DUSK_NOTICE {
+    next:=playable_day_after(g.day,1)
+    if g.clock>=DUSK-QUEST_DUSK_NOTICE && next>0 {
         if p.blocked_slots>0 && p.morning.kind==.None do return "Morning: free bag space before collecting more."
         return quest_daily_morning_label(p.morning)
     }
@@ -1644,6 +1673,7 @@ quest_daily_note :: proc(g: ^Game, p: ^Quest_Daily_Plan) -> cstring {
     if p.blocked_slots>0 {
         return fmt.ctprintf("Daily plan: %d ready chores need bag space.",p.blocked_slots)
     }
+    if next<0 do return "Final day: no next-morning plan."
     return "Daily plan: updated from your plots, pens and orders."
 }
 

@@ -185,7 +185,20 @@ def read_active_children(path: Path) -> list[dict]:
         raise ScopeError(f"Active-child evidence {path.name} must be a regular file")
     try:
         # Load only real, bounded UTF-8 JSON; preserve any ambiguous existing bytes.
-        value = load_json_object(path)
+        def load_regular() -> dict:
+            try:
+                return load_json_object(path)
+            except ValueError as exc:
+                # The JSON parser wraps OSError. Retry only actual sharing
+                # failures, not intentionally rejected malformed metadata.
+                if isinstance(exc.__cause__, OSError):
+                    raise exc.__cause__
+                raise
+        value = retry_windows_metadata(load_regular)
+        current = retry_windows_metadata(path.lstat)
+        if (current.st_dev, current.st_ino, current.st_size, current.st_mtime_ns) != (
+                info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns):
+            raise ValueError("active-child evidence changed while being read")
         if not value:
             raise ValueError("empty active-child evidence")
         rows = child_records(value)
@@ -303,6 +316,28 @@ def tracked_child(command: list[str], *, cwd: Path, **kwargs: Any) -> Iterator[s
 
 
 def run_tracked(command: list[str], *, cwd: Path, timeout: float, check: bool = False, **kwargs: Any):
+    if kwargs.get("stdout") == subprocess.PIPE and kwargs.get("stderr") == subprocess.STDOUT:
+        # The clean-room caller needs merged output, but no inherited pipe
+        # should extend its lifetime beyond that of the child it launched.
+        args = dict(kwargs)
+        args.pop("stdout")
+        args.pop("stderr")
+        encoding = args.pop("encoding", None)
+        errors = args.pop("errors", None)
+        text_mode = args.pop("text", False) or encoding is not None or errors is not None
+        with tempfile.TemporaryFile(mode="w+b", buffering=0) as sink:
+            with tracked_child(command, cwd=cwd, stdout=sink, stderr=subprocess.STDOUT, **args) as child:
+                code = wait_owned_log(child, command, sink, timeout, QA_LOG_LIMIT)
+            sink.seek(0)
+            out = sink.read(QA_LOG_LIMIT + 1)
+        if len(out) > QA_LOG_LIMIT:
+            raise LogBudgetExceeded("QA tool output exceeded its bounded capture limit")
+        output = (out.decode(encoding or "utf-8", errors or "replace").replace("\r\n", "\n").replace("\r", "\n")
+                  if text_mode else out)
+        result = subprocess.CompletedProcess(command, code, output, None)
+        if check:
+            result.check_returncode()
+        return result
     if _ENGINE is None:
         return subprocess.run(command, cwd=cwd, timeout=timeout, check=check, **kwargs)
     with tracked_child(command, cwd=cwd, **kwargs) as child:
@@ -317,6 +352,52 @@ def run_tracked(command: list[str], *, cwd: Path, timeout: float, check: bool = 
         if check:
             result.check_returncode()
         return result
+
+
+# Direct file output is intentional: a synthetic tool can hand its stdout
+# handle to its own helper. Waiting for EOF would defeat the owner's deadline.
+QA_LOG_LIMIT = 8 * 1024 * 1024  # Full native/optimizer logs fit; never decode more.
+LOG_CHECK_SECONDS = 0.025
+
+
+class LogBudgetExceeded(RuntimeError):
+    pass
+
+
+def run_tracked_to_log(command: list[str], *, cwd: Path, log: Path, timeout: float,
+                       byte_limit: int = QA_LOG_LIMIT) -> int:
+    if not 0 < byte_limit <= QA_LOG_LIMIT or not 0 < timeout < float("inf"):
+        raise ValueError("QA log size and timeout must be positive and bounded")
+    with log.open("wb", buffering=0) as out:
+        with tracked_child(command, cwd=cwd, stdout=out, stderr=subprocess.STDOUT) as child:
+            return wait_owned_log(child, command, out, timeout, byte_limit)
+
+
+def wait_owned_log(child: subprocess.Popen, command: list[str], out, timeout: float, byte_limit: int) -> int:
+    end = time.monotonic() + timeout
+    while child.poll() is None:
+        if os.fstat(out.fileno()).st_size > byte_limit:
+            raise LogBudgetExceeded(f"QA log exceeded {byte_limit} bytes")
+        remaining = end - time.monotonic()
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired(command, timeout)
+        try:
+            child.wait(timeout=min(remaining, LOG_CHECK_SECONDS))
+        except subprocess.TimeoutExpired:
+            pass
+    if os.fstat(out.fileno()).st_size > byte_limit:
+        raise LogBudgetExceeded(f"QA log exceeded {byte_limit} bytes")
+    return child.returncode
+
+
+def cap_log_evidence(log: Path, note: str, byte_limit: int = QA_LOG_LIMIT) -> None:
+    # Retain the bounded prefix delivered live, plus the exact failure category.
+    suffix = ("\nQA: " + note + "\n").encode("utf-8", errors="replace")[:byte_limit]
+    with log.open("r+b", buffering=0) as handle:
+        keep = min(os.fstat(handle.fileno()).st_size, max(0, byte_limit - len(suffix)))
+        handle.truncate(keep)
+        handle.seek(keep)
+        handle.write(suffix)
 
 
 def guarded(root: Path, operation) -> int:

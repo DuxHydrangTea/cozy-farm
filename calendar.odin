@@ -2,7 +2,7 @@ package cozy_farm
 
 import "core:math"
 
-Planting_Status :: enum { Locked, Out_Of_Season, No_Seed, No_Plot, Recovery_Seed, Plant_Now }
+Planting_Status :: enum { Locked, Out_Of_Season, No_Seed, No_Plot, Recovery_Seed, Plant_Now, No_Future_Season }
 Planting_Calendar_Row :: struct {
     seed: Item,
     seed_stock, chest_seed_stock, plantable_now, unlock_level, season_required, days_until_season: int,
@@ -20,6 +20,7 @@ Planting_Calendar :: struct {
 }
 
 planting_maturity :: proc(sowing_day: int, sowing_clock, required: f32) -> (day, second: int) {
+    if !playable_day(sowing_day) do return -1,-1
     day = sowing_day
     daylight_remaining := max(0, DUSK - sowing_clock)
     if daylight_remaining >= required {
@@ -29,8 +30,10 @@ planting_maturity :: proc(sowing_day: int, sowing_clock, required: f32) -> (day,
     // day count preserves exactly-at-dusk harvests, even for longer crops.
     unfunded_by_today := required - daylight_remaining
     mornings := max(1, int(math.ceil(unfunded_by_today / DUSK)))
+    next:=playable_day_after(sowing_day,mornings)
+    if next<0 do return -1,-1
     clock := clamp(unfunded_by_today - f32(mornings-1)*DUSK, 0, DUSK)
-    return day+mornings, int(math.ceil(clock))
+    return next, int(math.ceil(clock))
 }
 
 planting_row :: proc(g: ^Game, crop: Crop, empty_plots:int, recovery: bool) -> (r: Planting_Calendar_Row) {
@@ -42,15 +45,21 @@ planting_row :: proc(g: ^Game, crop: Crop, empty_plots:int, recovery: bool) -> (
     r.unlock_level = rule.unlock_level
     r.season_required = rule.season_required
     r.days_until_season = days_until_crop_season(crop,g.day)
+    sow:=playable_day_after(g.day,r.days_until_season)
     r.season_last_plant_day = -1
-    if r.season_required>=0 {
-        start:=g.day+r.days_until_season
-        r.season_last_plant_day=start+DAYS_PER_SEASON-1-(max(1,start)-1)%DAYS_PER_SEASON
+    if sow<0 {
+        r.days_until_season=-1
+    } else if r.season_required>=0 {
+        r.season_last_plant_day=min(LAST_PLAYABLE_DAY,sow+DAYS_PER_SEASON-1-(sow-1)%DAYS_PER_SEASON)
     }
     r.sow_day, r.harvest_day, r.harvest_clock_seconds = -1,-1,-1
     r.fertilized_harvest_day, r.fertilized_harvest_clock_seconds, r.fertilizer_saved_seconds = -1,-1,-1
     if g.level < r.unlock_level {
         r.status = .Locked
+        return
+    }
+    if sow<0 {
+        r.status=.No_Future_Season
         return
     }
     use_recovery := recovery && crop == .Wheat && r.seed_stock <= 0
@@ -66,7 +75,7 @@ planting_row :: proc(g: ^Game, crop: Crop, empty_plots:int, recovery: bool) -> (
     }
     if !has_plot || (r.seed_stock <= 0 && !use_recovery) do return
 
-    r.sow_day = g.day+r.days_until_season
+    r.sow_day = sow
     start := g.clock if r.sow_day == g.day else 0
     r.harvest_day, r.harvest_clock_seconds = planting_maturity(
         r.sow_day,start,crop_work_left(g,{crop=crop}),
@@ -75,16 +84,24 @@ planting_row :: proc(g: ^Game, crop: Crop, empty_plots:int, recovery: bool) -> (
         r.fertilized_harvest_day, r.fertilized_harvest_clock_seconds = planting_maturity(
             r.sow_day,start,crop_work_left(g,{crop=crop,fertilized=true}),
         )
-        r.fertilizer_saved_seconds=(r.harvest_day-r.fertilized_harvest_day)*int(DUSK)+
-            r.harvest_clock_seconds-r.fertilized_harvest_clock_seconds
+        if r.harvest_day>0 && r.fertilized_harvest_day>0 {
+            r.fertilizer_saved_seconds=(r.harvest_day-r.fertilized_harvest_day)*int(DUSK)+
+                r.harvest_clock_seconds-r.fertilized_harvest_clock_seconds
+        }
     }
+    return
+}
+
+calendar_season_timing :: proc(day:int)->(day_in_season,days_to_next:int) {
+    day_in_season=(max(day,1)-1)%DAYS_PER_SEASON+1
+    days_to_next=DAYS_PER_SEASON-day_in_season+1
+    if playable_day_after(day,days_to_next)<0 {days_to_next=-1}
     return
 }
 
 planting_calendar :: proc(g: ^Game) -> (calendar: Planting_Calendar) {
     calendar.season_index = season(g.day)
-    calendar.season_day = (max(g.day,1)-1) % DAYS_PER_SEASON + 1
-    calendar.days_to_next_season = DAYS_PER_SEASON-calendar.season_day+1
+    calendar.season_day,calendar.days_to_next_season = calendar_season_timing(g.day)
     ledger := farm_ledger(g)
     calendar.empty_plots = ledger.plots_empty
     calendar.seed_recovery_available = ledger.plots_empty > 0 && emergency_seed_available(g)
@@ -133,6 +150,7 @@ test_planting_calendar :: proc() {
         "calendar next eligible spring wraps the year")
     test_planting_calendar_resources()
     test_planting_calendar_planning()
+    test_playable_day_limits()
 }
 
 test_planting_calendar_planning :: proc() {

@@ -9,7 +9,7 @@ festival_neighbor_point :: proc(index:int)->rl.Vector2 {
 quest_daily_chest_order :: proc(g:^Game,orders:^Quest_Due_Reserve)->(best:Quest_Daily_Step) {
     for board,npc in g.quests.records {
         for q,slot in board {
-            if q.deadline!=g.day || orders.assigned[npc][slot] ||
+            if quest_playable_deadline(q)!=g.day || orders.assigned[npc][slot] ||
                 quest_delivery_status(g,q)!=.Bag_Short || g.coins<0 || g.coins>Q_COINS_MAX-q.reward {continue}
             missing:=q.qty-(g.inv[q.item]-orders.reserved[q.item])
             if missing<=0 || missing>g.stash[q.item] || missing>INV_LIMIT-g.inv[q.item] {continue}

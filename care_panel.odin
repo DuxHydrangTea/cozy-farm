@@ -35,6 +35,7 @@ care_date_line :: proc(g:^Game,summary:Care_Summary)->cstring {
     if summary.capacity==0 {return fmt.ctprintf("Unlocks at farm level %d.",summary.unlock_level)}
     if summary.ready>0 {return fmt.ctprintf("%d %s ready. Collect at the enclosure.",summary.ready,item_name(beast_product(summary.kind)))}
     if summary.next_ready_work>=0 {
+        if !summary.can_work_today && g.day==LAST_PLAYABLE_DAY {return "Not enough daylight left for the next product."}
         time:=max(1,int(math.ceil(summary.next_ready_work)))
         return fmt.ctprintf("Next: about %d daylight seconds%s.",time,"" if summary.can_work_today else " (continues after dawn)")
     }
@@ -47,12 +48,13 @@ CARE_VI_SCOPE :: "Chỉ xem. Đến chuồng hoặc trại ong và dùng E để
 CARE_VI_NAV :: "Lên/Xuống hoặc nhấp: chọn loài | Y, Esc/B: đóng"
 @(rodata) CARE_VI_COLS := [4]string{"Đang nuôi","Có sản phẩm","Đang đói","Chờ sản phẩm"}
 
-care_date_line_vi :: proc(summary:Care_Summary)->string {
+care_date_line_vi :: proc(summary:Care_Summary,final_day:=false)->string {
     if summary.capacity==0 {return fmt.tprintf("Mở ở cấp nông trại %d.",summary.unlock_level)}
     if summary.ready>0 {
         return fmt.tprintf("Có %d sản phẩm (%s). Đến khu nuôi để lấy.",summary.ready,chest_vi_item(beast_product(summary.kind)))
     }
     if summary.next_ready_work>=0 {
+        if !summary.can_work_today && final_day {return "Không còn đủ thời gian ban ngày để có sản phẩm."}
         time:=max(1,int(math.ceil(summary.next_ready_work)))
         return fmt.tprintf("Còn khoảng %d giây ban ngày%s.",time,"" if summary.can_work_today else " (tiếp tục sáng mai)")
     }
@@ -98,7 +100,7 @@ care_draw :: proc(s:^Session) {
     beast:=Beast(idx+1);status:=care_summary(g,beast)
     rl.DrawRectangleRounded({r.x+26,r.y+297,776,143},0.13,8,BAG_SOFT)
     locale_ui_text(g.vi_ui,care_location_line(beast),care_location_line_vi(beast),x+44,y+306,17,BAG_INK)
-    locale_ui_text(g.vi_ui,care_date_line(g,status),care_date_line_vi(status),x+44,y+334,15,BAG_DEEP)
+    locale_ui_text(g.vi_ui,care_date_line(g,status),care_date_line_vi(status,g.day==LAST_PLAYABLE_DAY),x+44,y+334,15,BAG_DEEP)
     locale_ui_text(g.vi_ui,care_feed_line(g,beast),care_feed_line_vi(g,beast),x+44,y+360,15,BAG_DEEP)
     feed:=care_feed_plan_line(g,beast,g.vi_ui)
     if len(feed)>0 {locale_ui_text(g.vi_ui,fmt.ctprintf("%s",feed),feed,x+44,y+385,15,BAG_DEEP)}

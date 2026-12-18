@@ -17,8 +17,7 @@ courier_plan :: proc(g:^Game,o:Order_Offer)->(p:Courier_Plan) {
         p.space_needed=max(0,p.balance-TRADE_COIN_LIMIT)
         p.market_value=market_quote(o.item,g.day)*o.amount
     }
-    if g.day>=1 && g.day<MARKET_OUTLOOK_MAX_GAME_DAY {
-        day:=g.day+1
+    if day:=playable_day_after(g.day,1); day>0 {
         crop:=order_farm_crop_for_day(day)
         p.next_item=crop_produce(crop)
         p.next_amount=order_amount_for(day,p.next_item)

@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from qa_guard import ScopeError, guarded, qa_results_directory, run_tracked
+from qa_guard import LogBudgetExceeded, ScopeError, guarded, qa_results_directory, run_tracked
 from qa_json import load_json_bound, load_json_object, read_json_bytes
 from release_provenance import SHA256, ProvenanceError, require_expected_candidate
 
@@ -806,6 +806,8 @@ def clean_room_smoke(archive: Path, run: Path, executable_sha: str, readme_sha: 
             )
         except subprocess.TimeoutExpired as exc:
             raise PackagingError(f"Clean-room {label} timed out") from exc
+        except LogBudgetExceeded as exc:
+            raise PackagingError(f"Clean-room {label} exceeded its log budget") from exc
         log.write_text(child.stdout, encoding="utf-8")
         require(child.returncode == expected_status and not re.search(r"initializ(?:ed|ing) raylib", child.stdout, re.I),
                 f"Clean-room {label} had unexpected exit/window initialization (see {log.name})")

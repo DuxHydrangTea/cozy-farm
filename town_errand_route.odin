@@ -12,19 +12,23 @@ TOWN_ERRAND_COUNT :: 5
 TOWN_ERRAND_GATE :: 6
 // One native pathfinder invocation per input tick, never in rendering.
 Town_Errand_Cache :: struct {
-    farm_start,bed:Town_Errand_Leg,
+    origin_set:bool,
+    origin_area:Area,
+    origin:rl.Vector2,
+    farm_start,bed,bed_direct:Town_Errand_Leg,
     town:[7][7]Town_Errand_Leg,
 }
 Town_Errand :: struct {
     order:[TOWN_ERRAND_COUNT]Town_Errand_Stop,
     count:int,
+    done:[Town_Errand_Stop]bool,
     focus:Town_Errand_Stop,
     back:Town_Errand_Return,
     sprint,shortest:bool,
     cache:Town_Errand_Cache,
 }
 Town_Errand_Trip :: struct {
-    stops:[TOWN_ERRAND_COUNT]Town_Errand_Leg,
+    stops,legs:[TOWN_ERRAND_COUNT]Town_Errand_Leg,
     total:Town_Errand_Leg,
 }
 Town_Errand_Best :: struct {
@@ -51,8 +55,26 @@ town_errand_toggle_stop :: proc(d:^Town_Errand,stop:Town_Errand_Stop) {
     } else if d.count<len(d.order) {
         d.order[d.count]=stop;d.count+=1
     }
+    d.done[stop]=false
     d.focus=stop
 }
+town_errand_mark :: proc(d:^Town_Errand,stop:Town_Errand_Stop)->bool {
+    if stop<=.None || stop>.Recipes || town_errand_index(d,stop)<0 {return false}
+    d.done[stop]=!d.done[stop]
+    d.focus=stop
+    return true
+}
+town_errand_clear_stops :: proc(d:^Town_Errand) {
+    d.order={};d.count=0;d.done={};d.focus=.Seeds
+}
+town_errand_remaining :: proc(d:^Town_Errand)->(order:[TOWN_ERRAND_COUNT]Town_Errand_Stop,count:int) {
+    for stop in d.order[:d.count] {
+        if stop==.None || d.done[stop] {continue}
+        order[count]=stop;count+=1
+    }
+    return
+}
+
 town_errand_shift :: proc(d:^Town_Errand,stop:Town_Errand_Stop,step:int) {
     index:=town_errand_index(d,stop)
     next:=index+clamp(step,-1,1)
@@ -86,16 +108,35 @@ town_errand_solve_town :: proc(g:^Game,d:^Town_Errand,from,to:int)->bool {
     return true
 }
 
+// Paths between permanent landmarks do not depend on a farmer's position or
+// time. Invalidate exact dynamic origins, not counter-to-counter geometry.
+town_errand_sync_origin :: proc(g:^Game,d:^Town_Errand) {
+    c:=&d.cache
+    if c.origin_set && c.origin_area==g.area && c.origin==g.player {return}
+    if !c.origin_set || c.origin_area!=g.area || g.area==.Town {c.town[0]={}}
+    c.farm_start={};c.bed_direct={}
+    c.origin_set=true;c.origin_area=g.area;c.origin=g.player
+}
+
 town_errand_pump :: proc(g:^Game,d:^Town_Errand)->bool {
-    if d.count<=0 {return false}
+    town_errand_sync_origin(g,d)
+    rem,count:=town_errand_remaining(d)
+    if count==0 && g.area==.Farm {
+        if d.back==.Bed && d.cache.bed_direct.state==.Pending {
+            d.cache.bed_direct=town_errand_leg(.Farm,g.player,BED_POS)
+            return true
+        }
+        return false // Already on the farm or no destination chosen.
+    }
+    if count==0 && d.back==.Stay {return false}
     if g.area==.Farm && d.cache.farm_start.state==.Pending {
         d.cache.farm_start=town_errand_leg(.Farm,g.player,GATE_FARM)
         return true
     }
-    // Requested route earns priority. In compare mode, fill only the remaining
-    // directed legs between selected counters, at most one per update.
+    // Compute only legs still needed. Done counters are not visited again,
+    // even when one was originally the first, last or optimized stop.
     prev:=0
-    for stop in d.order[:d.count] {
+    for stop in rem[:count] {
         next:=int(stop)
         if town_errand_solve_town(g,d,prev,next) {return true}
         prev=next
@@ -106,11 +147,11 @@ town_errand_pump :: proc(g:^Game,d:^Town_Errand)->bool {
         return true
     }
     if !d.shortest {return false}
-    for from in d.order[:d.count] {
+    for from in rem[:count] {
         a:=int(from)
         if town_errand_solve_town(g,d,0,a) {return true}
         if d.back!=.Stay && town_errand_solve_town(g,d,a,TOWN_ERRAND_GATE) {return true}
-        for to in d.order[:d.count] {
+        for to in rem[:count] {
             if from!=to && town_errand_solve_town(g,d,a,int(to)) {return true}
         }
     }
@@ -118,24 +159,32 @@ town_errand_pump :: proc(g:^Game,d:^Town_Errand)->bool {
 }
 
 town_errand_trip :: proc(g:^Game,d:^Town_Errand, order:[TOWN_ERRAND_COUNT]Town_Errand_Stop)->(out:Town_Errand_Trip) {
-    if d.count<1 {return}
     sum:=Town_Errand_Leg{state=.Found}
-    if g.area==.Farm {sum=d.cache.farm_start}
     prev:=0
-    for i in 0..<d.count {
-        next:=int(order[i])
-        sum=town_errand_leg_join(sum,d.cache.town[prev][next])
-        out.stops[i]=sum
+    for stop,i in order {
+        if stop==.None || d.done[stop] {continue}
+        next:=int(stop)
+        leg:=d.cache.town[prev][next]
+        if prev==0 && g.area==.Farm {leg=town_errand_leg_join(d.cache.farm_start,leg)}
+        sum=town_errand_leg_join(sum,leg)
+        out.stops[i],out.legs[i]=sum,leg
         prev=next
+    }
+    if prev==0 {
+        if d.back==.Stay {return}
+        if g.area==.Farm {
+            out.total=d.cache.bed_direct if d.back==.Bed else Town_Errand_Leg{state=.Found}
+            return
+        }
     }
     if d.back!=.Stay {sum=town_errand_leg_join(sum,d.cache.town[prev][TOWN_ERRAND_GATE])}
     if d.back==.Bed {sum=town_errand_leg_join(sum,d.cache.bed)}
     out.total=sum
     return
 }
-town_errand_best_walk :: proc(g:^Game,d:^Town_Errand,order:^[TOWN_ERRAND_COUNT]Town_Errand_Stop,at:int,
+town_errand_best_walk :: proc(g:^Game,d:^Town_Errand,order:^[TOWN_ERRAND_COUNT]Town_Errand_Stop,count,at:int,
                             held:[Town_Errand_Stop]bool, best:^Town_Errand_Best, waiting:^bool) {
-    if at>=d.count {
+    if at>=count {
         leg:=town_errand_trip(g,d,order^).total
         if leg.state==.Pending {waiting^=true;return}
         if leg.state==.Found && (best.leg.state!=.Found || leg.world_units<best.leg.world_units-0.001) {
@@ -145,15 +194,16 @@ town_errand_best_walk :: proc(g:^Game,d:^Town_Errand,order:^[TOWN_ERRAND_COUNT]T
     }
     // Use counter order as an explicit stable tie breaker.
     for pick in Town_Errand_Stop {
-        if pick==.None || held[pick] || town_errand_index(d,pick)<0 {continue}
+        if pick==.None || held[pick] || d.done[pick] || town_errand_index(d,pick)<0 {continue}
         next:=held;next[pick]=true;order[at]=pick
-        town_errand_best_walk(g,d,order,at+1,next,best,waiting)
+        town_errand_best_walk(g,d,order,count,at+1,next,best,waiting)
     }
 }
 town_errand_best :: proc(g:^Game,d:^Town_Errand)->(out:Town_Errand_Best) {
-    if !d.shortest || d.count<1 {return}
+    _,count:=town_errand_remaining(d)
+    if !d.shortest || count<1 {return}
     order:[TOWN_ERRAND_COUNT]Town_Errand_Stop;pending:=false
-    town_errand_best_walk(g,d,&order,0,{},&out,&pending)
+    town_errand_best_walk(g,d,&order,count,0,{},&out,&pending)
     if pending {return {}}
     if out.leg.state==.Pending {out.leg.state=.No_Path}
     return

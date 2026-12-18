@@ -26,7 +26,8 @@ vi_farm_priority :: proc(g: ^Game, ledger: Farm_Ledger) -> string {
     if count>0 {
         return fmt.tprintf("Tới %s, bấm 1 rồi E; thức ăn đủ cho %d con.",vi_farm_pen(beast),count)
     }
-    if night(g.clock) do return "Về nhà ngủ để cây tiếp tục lớn vào sáng mai."
+    if night(g.clock) do return "Hết thời gian ban ngày. Bạn vẫn có thể lưu thủ công." if g.day==LAST_PLAYABLE_DAY else
+        "Về nhà ngủ để cây tiếp tục lớn vào sáng mai."
     if ledger.plots_empty<=0 do return "Chờ thu hoạch để có ô trống cho vụ tiếp theo."
 
     calendar := planting_calendar(g)

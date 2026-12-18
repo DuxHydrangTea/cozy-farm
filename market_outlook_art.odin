@@ -28,7 +28,7 @@ market_outlook_best_mark :: proc(cx,y:f32, ink:rl.Color,vi:=false) {
     else {art_center("BEST",cx+5,y,13,ink)}
 }
 
-// Seven equally wide cards; bars on a single zero-based gold/unit scale.
+// Up to seven equally wide cards with one zero-based gold/unit scale.
 // Every best quote gets a diamond and text; the first also gets the selected card style.
 market_outlook_plot :: proc(r:rl.Rectangle, v:^Market_Outlook_View, contrast:=false,vi:=false) {
     if v==nil || v.count<=0 || v.count>len(v.days) ||
@@ -41,7 +41,8 @@ market_outlook_plot :: proc(r:rl.Rectangle, v:^Market_Outlook_View, contrast:=fa
     baseline:=bottom-29
     bar_top:=top+60
     gap:f32=7
-    card_w:=(r.width-gap*6)/7
+    card_w:=min(143,(r.width-gap*f32(v.count-1))/f32(v.count))
+    cards_x:=r.x+(r.width-card_w*f32(v.count)-gap*f32(v.count-1))*0.5
     max_price:=0
     best:=-1
     for i in 0..<v.count {
@@ -55,7 +56,7 @@ market_outlook_plot :: proc(r:rl.Rectangle, v:^Market_Outlook_View, contrast:=fa
     for i in 0..<v.count {
         entry:=v.days[i]
         if entry.day<=0 || entry.unit<0 { continue }
-        x:=r.x+f32(i)*(card_w+gap)
+        x:=cards_x+f32(i)*(card_w+gap)
         cx:=x+card_w*0.5
         chosen:=i==best
         fill:=art_deep if chosen else BAG_SOFT

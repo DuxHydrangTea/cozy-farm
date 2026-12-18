@@ -50,6 +50,7 @@ pantry_beast :: proc(item: Item) -> Beast {
 
 pantry_due :: proc(g: ^Game, r: ^Pantry_Ingredient, remaining: f32) {
     day, clock := planting_maturity(g.day,g.clock,remaining)
+    if day<0 do return
     if r.next_day<0 || day<r.next_day || (day==r.next_day && clock<r.next_clock_seconds) {
         r.next_day, r.next_clock_seconds = day,clock
     }
@@ -81,6 +82,7 @@ pantry_crop_source :: proc(g: ^Game, r: ^Pantry_Ingredient, crop: Crop, s: Plant
     switch s.status {
     case .Locked: r.source=.Unlock
     case .Out_Of_Season: r.source=.Wait_Season
+    case .No_Future_Season: r.source=.Unknown
     case .No_Seed: r.source=.Buy_Seed
     case .No_Plot: r.source=.Free_Plot
     case .Recovery_Seed: r.source=.Recovery_Seed

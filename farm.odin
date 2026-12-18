@@ -79,6 +79,7 @@ crop_season_hint :: proc(crop: Crop, day: int, level := 4) -> cstring {
     days := days_until_crop_season(crop, day)
     if days == 0 do return "In planting season"
     label := CROP_SEASONS[CROP_RULES[crop].season_required]
+    if playable_day_after(day,days)<0 do return "No later sowing window"
     if days == 1 do return rl.TextFormat("%s only | opens tomorrow", label)
     return rl.TextFormat("%s only | opens in %d days", label, c.int(days))
 }
@@ -286,6 +287,7 @@ crop_work_left :: proc(g: ^Game, p: Plot) -> f32 {
 grow_forecast :: proc(g: ^Game, work_left: f32) -> (seconds: c.int, after_dawn: bool) {
     daylight_left := max(0, DUSK - g.clock)
     after_dawn = work_left > daylight_left
+    if after_dawn && g.day==LAST_PLAYABLE_DAY {return -1,false}
     seconds_left := work_left-daylight_left if after_dawn else work_left
     return c.int(max(1, int(math.ceil(seconds_left)))), after_dawn
 }
@@ -334,8 +336,15 @@ farm_plot_hint :: proc(g: ^Game, index: int, item: Item, batch := false, pad_hin
     if p.crop != .None {
         n, dawn := grow_forecast(g, crop_work_left(g, p))
         if item == .Fertilizer && !p.fertilized && has(g, item, 1) {
+            if g.day==LAST_PLAYABLE_DAY {
+                p.fertilized=true
+                seconds,_:=grow_forecast(g,crop_work_left(g,p))
+                if seconds>=0 {return rl.TextFormat("E Fertilize | ready in %ds",seconds)}
+                return "Not enough daylight, even with fertilizer"
+            }
             return rl.TextFormat("E Fertilize | ready %ds after dawn", n) if dawn else rl.TextFormat("E Fertilize | ready in %ds", n)
         }
+        if n<0 {return "Not enough daylight left to ripen"}
         return rl.TextFormat("Crop ready %ds after dawn", n) if dawn else rl.TextFormat("Crop ready in %ds", n)
     }
     crop := seed_crop(item)

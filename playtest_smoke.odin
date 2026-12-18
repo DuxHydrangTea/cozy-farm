@@ -28,9 +28,12 @@ playtest_key :: proc(key:rl.KeyboardKey,down:bool) {
 
 playtest_walk_keyboard :: proc(s:^Session,goal:rl.Vector2)->bool {
     keys:[4]bool
+    steps,presented:=0,0
     defer {
         for active,i in keys {if active {playtest_key(PLAYTEST_WASD[i],false)}}
-        qa_tick(s,0.017)
+        // Always draw the final real state before the next checkpoint image.
+        qa_tick(s,0.017);steps+=1;presented+=1
+        fmt.printfln("PLAYTEST_WALK_TICKS=%d PLAYTEST_WALK_PRESENTS=%d",steps,presented)
     }
     for _ in 0..<280 {
         delta:=goal-s.game.player
@@ -39,7 +42,18 @@ playtest_walk_keyboard :: proc(s:^Session,goal:rl.Vector2)->bool {
         for pressed,i in next {if pressed!=keys[i] {playtest_key(PLAYTEST_WASD[i],pressed)}}
         keys=next
         axis:=max(abs(delta.x),abs(delta.y))
-        qa_tick(s,clamp(axis/WALKING_SPEED,0.012,0.052))
+        dt:=clamp(axis/WALKING_SPEED,0.012,0.052)
+        steps+=1
+        if steps%12==0 {
+            qa_tick(s,dt);presented+=1
+        } else {
+            // EndDrawing ordinarily polls inputs. Headless iterations in an
+            // otherwise native replay process the same queue after real step().
+            if rl.WindowShouldClose() {return false}
+            step(s,dt)
+            s.camera=fit_camera(s.camera.target,s.game.player,dt,s.overview)
+            rl.PollInputEvents()
+        }
     }
     return false
 }

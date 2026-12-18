@@ -77,11 +77,12 @@ market_outlook_title_vi :: proc(v:^Market_Outlook_View) -> string {
 }
 
 market_outlook_caption_vi :: proc(v:^Market_Outlook_View) -> (string,string) {
-    if v==nil || v.item==.None || v.count!=len(v.days) || v.best<0 || v.best>=v.count ||
+    if v==nil || v.item==.None || v.count<1 || v.count>len(v.days) || v.best<0 || v.best>=v.count ||
        v.days[v.best].day<1 || v.days[v.best].unit<1 {
         return "Không có giá cho mặt hàng này.","Chọn một mặt hàng bán được để xem giá."
     }
     pick:=v.days[v.best]
+    if v.count==1 {return fmt.tprintf("Hôm nay: ngày %d, %d vàng/phần.",pick.day,pick.unit),MARKET_OUTLOOK_VI_SCOPE}
     return fmt.tprintf("Cao nhất: ngày %d, %d vàng/phần. Đồng giá: lấy ngày sớm.",pick.day,pick.unit),
         MARKET_OUTLOOK_VI_SCOPE
 }
@@ -98,19 +99,20 @@ market_outlook_crop_hint_vi :: proc(g:^Game,item:Item) -> string {
     }
     days:=days_until_crop_season(crop,g.day)
     if days==0 {return fmt.tprintf("%s: đã vào vụ gieo. Hàng trong túi bán quanh năm.",name)}
+    if playable_day_after(g.day,days)<0 {return "Không còn vụ gieo. Vẫn có thể bán hàng trong túi."}
     if days==1 {return fmt.tprintf("%s: mai đến vụ gieo. Hàng trong túi bán quanh năm.",name)}
     return fmt.tprintf("%s: %d ngày nữa tới vụ gieo. Hàng trong túi bán quanh năm.",name,days)
 }
 
 test_locale_outlook :: proc() {
     g:=new_game()
-    g.day=MARKET_OUTLOOK_MAX_GAME_DAY;g.inv[.Sunflower_Crunch]=999
+    g.day=LAST_PLAYABLE_DAY;g.inv[.Sunflower_Crunch]=999
     before:=g
     fits:=vi_supported(MARKET_OUTLOOK_VI_TITLE) && vi_width(MARKET_OUTLOOK_VI_TITLE,24)<=742 &&
         vi_supported(MARKET_OUTLOOK_VI_SUBTITLE) && vi_width(MARKET_OUTLOOK_VI_SUBTITLE,15)<=740 &&
         vi_supported(MARKET_OUTLOOK_VI_CONTROLS) && vi_width(MARKET_OUTLOOK_VI_CONTROLS,15)<=742 &&
         vi_supported("NHẤT") && vi_width("NHẤT",12)<=37 &&
-        vi_supported("ĐÚNG MÙA") && vi_width("ĐÚNG MÙA",12)<=88 && vi_width("1000006",12)<=88
+        vi_supported("ĐÚNG MÙA") && vi_width("ĐÚNG MÙA",12)<=88 && vi_width("1000000",12)<=88
     for item in Item {
         if !market_outlook_sellable(item) {continue}
         v:=market_outlook(&g,item)
@@ -118,7 +120,7 @@ test_locale_outlook :: proc() {
         first,second:=market_outlook_caption_vi(&v)
         hint:=market_outlook_crop_hint_vi(&g,item)
         best:=v.days[v.best]
-        want:=fmt.tprintf("Cao nhất: ngày %d, %d vàng/phần. Đồng giá: lấy ngày sớm.",best.day,best.unit)
+        want:=fmt.tprintf("Hôm nay: ngày %d, %d vàng/phần.",best.day,best.unit)
         fits=fits && first==want && second==MARKET_OUTLOOK_VI_SCOPE &&
             vi_supported(title) && vi_width(title,20)<=598 && vi_supported(first) && vi_width(first,16)<=742 &&
             vi_supported(second) && vi_width(second,15)<=742 && vi_supported(hint) && vi_width(hint,14)<=742
@@ -127,7 +129,7 @@ test_locale_outlook :: proc() {
     test_require(fits && blank=="Không có giá cho mặt hàng này." &&
         market_outlook_crop_hint_vi(&g,.Egg)=="" && market_outlook_crop_hint_vi(&g,.Wheat)!="" &&
         g.day==before.day && g.clock==before.clock && g.inv==before.inv && g.coins==before.coins,
-        "Vietnamese Outlook copy fits every sellable item and preserves real seven-day quotes without transacting")
+        "Vietnamese Outlook copy fits every sellable item and preserves final-day quotes without transacting")
 }
 market_outlook_draw :: proc(s:^Session) {
     g:=&s.game
@@ -211,4 +213,8 @@ capture_market_outlook :: proc(o:Options) {
     qa_render_panel(&s,"qa-outlook-season.png")
     s.outlook_item=.Egg
     qa_render_panel(&s,"qa-outlook-livestock.png")
+    s.game.day=LAST_PLAYABLE_DAY-2;s.outlook_item=.Berry
+    qa_render_panel(&s,"qa-outlook-three-dates.png")
+    s.game.day=LAST_PLAYABLE_DAY;s.game.vi_ui=true
+    qa_render_panel(&s,"qa-outlook-final-day-vi.png")
 }

@@ -3,7 +3,10 @@ package cozy_farm
 import "core:math"
 
 Land_Plan_Need :: struct {item:Item,required,bag,chest,seek,held,keep_gap:int}
-Land_Plan_Goal :: enum { None, Make_Room, Buy_Bees, Feed_Bees, Await_Honey, Collect_Honey, Gather_Wool, Harvest_Wheat, Craft_Cake, Sell_Cake }
+Land_Plan_Goal :: enum {
+    None, Make_Room, Buy_Bees, Bee_Pen_Full, Save_Bee_Coins, Find_Bee_Feed, Feed_Bees,
+    Await_Honey, Free_Fertilizer_Space, Collect_Honey, Fetch_Honey, Gather_Wool, Harvest_Wheat, Craft_Cake, Sell_Cake,
+}
 Land_Plan_View :: struct {
     valid,achieved,next:bool,
     target,coin_cost,coin_gap,plots_now,plots_target,animals_now,animals_target:int,
@@ -54,10 +57,18 @@ land_plan_end_goal :: proc(g:^Game)->Land_Plan_Goal {
         return .Sell_Cake if trade_sale_reason(g,.Wool_Cake,1,sell_price(g,.Wool_Cake))=="" else .Make_Room
     }
     if g.inv[.Honey]==0 {
+        if g.stash[.Honey]>0 {return .Fetch_Honey}
         ready,hungry,busy:=animal_activity(g,.Bee)
-        if ready!=nil {return .Collect_Honey}
-        if hungry!=nil {return .Feed_Bees}
+        if ready!=nil {
+            return .Free_Fertilizer_Space if g.inv[.Fertilizer]>=INV_LIMIT else .Collect_Honey
+        }
+        if hungry!=nil && animal_food(g,.Bee,.None)!=.None {return .Feed_Bees}
         if busy {return .Await_Honey}
+        if hungry!=nil {return .Find_Bee_Feed}
+        // This branch only runs after all deeds are owned; the only remaining
+        // purchase blockers are the shared animal cap and the listed price.
+        if !animal_can_add(g,.Bee) {return .Bee_Pen_Full}
+        if animal_reason(g,.Bee)!="" {return .Save_Bee_Coins}
         return .Buy_Bees
     }
     if g.inv[.Wool]==0 {return .Gather_Wool}
@@ -146,7 +157,30 @@ test_land_plan :: proc() {
         p.pens_target[.Duck]==beast_capacity(1) && p.pens_target[.Bee]==0,
         "Land plan uses real plots, daylight growth formula and shared and per-species capacity")
     g.level=4
-    test_require(land_plan_view(&g,4).goal==.Buy_Bees,"Max farm shows an optional beekeeping goal")
+    g.coins=animal_price(.Bee)-1
+    test_require(land_plan_view(&g,4).goal==.Save_Bee_Coins,"A bee priced one coin over budget is not offered as immediately purchasable")
+    g.coins+=1
+    test_require(land_plan_view(&g,4).goal==.Buy_Bees,"At the live bee price the optional purchase becomes feasible")
+    for &a,i in g.animals {a.kind=Beast(1+i/beast_capacity(g.level))}
+    test_require(!animal_can_add(&g,.Bee) && land_plan_view(&g,4).goal==.Bee_Pen_Full,
+        "Four full pens use the shared capacity and cannot silently add bees")
+    g.stash[.Honey]=1
+    test_require(land_plan_view(&g,4).goal==.Fetch_Honey,"Stashed honey bypasses an unavailable apiary")
+    g.stash[.Honey]=0
+    g.animals={};g.animals[0]={kind=.Bee}
+    g.inv[.Wheat]=0;g.inv[.Berry]=0
+    test_require(land_plan_view(&g,4).goal==.Find_Bee_Feed,"Hungry bees with no food show the missing feed, not a feed command")
+    g.animals[1]={kind=.Bee,feed=beast_feed_seconds(.Bee)}
+    test_require(land_plan_view(&g,4).goal==.Await_Honey,"Without crops, wait for the paid ration rather than sending players for feed")
+    g.inv[.Berry]=1
+    test_require(land_plan_view(&g,4).goal==.Feed_Bees,"Accepted bag crops enable feeding a hungry bee")
+    g.animals[1]={kind=.Bee,progress=1}
+    g.inv[.Fertilizer]=INV_LIMIT
+    before_goal:=g
+    test_require(land_plan_view(&g,4).goal==.Free_Fertilizer_Space && g==before_goal,
+        "Ready honey needs room for its paired fertilizer and planning never changes inventory")
+    g.inv[.Fertilizer]-=1
+    test_require(land_plan_view(&g,4).goal==.Collect_Honey,"Exactly one free fertilizer slot permits collection")
     g.inv[.Honey]=1;g.inv[.Wool]=1;g.inv[.Wheat]=2
     test_require(land_plan_view(&g,4).goal==.Craft_Cake,"Max farm suggests crafting when materials are in the bag")
     g.inv[.Wool_Cake]=1

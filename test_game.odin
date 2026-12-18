@@ -230,7 +230,22 @@ capture_panels :: proc(options:Options) {
     }
 }
 
+frame_metrics_valid :: proc(samples:[]f64,elapsed:f64)->bool {
+    if len(samples)==0 || !(elapsed>0 && elapsed<1e8) {return false}
+    sum:f64
+    for sample in samples {
+        if !(sample>0 && sample<1e8) {return false}
+        sum+=sample
+    }
+    return abs(sum-elapsed)<=max(0.001,elapsed*0.0001)
+}
+
 report_frame_metrics :: proc(samples:[]f64, elapsed:f64) {
+    if !frame_metrics_valid(samples,elapsed) {
+        fmt.println("QA_TEST_FAIL invalid benchmark clock or inconsistent frame-time samples")
+        os.exit(1)
+    }
+    fmt.printf("QA_MEASURED_FRAMES=%d\nQA_MEASURED_ELAPSED_S=%.6f\n",len(samples),elapsed)
     // Sort outside the measured game loop.
     for i in 1..<len(samples) {
         x:=samples[i]
@@ -246,6 +261,19 @@ report_frame_metrics :: proc(samples:[]f64, elapsed:f64) {
 
 
 
+
+qa_graphics_host_probe :: proc(o:Options) {
+    init_screen(o,true)
+    if !rl.IsWindowReady() || rl.GetRenderWidth()<=0 || rl.GetRenderHeight()<=0 {
+        fmt.println("ERROR: Native graphics probe produced no drawable viewport")
+        os.exit(1)
+    }
+    defer rl.CloseWindow()
+    rl.BeginDrawing()
+    rl.ClearBackground({43,58,46,255})
+    rl.EndDrawing()
+    fmt.println("QA_GRAPHICS_READY")
+}
 
 qa_write_png :: proc(name:cstring) {
     w,h:i32

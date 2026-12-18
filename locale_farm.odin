@@ -15,9 +15,12 @@ locale_farm_season :: proc(day: int) -> string {
 }
 
 locale_farm_season_line :: proc(g: ^Game) -> string {
-    season_day := (max(g.day,1)-1)%DAYS_PER_SEASON+1
-    remaining := DAYS_PER_SEASON-season_day+1
+    season_day,remaining := calendar_season_timing(g.day)
     free_plots := farm_ledger(g).plots_empty
+    if remaining<0 {
+        return fmt.tprintf("%s, ngày %d/%d · Không còn mùa mới · %d ô trống",
+            locale_farm_season(g.day),season_day,DAYS_PER_SEASON,free_plots)
+    }
     return fmt.tprintf("%s, ngày %d/%d · Còn %d ngày tới mùa mới · %d ô trống",
         locale_farm_season(g.day),season_day,DAYS_PER_SEASON,remaining,free_plots)
 }

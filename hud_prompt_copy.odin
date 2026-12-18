@@ -42,6 +42,7 @@ hud_idle_hint :: proc(g:^Game,pad:bool)->cstring {
 
 hud_bed_hint :: proc(g:^Game)->cstring {
     if !night(g.clock) {return "Sleep is available after dusk"}
+    if g.day==LAST_PLAYABLE_DAY {return "E  Review the final day"}
     if sleep_review_needed(g) {return "E  Review before sleeping"}
     return "E  Sleep until morning"
 }
