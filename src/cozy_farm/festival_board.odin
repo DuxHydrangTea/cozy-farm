@@ -17,8 +17,7 @@ festival_status :: proc(g:^Game)->cstring {
 }
 
 FESTIVAL_VI_HEADER :: "LỄ HỘI THEO MÙA"
-FESTIVAL_VI_PARTIAL :: "Tên, lời thoại và gợi ý: tiếng Anh"
-FESTIVAL_VI_NOTE :: "Ghé miễn phí nếu thích. Bảng không đổi giá hay mua bán."
+FESTIVAL_VI_NOTE :: "Ghé miễn phí. Không mua bán hay tự di chuyển."
 FESTIVAL_VI_CLOSE :: "U hoặc Esc/B: đóng | Khi chơi: giữ LB, nhấn RB"
 
 festival_vi_minute :: proc(clock:f32)->int {
@@ -53,6 +52,7 @@ festival_vi_date :: proc(g:^Game)->string {
         if festival_phase(g)==.Invalid {return "Chưa xác định ngày lễ hội tiếp theo."}
         return fmt.tprintf("Hôm nay: ngày %d | Không còn ngày lễ hội.",g.day)
     }
+    if next==g.day {return fmt.tprintf("Ngày %d | Lễ hội diễn ra hôm nay",g.day)}
     return fmt.tprintf("Hôm nay: ngày %d | Lễ hội tiếp theo: ngày %d",g.day,next)
 }
 
@@ -74,56 +74,72 @@ festival_countdown :: proc(g:^Game,vi:bool)->string {
     if vi {return fmt.tprintf("%s sau %d phút trong game","Mở" if opens else "Đóng",minutes)}
     return fmt.tprintf("%s in %d in-game min","Opens" if opens else "Closes",minutes)
 }
+festival_headline :: proc(g:^Game,vi:bool)->string {
+    next:=festival_next_day(g)
+    if next<1 {return "LỊCH LỄ HỘI" if vi else "FESTIVAL SCHEDULE"}
+    if next==g.day {return "LỄ HỘI HÔM NAY" if vi else "TODAY'S FESTIVAL"}
+    return "LỄ HỘI SẮP TỚI" if vi else "UPCOMING FESTIVAL"
+}
+
 festival_board_draw :: proc(s:^Session) {
     g:=&s.game
-    sx,sy:=rl.GetScreenWidth(),rl.GetScreenHeight()
-    x,y:=(sx-850)/2,(sy-448)/2
-    rl.DrawRectangle(0,0,sx,sy,{22,30,23,168})
-    rl.DrawRectangleRounded({f32(x),f32(y),850,448},0.045,12,BAG_CREAM)
-    rl.DrawRectangleRounded({f32(x+22),f32(y+20),806,97},0.17,12,BAG_DEEP)
+    r:=festival_board_rect()
+    x,y:=r.x,r.y
+    vi,pad:=g.vi_ui,pad_hint_ready()
+    c:=save_ui_palette(g.high_contrast)
+    rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{22,30,23,168})
+    art_round(x,y,r.width,r.height,0.065,c.paper)
+    art_round(x+22,y+15,r.width-94,83,0.17,c.ink)
+    field_draft_text(vi,festival_headline(g,false),festival_headline(g,true),x+39,y+26,686,15,c.paper)
     next:=festival_next_day(g)
-    upcoming:=next>0 && festival_phase(g)==.Closed
-    if g.vi_ui {
-        vi_draw("LỄ HỘI KẾ TIẾP" if upcoming else FESTIVAL_VI_HEADER,x+41,y+23,17,BAG_CREAM)
-        vi_draw(FESTIVAL_VI_PARTIAL,x+806-vi_width(FESTIVAL_VI_PARTIAL,14),y+25,14,BAG_CREAM)
-    } else {
-        rl.DrawText("NEXT SEASONAL FESTIVAL" if upcoming else "SEASONAL FESTIVALS",x+41,y+32,17,BAG_CREAM)
-    }
-    subject:=festival_board_lore(g)
-    if next>0 {rl.DrawText(subject.title,x+41,y+61,29,BAG_CREAM)}
-    else {locale_ui_text(g.vi_ui,"No upcoming festival","Không còn lễ hội",x+41,y+61,26,BAG_CREAM)}
-    if g.vi_ui {
-        vi_draw(festival_vi_status(g),x+32,y+128,20,BAG_INK)
-        vi_draw(festival_vi_schedule(),x+32,y+161,18,BAG_DEEP)
-        vi_draw(festival_vi_date(g),x+32,y+188,17,BAG_DEEP)
-    } else {
-        rl.DrawText(festival_status(g),x+32,y+137,20,BAG_INK)
-        rl.DrawText("Last day of each season  |  09:30 to 18:15  |  Town fountain",x+32,y+170,18,BAG_DEEP)
-        date:=fmt.ctprintf("Calendar day %d  /  Next finale: day %d",g.day,next) if next>0 else
-            fmt.ctprintf("Calendar day %d  /  No later festival date",g.day)
-        rl.DrawText(date,x+32,y+197,17,BAG_DEEP)
-    }
-    countdown:=festival_countdown(g,g.vi_ui)
-    if len(countdown)>0 {locale_ui_text(g.vi_ui,fmt.ctprintf("%s",countdown),countdown,x+548,y+(132 if g.vi_ui else 140),13,BAG_INK)}
-    rl.DrawRectangleRounded({f32(x+26),f32(y+226),798,145},0.12,10,BAG_SOFT)
-    quotes:=subject.lines
     if next>0 {
-        rl.DrawText(fmt.ctprintf("Mira: %s",quotes[0]),x+43,y+239,17,BAG_INK)
-        rl.DrawText(fmt.ctprintf("Theo: %s",quotes[1]),x+43,y+270,17,BAG_INK)
+        lore:=festival_lore_for_day(next)
+        local:=FESTIVAL_LORE_VI[season(next)]
+        field_draft_text(vi,string(lore.title),local.title,x+39,y+49,686,25,c.paper)
     } else {
-        locale_ui_text(g.vi_ui,"The notes below describe today, not a future festival.",
-            "Gợi ý bên dưới chỉ nói về hôm nay.",x+43,y+255,17,BAG_INK)
+        field_draft_text(vi,"No upcoming festival","Không còn lễ hội",x+39,y+49,678,25,c.paper)
     }
-    rl.DrawText(fmt.ctprintf("Today: %s",festival_farm_tip(g)),x+43,y+304,16,BAG_DEEP)
-    rl.DrawText(fmt.ctprintf("Today: %s",festival_market_tip(g)),x+43,y+336,16,BAG_DEEP)
-    if g.vi_ui {
-        vi_draw(FESTIVAL_VI_NOTE if next>0 else "Bảng chỉ để xem, không đổi giá hay mua bán.",x+32,y+377,17,BAG_INK)
-        vi_draw(FESTIVAL_VI_CLOSE,x+32,y+408,16,BAG_DEEP)
+    field_draft_text(vi,string(festival_status(g)),festival_vi_status(g),x+30,y+111,550,18,c.ink)
+    en_count,vn_count:=festival_countdown(g,false),festival_countdown(g,true)
+    if en_count!="" {field_draft_text(vi,en_count,vn_count,x+570,y+116,257,13,c.muted)}
+    field_draft_text(vi,"Season finale | 09:30 - 18:15 | Town fountain",festival_vi_schedule(),x+30,y+138,784,15,c.muted)
+    date:=fmt.tprintf("Today: day %d | No later festival",g.day)
+    if next==g.day {date=fmt.tprintf("Day %d | Festival is today",g.day)}
+    else if next>0 {date=fmt.tprintf("Today: day %d | Festival: day %d",g.day,next)}
+    field_draft_text(vi,date,festival_vi_date(g),x+30,y+159,784,14,c.ink)
+    travel_en,travel_vi:=festival_arrival_copy(g,s.festival_visit,false),festival_arrival_copy(g,s.festival_visit,true)
+    if travel_en!="" {
+        field_draft_text(vi,travel_en,travel_vi,x+30,y+180,790,15,c.ink)
+        field_draft_text(vi,"Direct route estimate. Game time pauses while you read.",
+            "Ước tính đi thẳng. Giờ trong trò chơi dừng khi đọc.",x+30,y+201,790,13,c.muted)
+    } else if next>0 {
+        field_draft_text(vi,"Game time pauses while you read. Return on the festival date.",
+            "Giờ dừng khi đọc. Hãy quay lại vào ngày lễ hội.",x+30,y+190,790,13,c.muted)
     } else {
-        rl.DrawText("Optional visit. No fee, new prices, or purchases here." if next>0 else
-            "Read-only board. No new prices or purchases here.",x+32,y+386,17,BAG_INK)
-        rl.DrawText("U or Esc/B: close  |  Controller from world: hold LB + tap RB",x+32,y+417,16,BAG_DEEP)
+        field_draft_text(vi,"Game time pauses. The farm and Market notes below are for today.",
+            "Giờ dừng khi đọc. Các mẹo bên dưới chỉ nói về hôm nay.",x+30,y+190,790,13,c.muted)
     }
+    art_round(x+24,y+223,r.width-48,140,0.12,c.soft)
+    if next>0 {
+        lore:=festival_lore_for_day(next)
+        local:=FESTIVAL_LORE_VI[season(next)]
+        people:=[2]string{"Mira","Theo"}
+        for who,i in people {
+            field_draft_text(vi,fmt.tprintf("%s: %s",who,lore.lines[i]),fmt.tprintf("%s: %s",who,local.lines[i]),
+                x+40,y+236+f32(i)*24,756,15,c.ink)
+        }
+    }
+    field_draft_text(vi,fmt.tprintf("Farm today: %s",festival_field_copy(g,false)),
+        fmt.tprintf("Nông trại hôm nay: %s",festival_field_copy(g,true)),x+40,y+291,756,14,c.ink)
+    field_draft_text(vi,fmt.tprintf("Market today: %s",festival_market_copy(g,false)),
+        fmt.tprintf("Chợ hôm nay: %s",festival_market_copy(g,true)),x+40,y+321,756,14,c.ink)
+    field_draft_text(vi,"Free visit. No purchase or automatic travel.",FESTIVAL_VI_NOTE,x+30,y+383,555,14,c.ink)
+    field_draft_text(vi,"B / X: close" if pad else "U / Esc / X: close",
+        "B / X: đóng" if pad else "U / Esc / X: đóng",x+30,y+418,694,14,c.muted)
+    pin:=festival_pin_rect(r)
+    en,vn:="Pin plaza (A)" if pad else "Pin plaza (Enter)",festival_pin_caption_vi(pad,g.guide.pin==.Plaza)
+    if g.guide.pin==.Plaza {en="Plaza pinned"}
+    field_draft_button(g,pin,en,vn,c.ink,c.paper)
 }
 
 test_locale_festival :: proc() {
@@ -151,7 +167,7 @@ test_locale_festival :: proc() {
         bad_day=="Chưa xác định ngày lễ hội tiếp theo.",
         "Vietnamese Festival statuses respect exact start/end and winter rollover without fabricated dates")
 
-    headings:=[2]string{FESTIVAL_VI_HEADER,FESTIVAL_VI_PARTIAL}
+    headings:=[2]string{FESTIVAL_VI_HEADER,"LỄ HỘI SẮP TỚI"}
     body:=[8]string{before,active,closed,off_day,invalid,schedule,date,FESTIVAL_VI_NOTE}
     fits:=vi_supported(FESTIVAL_VI_CLOSE) && vi_width(FESTIVAL_VI_CLOSE,16)<=786
     for text in headings {fits=fits && vi_supported(text) && vi_width(text,17)<=370}
@@ -176,6 +192,7 @@ test_festival_board_lookahead :: proc() {
         "closing winter previews the spring fair but keeps today's real market quote")
 }
 test_festival_ui :: proc(o:Options) {
+    test_festival_visit_model()
     init_screen(o,true)
     defer rl.CloseWindow()
     g:=new_game();g.day=7;g.clock=200;g.area=.Town;g.player=FOUNTAIN_POS
@@ -198,24 +215,36 @@ test_festival_ui :: proc(o:Options) {
     s.game.day=8
     qa_press_key(&s,.U)
     test_require(s.game.panel==.Festival && !festival_active(&s.game),"board stays readable on the next season's off day")
+    qa_press_key(&s,.ESCAPE)
+    test_festival_bulletin_native(&s)
     fmt.println("QA_TEST_PASS")
 }
 
 capture_festival :: proc(o:Options) {
     init_screen(o,true)
     defer rl.CloseWindow()
-    g:=new_game();g.day=7;g.clock=242;g.area=.Town;g.player=FOUNTAIN_POS+{0,58}
+    g:=new_game();g.day=7;g.clock=242;g.area=.Town;g.player=FESTIVAL_PLAZA_POINT+{24,22}
     s:=Session{game=g,camera=fit_camera(g.player,g.player,1),elapsed=3.1}
     qa_render_panel(&s,"qa-festival-plaza.png")
     s.game.panel=.Festival
+    festival_visit_pump(&s)
     qa_render_panel(&s,"qa-festival-board.png")
     s.game.day=28
     qa_render_panel(&s,"qa-festival-winter.png")
     s.game.clock=FESTIVAL_CLOSE
     qa_render_panel(&s,"qa-festival-next-after-close.png")
     s.game.clock=FESTIVAL_OPEN-1;s.game.vi_ui=true
+    s.game.inv[.Snow_Turnip]=0;s.game.stash[.Snow_Turnip]=1
+    s.game.coins=TRADE_COIN_LIMIT-sell_price(&s.game,.Snow_Turnip)+1
     qa_render_panel(&s,"qa-festival-countdown-vi.png")
     s.game.day=LAST_PLAYABLE_DAY-1;s.game.clock=FESTIVAL_CLOSE
     qa_render_panel(&s,"qa-festival-final-closed-vi.png")
+    s.game.day=7;s.game.clock=FESTIVAL_CLOSE-3
+    s.game.area=.Farm;s.game.player=GATE_FARM
+    s.camera=fit_camera(s.game.player,s.game.player,1)
+    festival_visit_pump(&s);festival_visit_pump(&s)
+    qa_render_panel(&s,"qa-festival-farm-route-vi.png")
+    festival_pin_plaza(&s.game);quest_open_map(&s.game)
+    qa_render_panel(&s,"qa-festival-map-pin-vi.png")
     capture_quest_delivery_edges()
 }

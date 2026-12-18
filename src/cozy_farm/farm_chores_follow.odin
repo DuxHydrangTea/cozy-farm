@@ -7,14 +7,50 @@ import rl "vendor:raylib"
 CHORE_BLUE :: rl.Color{43,91,127,255}
 Farm_Chore_Bearing :: struct {active:bool,direction:rl.Vector2}
 Farm_Chore_Map_Mark :: struct {active:bool,pixel:rl.Vector2,flag:rl.Rectangle}
+CHORE_MARK_RADIUS :: f32(12)
+Farm_Chore_World_Mark :: struct {drawn:bool,stem,anchor:rl.Vector2,camera:rl.Camera2D}
+
+farm_chores_world_vertices :: proc(point:rl.Vector2)->(stem,anchor:rl.Vector2) {
+    return point+{0,-18},point+{24,-39}
+}
+
+farm_chores_world_mark :: proc(g:^Game,m:Farm_Chore_Marker,camera:rl.Camera2D)->(seen:Farm_Chore_World_Mark) {
+    if m.target.kind==.None || !(camera.zoom>0) {return}
+    point,valid:=farm_chores_marker_point(g,m)
+    if !valid {return}
+    seen.stem,seen.anchor=farm_chores_world_vertices(point)
+    seen.drawn,seen.camera=true,camera
+    return
+}
+
+farm_chores_world_hit :: proc(seen:Farm_Chore_World_Mark,at:rl.Vector2)->bool {
+    if !seen.drawn {return false}
+    world:=rl.GetScreenToWorld2D(at,seen.camera)
+    d:=world-seen.anchor
+    if abs(d.x)+abs(d.y)<=CHORE_MARK_RADIUS {return true}
+    // Ignore clicks on precisely the painted stem, not on the crop center.
+    line:=seen.anchor-seen.stem
+    p:=world-seen.stem
+    fraction:=clamp((p.x*line.x+p.y*line.y)/(line.x*line.x+line.y*line.y),0,1)
+    return distance_sq(world,seen.stem+line*fraction)<=7
+}
 
 farm_chores_hint_rect :: proc(h:f32)->rl.Rectangle {return {16,h-89,214,31}}
 
 farm_chores_bearing :: proc(g:^Game,m:Farm_Chore_Marker,camera:rl.Camera2D,w,h:f32)->(out:Farm_Chore_Bearing) {
     point,ok:=farm_chores_marker_point(g,m)
     if !ok || !draw_view(camera,w,h).valid {return}
-    flag:=rl.GetWorldToScreen2D(point+{24,-39},camera)
-    if flag.x>=15 && flag.y>=15 && flag.x<=w-15 && flag.y<=h-15 {return}
+    _,anchor:=farm_chores_world_vertices(point)
+    flag:=rl.GetWorldToScreen2D(anchor,camera)
+    radius:=CHORE_MARK_RADIUS*camera.zoom+2
+    bounds:=rl.Rectangle{flag.x-radius,flag.y-radius,2*radius,2*radius}
+    obscured:=bounds.x<0 || bounds.y<0 || bounds.x+bounds.width>w || bounds.y+bounds.height>h
+    if !obscured {
+        for r in hud_interaction_rects(g,w,h) {
+            if r.width>0 && r.height>0 && rl.CheckCollisionRecs(r,bounds) {obscured=true;break}
+        }
+    }
+    if !obscured {return}
     delta:=point-g.player
     distance:=math.sqrt(distance_sq(point,g.player))
     if distance<1 {return}
@@ -64,11 +100,32 @@ farm_chores_map_marker :: proc(g:^Game,m:Farm_Chore_Marker,farm:rl.Rectangle)->(
     if !valid {return}
     out.active=true
     out.pixel=quest_map_point(farm,point)
-    // Offset the pennant so even a guide pin on this very tile keeps its
-    // own shape and exact center hit area. The stem still identifies the tile.
-    sign:f32=1 if out.pixel.x+28<farm.x+farm.width else -1
-    anchor:=out.pixel+{20*sign,-13}
-    out.flag={anchor.x-6,anchor.y-6,12,12}
+    // Keep the projected dot exact. Find a quadrant for the decorative flag
+    // that leaves every real landmark's visible click center available.
+    keepout:[len(Quest_Waypoint)+1]rl.Vector2
+    count:=0
+    for pin in Quest_Waypoint {
+        if pin==.None {continue}
+        area,p:=quest_landmark(g,pin)
+        if area!=.Farm {continue}
+        keepout[count]=quest_map_point(farm,p)+{0,3}
+        count+=1
+    }
+    keepout[count]=quest_map_point(farm,g.player)
+    count+=1
+    offsets:=[8]rl.Vector2{{20,-13},{-20,-13},{20,13},{-20,13},{0,-25},{0,25},{28,0},{-28,0}}
+    for offset in offsets {
+        anchor:=out.pixel+offset
+        flag:=rl.Rectangle{anchor.x-6,anchor.y-6,12,12}
+        margin:=rl.Rectangle{flag.x-5,flag.y-5,flag.width+10,flag.height+10}
+        if margin.x<farm.x || margin.y<farm.y ||
+            margin.x+margin.width>farm.x+farm.width || margin.y+margin.height>farm.y+farm.height {continue}
+        occupied:=false
+        for p in keepout[:count] {
+            if rl.CheckCollisionPointRec(p,margin) {occupied=true;break}
+        }
+        if !occupied {out.flag=flag;break}
+    }
     return
 }
 
@@ -83,8 +140,9 @@ farm_chores_flag_art :: proc(rect:rl.Rectangle,contrast:bool) {
 farm_chores_map_draw_mark :: proc(g:^Game,m:Farm_Chore_Map_Mark) {
     if !m.active {return}
     ink:=CHORE_BLUE if !g.high_contrast else SCENERY_HC_INK
-    rl.DrawLineEx(m.pixel,{m.flag.x+3,m.flag.y+10},1.4,ink)
     art_dot(m.pixel.x,m.pixel.y,2.2,ink)
+    if m.flag.width<=0 {return}
+    rl.DrawLineEx(m.pixel,{m.flag.x+3,m.flag.y+10},1.4,ink)
     art_round(m.flag.x-1,m.flag.y-1,m.flag.width+3,m.flag.height+2,0.2,ink)
     farm_chores_flag_art(m.flag,g.high_contrast)
 }
@@ -93,8 +151,7 @@ farm_chores_map_clear_rect :: proc(r:rl.Rectangle)->rl.Rectangle {return {r.x+35
 
 farm_chores_map_chrome :: proc(g:^Game,r:rl.Rectangle,m:Farm_Chore_Marker) {
     if !town_errand_is_map(g) {return}
-    mark:=farm_chores_map_marker(g,m,quest_map_views(r)[int(Area.Farm)])
-    if !mark.active {return}
+    if _,valid:=farm_chores_marker_point(g,m);!valid {return}
     b:=farm_chores_map_clear_rect(r)
     paper:=CHORE_BLUE if !g.high_contrast else SCENERY_HC_INK
     art_round(b.x,b.y,b.width,b.height,0.22,paper)
@@ -107,21 +164,24 @@ farm_chores_map_chrome :: proc(g:^Game,r:rl.Rectangle,m:Farm_Chore_Marker) {
 farm_chores_map_input :: proc(s:^Session)->bool {
     g:=&s.game
     if !town_errand_is_map(g) || s.chores.marker.target.kind==.None {return false}
+    click:=frame_mouse_pressed(.LEFT)
+    clear:=rl.IsKeyPressed(.DELETE) || pad_press(.RIGHT_FACE_UP)
+    if !click && !clear {return false}
     r:=quest_panel_rect(true)
     mark:=farm_chores_map_marker(g,s.chores.marker,quest_map_views(r)[int(Area.Farm)])
     if !mark.active {return false}
-    if frame_mouse_pressed(.LEFT) {
+    if click {
         at:=rl.GetMousePosition()
         if rl.CheckCollisionPointRec(at,farm_chores_map_clear_rect(r)) {
             s.chores.marker={}
             return true
         }
-        if rl.CheckCollisionPointRec(at,mark.flag) {
+        if mark.flag.width>0 && rl.CheckCollisionPointRec(at,mark.flag) {
             // The pennant is a legend item, not a second quest pin target.
             return true
         }
     }
-    if rl.IsKeyPressed(.DELETE) || pad_press(.RIGHT_FACE_UP) {
+    if clear {
         s.chores.marker={}
         return true
     }

@@ -561,6 +561,7 @@ art_town_scene :: proc(g: ^Game, t: f32,view:Draw_View={}) {
     // begin a town visit standing in the water.
     art_round(710,371,198,89,0.25,rl.Fade(art_path,0.87))
     art_town_plaza(FOUNTAIN_POS.x,FOUNTAIN_POS.y,t)
+    festival_bulletin_draw(g,view)
     planters := [2]f32{742,876}
     for x in planters {
         art_round(x-17,410,34,14,0.74,art_umber)
@@ -649,6 +650,7 @@ art_focus :: proc(g: ^Game, t: f32,focus:Target) {
     case .Gate:
         p=GATE_TOWN if g.area==.Town else GATE_FARM
         size=29
+    case .Festival_Board: p=FESTIVAL_PLAZA_POINT;size=22
     case .None,.NPC: return
     }
     if g.high_contrast {scenery_hc_target(p,size,true);return}
@@ -813,7 +815,9 @@ render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock
     foot:rl.Vector2
     reachable:bool
     if !clean && !precision {
-        hover,foot,reachable=art_pointer_pick(g,camera)
+        if chore_marker.target.kind==.None || !farm_chores_world_hit(farm_chores_world_mark(g,chore_marker,camera),rl.GetMousePosition()) {
+            hover,foot,reachable=art_pointer_pick(g,camera)
+        }
         if pointer_hint!=nil {pointer_hint^={target=hover,foot=foot,reachable=reachable,fresh=true}}
         if hover.kind==.None && g.panel==.None {
             key:=target_at(g,g.player)
@@ -1133,6 +1137,11 @@ art_hud_hint :: proc(g: ^Game, camera: rl.Camera2D, sw, sh: f32,precision:=false
         }
         using_pad:=pad_hint_ready()
         hint:cstring
+        bulletin_hint:=false
+        if g.vi_ui && g.area==.Town {
+            active:=target if target.kind!=.None else pointer_hint.key_target if pointer_hint!=nil && pointer_hint.key_fresh else target_at(g,g.player)
+            bulletin_hint=active.kind==.Festival_Board
+        }
         if target.kind!=.None {
             hint=hud_target_action(g,target,reachable,bulk_held(),.Pointer)
         } else if pointer_hint!=nil && pointer_hint.key_fresh {
@@ -1149,7 +1158,13 @@ art_hud_hint :: proc(g: ^Game, camera: rl.Camera2D, sw, sh: f32,precision:=false
         else {art_round(zone.x,zone.y,zone.width,zone.height,0.44,rl.Fade(fill,0.97))}
         scratch: [148]u8
         shown := art_fit_action_hint(scratch[:],hint,false,zone.width-44)
-        art_center(shown,sw/2,zone.y+7,17,art_cream)
+        if bulletin_hint {
+            vn:="E: đọc bảng lễ hội"
+            if target.kind==.Festival_Board {
+                vn="Nhấp: đọc bảng lễ hội" if reachable else "Hãy lại gần bảng lễ hội"
+            } else if using_pad {vn="A: đọc bảng lễ hội"}
+            vi_draw(vn,i32((sw-f32(vi_width(vn,15)))*0.5),i32(zone.y+2),15,art_cream)
+        } else {art_center(shown,sw/2,zone.y+7,17,art_cream)}
     }
     if photo_receipt_current(g) {photo_receipt_draw(g,sw,HUD_PHOTO_RECEIPT_TOP)}
     else {hud_notice_draw(g,sw,sh)}

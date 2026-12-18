@@ -95,7 +95,19 @@ farm_chores_next_plot :: proc(v:^Farm_Chore_Survey,f:Farm_Chore_Filter,active,dx
         if farm_chores_match(v.plots[i].state,f) {return i}
         x+=dx;y+=dy
     }
-    return active
+    // Keep the ordinary grid movement. If the filtered row or column is
+    // exhausted, look for the closest match on the requested side instead.
+    if !farm_chores_filtered(f) {return active}
+    best:=active
+    distance:=1000
+    for p,i in v.plots {
+        if !farm_chores_match(p.state,f) {continue}
+        rx,ry:=i%PLOT_COLUMNS-active%PLOT_COLUMNS,i/PLOT_COLUMNS-active/PLOT_COLUMNS
+        if rx*dx+ry*dy<=0 {continue}
+        d:=rx*rx+ry*ry
+        if d<distance {distance=d;best=i}
+    }
+    return best
 }
 
 farm_chores_nearest :: proc(g:^Game)->int {
@@ -109,6 +121,32 @@ farm_chores_nearest :: proc(g:^Game)->int {
         if best<0 || d<score {best,score=i,d}
     }
     return best
+}
+
+farm_chores_nearest_pen :: proc(g:^Game)->Beast {
+    if g.area!=.Farm {return .None}
+    best:=Beast.None
+    score:f32
+    for pen in Beast {
+        if pen==.None || care_collection_stock(g,pen).collectible<=0 {continue}
+        d:=distance_sq(g.player,pen_pos(pen))
+        if best==.None || d<score {best,score=pen,d}
+    }
+    return best
+}
+
+farm_chores_filtered :: proc(f:Farm_Chore_Filter)->bool {
+    return f==.Ready || f==.Growing || f==.Blocked
+}
+
+farm_chores_cycle_plot :: proc(v:^Farm_Chore_Survey,f:Farm_Chore_Filter,active,delta:int)->int {
+    if !farm_chores_filtered(f) || active<0 || active>=len(v.plots) || delta==0 {return active}
+    n:=len(v.plots);step:=1 if delta>0 else -1
+    for i in 1..<n {
+        index:=(active+i*step+n)%n
+        if farm_chores_match(v.plots[index].state,f) {return index}
+    }
+    return active
 }
 
 farm_chores_batch :: proc(g:^Game,plot:int)->(out:Farm_Chore_Batch) {
@@ -186,14 +224,14 @@ farm_chores_world_draw :: proc(m:Farm_Chore_Marker,g:^Game) {
     p,valid:=farm_chores_marker_point(g,m)
     if !valid {return}
     // Above the position, so a map pin directly on the ground can coexist.
-    a:=p+{0,-18};b:=p+{24,-39}
+    a,b:=farm_chores_world_vertices(p)
     fill:=rl.Color{53,100,135,255}
     outline:=rl.Color{250,249,231,255}
     if g.high_contrast {fill,outline=SCENERY_HC_INK,SCENERY_HC_WHITE}
     rl.DrawLineEx(a,b,4,outline)
     rl.DrawLineEx(a,b,2,fill)
     art_dot(a.x,a.y,2.4,outline)
-    farm_chores_diamond(b,12,outline)
+    farm_chores_diamond(b,CHORE_MARK_RADIUS,outline)
     farm_chores_diamond(b,9,fill)
     art_dot(b.x,b.y,2.0,outline)
 }

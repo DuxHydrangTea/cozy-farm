@@ -9,6 +9,7 @@ read_panel_bounds :: proc(panel:Panel,review:bool,w,h:i32)->(rl.Rectangle,bool) 
     #partial switch panel {
     case .Controls: width,height=878,488
     case .Calendar: width,height=858,482
+    case .Festival: width,height=850,448;rounded=true
     case .Animal_Care: width,height=828,492
     case .Guide_VI: width,height=856,446
     case .Market_Outlook: width,height=799,421

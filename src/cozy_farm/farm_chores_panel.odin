@@ -46,6 +46,11 @@ farm_chores_entry :: proc(s:^Session)->bool {
 }
 
 farm_chores_jump_nearest :: proc(s:^Session) {
+    if s.chores.filter==.Pens {
+        pen:=farm_chores_nearest_pen(&s.game)
+        if pen!=.None {s.chores.pen=pen}
+        return
+    }
     i:=farm_chores_nearest(&s.game)
     if i>=0 {s.chores.plot=i;s.chores.filter=.Ready}
 }
@@ -97,6 +102,18 @@ farm_chores_input :: proc(s:^Session) {
     if rl.IsKeyPressed(.HOME) || pad_press(.RIGHT_FACE_UP) {farm_chores_jump_nearest(s);return}
     if rl.IsKeyPressed(.DELETE) || pad_press(.RIGHT_FACE_LEFT) {d.marker={};return}
     up,down,left,right:=ui_up(),ui_down(),ui_left(),ui_right()
+    if farm_chores_filtered(d.filter) {
+        page_prev,page_next:=rl.IsKeyPressed(.PAGE_UP),rl.IsKeyPressed(.PAGE_DOWN)
+        if pad_hold(.LEFT_TRIGGER_1) {
+            page_prev=page_prev || pad_press(.LEFT_FACE_LEFT)
+            page_next=page_next || pad_press(.LEFT_FACE_RIGHT)
+        }
+        if page_prev || page_next {
+            view:=farm_chores_survey(&s.game)
+            d.plot=farm_chores_cycle_plot(&view,d.filter,d.plot,int(page_next)-int(page_prev))
+            return
+        }
+    }
     if up || down || left || right {
         if d.filter==.Pens {
             d.pen=Beast(clamp(int(d.pen)+int(down)-int(up),int(Beast.Chicken),int(Beast.Bee)))
@@ -192,13 +209,19 @@ farm_chores_batch_ids :: proc(b:Farm_Chore_Batch)->string {
     return items
 }
 
-farm_chores_nearest_copy :: proc(g:^Game,pad,near,vi:bool)->string {
+farm_chores_nearest_copy :: proc(g:^Game,pad,near,vi:bool,pens:=false)->string {
+    if pens {
+        if g.area!=.Farm {return "Chỉ tìm khu nuôi ở trại" if vi else "Nearest pen: farm only"}
+        if !near {return "Chưa có khu nào thu được" if vi else "No collectible pen"}
+        if vi {return "Khu thu được gần nhất / Y" if pad else "Khu thu được gần nhất / Home"}
+        return "Nearest collectible pen / Y" if pad else "Nearest collectible pen / Home"
+    }
     if !near {
         if g.area==.Town {return "Chỉ tìm ô ở nông trại" if vi else "Nearest plot: farm only"}
         return "Chưa có ô chín thu được" if vi else "No ripe plot fits in the bag"
     }
     if vi {return "Ô thu được gần nhất / Y" if pad else "Ô thu được gần nhất / Home"}
-    return "Nearest collectible / Y" if pad else "Nearest collectible / Home"
+    return "Nearest ripe plot / Y" if pad else "Nearest ripe plot / Home"
 }
 
 farm_chores_pens_total :: proc(v:^Farm_Chore_Survey,vi:bool)->string {
@@ -275,6 +298,15 @@ farm_chores_pen_detail :: proc(g:^Game,r:rl.Rectangle,v:^Farm_Chore_Survey,b:Bea
     if p.collectible<p.ready {farm_chores_space_draw(g,r,needs,ink)}
 }
 
+farm_chores_blocked_copy :: proc(v:^Farm_Chore_Survey,vi:bool)->string {
+    if v.blocked>0 {return ""}
+    if v.ready==0 {return "Chưa có cây chín để thu." if vi else "No ripe plots to collect."}
+    short:=max(0,v.ready-v.collectible)
+    if short==0 {return "Tất cả cây chín đều đủ chỗ trong túi." if vi else "All ripe crops fit in the bag."}
+    return fmt.tprintf("Thu lẻ ô chín nào cũng được, nhưng túi thiếu chỗ cho %d cây.",short) if vi else
+        fmt.tprintf("Any one ripe plot fits, but %d ripe crops won't all fit together.",short)
+}
+
 farm_chores_plot_detail :: proc(g:^Game,r:rl.Rectangle,v:^Farm_Chore_Survey,d:^Farm_Chores,ink:rl.Color) {
     x,y:=r.x+35,r.y+366
     i:=d.plot
@@ -287,6 +319,10 @@ farm_chores_plot_detail :: proc(g:^Game,r:rl.Rectangle,v:^Farm_Chore_Survey,d:^F
         vi=fmt.tprintf("%s | %s",vi,farm_chores_item_label(p.item,true))
     }
     field_draft_text(g.vi_ui,en,vi,x,y,809,18,ink)
+    if d.filter==.Blocked && v.blocked==0 {
+        field_draft_text(g.vi_ui,farm_chores_blocked_copy(v,false),farm_chores_blocked_copy(v,true),x,y+24,809,15,ink)
+        return
+    }
     if !farm_chores_match(p.state,d.filter) {
         field_draft_text(g.vi_ui,"This plot is hidden by the filter. Selection stays here.",
             "Bộ lọc ẩn ô này. Ô đang chọn không đổi.",x,y+24,809,15,ink)
@@ -331,9 +367,10 @@ farm_chores_draw :: proc(s:^Session) {
         farm_chores_button(g,farm_chores_tab(r,f),FARM_CHORES_TAB_EN[f],FARM_CHORES_TAB_VI[f],d.filter==f,true)
     }
     pad:=pad_hint_ready()
-    near:=farm_chores_nearest(g)>=0
-    farm_chores_button(g,farm_chores_nearest_rect(r),farm_chores_nearest_copy(g,pad,near,false),
-        farm_chores_nearest_copy(g,pad,near,true),true,near)
+    pens:=d.filter==.Pens
+    near:=farm_chores_nearest_pen(g)!=.None if pens else farm_chores_nearest(g)>=0
+    farm_chores_button(g,farm_chores_nearest_rect(r),farm_chores_nearest_copy(g,pad,near,false,pens),
+        farm_chores_nearest_copy(g,pad,near,true,pens),true,near)
     if near {
         field_draft_text(g.vi_ui,"Straight-line distance","Theo đường thẳng",x+568,y+123,287,12,ink)
     }
@@ -382,5 +419,11 @@ farm_chores_draw :: proc(s:^Session) {
         "Về cảnh trại / RT" if pad else "Về cảnh trại / Space",false,marked)
     en="D-pad: select | RB: tabs | B: Daybook" if pad else "Arrows: select | Tab: tabs | Esc: Daybook"
     vi="D-pad: chọn | RB: đổi thẻ | B: về nhật ký" if pad else "Mũi tên: chọn | Tab: đổi thẻ | Esc: về nhật ký"
+    if farm_chores_filtered(d.filter) {
+        en="D-pad: select | LB + left/right: cycle matches | RB: tabs | B: Daybook" if pad else
+            "Arrows: select | PgUp/PgDn: cycle matches | Tab: tabs | Esc: Daybook"
+        vi="D-pad: chọn | LB + trái/phải: ô khớp | RB: đổi thẻ | B: về" if pad else
+            "Mũi tên: chọn | PgUp/PgDn: ô khớp | Tab: đổi thẻ | Esc: về"
+    }
     field_draft_text(g.vi_ui,en,vi,x+22,y+523,835,14,ink)
 }

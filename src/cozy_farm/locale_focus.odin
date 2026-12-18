@@ -32,6 +32,7 @@ focus_target_vi :: proc(g:^Game,t:Target)->string {
         case .Bee: return "Tổ ong"
         }
     case .Stall: return focus_stall_vi(t.index)
+    case .Festival_Board: return "Bảng lễ hội"
     case .NPC:
         if t.index<0 || t.index>=len(QUEST_NPCS) {return ""}
         people:=QUEST_NPCS
@@ -49,6 +50,7 @@ focus_town_preview_vi :: proc(g:^Game,t:Target)->string {
     case .Stall:
         name:=focus_stall_vi(t.index)
         if name!="" {return fmt.tprintf("Mở %s",name)}
+    case .Festival_Board: return "Đọc bảng lễ hội"
     case .NPC:
         name:=focus_target_vi(g,t)
         if name!="" {return fmt.tprintf("Nói chuyện với %s",name)}

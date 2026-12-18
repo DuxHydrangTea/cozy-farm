@@ -71,7 +71,9 @@ hud_notice_use_vi :: proc(g:^Game)->bool {
 hud_notice_practice :: proc(g:^Game)->bool {
     if !g.demo_mode {return false}
     for _,i in PRACTICE_FIRST_EN {
-        if practice_first_action(Practice_Scenario(i),g.vi_ui)==g.notice {return true}
+        for device in Practice_Device {
+            if practice_first_action(Practice_Scenario(i),g.vi_ui,device)==g.notice {return true}
+        }
     }
     return false
 }

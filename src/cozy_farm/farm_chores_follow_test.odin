@@ -15,6 +15,7 @@ farm_follow_fixture :: proc()->(g:Game,m:Farm_Chore_Marker) {
 }
 
 test_farm_follow :: proc() {
+    test_chore_access_model()
     g,m:=farm_follow_fixture()
     old:=g
     camera:=rl.Camera2D{target=g.player,offset={480,300},zoom=1}
@@ -272,6 +273,7 @@ test_farm_follow_ui :: proc(o:Options) {
     farm_follow_chore_ui()
     farm_follow_prep_ui()
     farm_follow_replacement_ui()
+    test_chore_access_native()
     fmt.println("QA_TEST_PASS")
 }
 
@@ -307,4 +309,5 @@ capture_farm_follow :: proc(o:Options) {
     qa_render_panel(&s,"qa-follow-tomorrow-vi.png")
     s.game.day=s.field_prep.day;s.game.vi_ui=false
     qa_render_panel(&s,"qa-follow-today-en.png")
+    capture_chore_access()
 }

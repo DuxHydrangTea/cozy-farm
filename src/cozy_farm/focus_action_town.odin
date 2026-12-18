@@ -12,6 +12,8 @@ focus_town_action :: proc(g:^Game,t:Target) -> cstring {
         if label:=focus_stall_label(t.index); label!=nil {
             return fmt.ctprintf("Open %s",label)
         }
+    case .Festival_Board:
+        if t.index==0 {return "Read festival bulletin"}
     case .NPC:
         if t.index>=0 && t.index<len(QUEST_NPCS) {
             people:=QUEST_NPCS

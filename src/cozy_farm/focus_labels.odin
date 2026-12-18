@@ -44,6 +44,7 @@ focus_target_label :: proc(g: ^Game, t: Target) -> cstring {
     case .Plot: return focus_plot_label(g,t.index)
     case .Pen: return focus_pen_label(t.index)
     case .Stall: return focus_stall_label(t.index)
+    case .Festival_Board: return "Festival bulletin"
     case .NPC:
         if t.index<0 || t.index>=len(QUEST_NPCS) do return nil
         people:=QUEST_NPCS

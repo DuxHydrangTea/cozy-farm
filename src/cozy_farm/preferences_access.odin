@@ -20,6 +20,7 @@ options_observe_baseline :: proc(s:^Session,value:Game_Settings,known,on_disk:bo
 }
 
 options_open :: proc(s:^Session,from_pause:bool) {
+    s.practice.settings_return=false
     s.option_ui.from_pause=from_pause
     s.option_ui.snapshot=options_from_session(s)
     s.option_ui.snapshot_known=true
@@ -29,7 +30,9 @@ options_open :: proc(s:^Session,from_pause:bool) {
 
 options_close :: proc(s:^Session) {
     if s.game.panel!=.Options {return}
-    s.game.panel=.Pause if s.option_ui.from_pause else .None
+    if s.practice.settings_return && practice_available(s) {practice_open(s)}
+    else {s.game.panel=.Pause if s.option_ui.from_pause else .None}
+    s.practice.settings_return=false
     s.option_ui.from_pause=false
     s.option_ui.snapshot_known=false
 }

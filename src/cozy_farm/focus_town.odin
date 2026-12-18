@@ -17,6 +17,7 @@ focus_town_candidates :: proc(g:^Game) -> (list:Focus_List) {
             focus_add(&list,g,{.NPC,i},point,Q_RADIUS)
         }
     }
+    focus_add(&list,g,{.Festival_Board,0},FESTIVAL_PLAZA_POINT,FESTIVAL_BULLETIN_REACH)
     return
 }
 

@@ -29,6 +29,14 @@ FESTIVAL_LORE_ENTRIES :: [4]Festival_Lore_Entry{
     }},
 }
 
+Festival_Lore_VI :: struct {title:string,lines:[2]string}
+@(rodata) FESTIVAL_LORE_VI := [4]Festival_Lore_VI{
+    {"Hội Hoa Ven Suối",{"Dâu đầu mùa thơm hơn bên bờ suối.","Sau mưa xuân, tôi nghe tiếng suối như tiếng nhạc."}},
+    {"Hội Nắng Hè",{"Hướng dương làm con đường sáng hơn cả bầu trời.","Chăm đàn xong, tôi ra đài phun nước làm mát tay."}},
+    {"Hội Lá Đồng",{"Bí ngô khiến bữa tối thơm như đêm mát đầu mùa.","Đàn cừu mang lá đỏ theo tận về chuồng."}},
+    {"Hội Chuông Tuyết",{"Củ cải tuyết trông giản dị đến khi được bổ ra.","Sáng tuyết lặng, ngay cả tiếng đàn cừu cũng dịu đi."}},
+}
+
 festival_lore_for_day :: proc(day:int)->Festival_Lore_Entry {
     entries:=FESTIVAL_LORE_ENTRIES
     return entries[season(day)]

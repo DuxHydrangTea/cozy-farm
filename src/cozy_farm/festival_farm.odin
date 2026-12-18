@@ -11,18 +11,33 @@ import "core:strings"
 
 FESTIVAL_CARRY_FIELD_NOTE :: "Crops already planted keep growing after the season turns."
 
-festival_farm_tip :: proc(g: ^Game) -> cstring {
-    // On the last day, address the player's own field if the sowing window changes.
-    if g.day>0 && g.day%DAYS_PER_SEASON==0 {
+festival_field_carry :: proc(g:^Game)->(count:int) {
+    next:=playable_day_after(g.day,1)
+    if next>0 && festival_day(g) {
         for i in 0..<plot_capacity(g.level) {
             p := g.plots[i]
             if p.crop==.None || p.growth>=1 do continue
-            if can_plant_crop(p.crop,g.day,g.level) && !can_plant_crop(p.crop,g.day+1,g.level) {
-                return FESTIVAL_CARRY_FIELD_NOTE
-            }
+            if can_plant_crop(p.crop,g.day,g.level) && !can_plant_crop(p.crop,next,g.level) {count+=1}
         }
     }
+    return
+}
+
+festival_farm_tip :: proc(g:^Game)->cstring {
+    if festival_field_carry(g)>0 {return FESTIVAL_CARRY_FIELD_NOTE}
     return FESTIVAL_FARM_FIELD_NOTES[season(g.day)]
+}
+
+festival_field_copy :: proc(g:^Game,vi:bool)->string {
+    if !vi {return string(festival_farm_tip(g))}
+    if festival_field_carry(g)>0 {return "Cây đã gieo vẫn lớn khi sang mùa mới."}
+    lines:=[4]string{
+        "Mùa xuân gieo dâu; lúa mì gieo quanh năm.",
+        "Mùa hè gieo dưa; cấp 3 mở hạt hướng dương.",
+        "Mùa thu: bí ngô cấp 1, mận trăng cấp 4.",
+        "Mùa đông: củ cải tuyết từ cấp 2, hoặc gieo lúa mì.",
+    }
+    return lines[season(g.day)]
 }
 
 test_festival_farm_tip :: proc() {

@@ -9,19 +9,22 @@ hud_hotbar_slot :: proc(w,h:f32,i:int) -> rl.Rectangle {
     return {hud_hotbar_left(w)+12+f32(i)*HUD_TOOLBAR_SLOT_W,hud_bottom_top(h)+9,44,38}
 }
 hud_save_status_rect :: proc(g:^Game)->rl.Rectangle {return save_feedback_badge_bounds(g)}
-hud_intercepts :: proc(g:^Game,p:rl.Vector2,shown_notice:^rl.Rectangle=nil) -> bool {
-    w,h:=f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight())
-    left:=hud_hotbar_left(w);top:=hud_bottom_top(h)
-    if rl.CheckCollisionPointRec(p,{left,top,HUD_TOOLBAR_WIDTH,h-top-16}) {return true}
-    if rl.CheckCollisionPointRec(p,{16,16,258,87}) || rl.CheckCollisionPointRec(p,{w-231,16,215,87}) {return true}
-    chip:=hud_profile_rect(g)
-    if chip.width>0 && rl.CheckCollisionPointRec(p,chip) {return true}
-    if g.area==.Farm && rl.CheckCollisionPointRec(p,{(w-342)/2,16,342,47}) {return true}
-    status:=hud_save_status_rect(g)
-    if status.width>0 && rl.CheckCollisionPointRec(p,status) {return true}
+hud_interaction_rects :: proc(g:^Game,w,h:f32,shown_notice:^rl.Rectangle=nil)->[9]rl.Rectangle {
+    top:=hud_bottom_top(h)
+    ledger:=rl.Rectangle{(w-342)/2,16,342,47} if g.area==.Farm else rl.Rectangle{}
     notice:=shown_notice^ if shown_notice!=nil else hud_active_notice_rect(g,w,h)
-    if notice.width>0 && notice.height>0 && rl.CheckCollisionPointRec(p,notice) {return true}
-    if rl.CheckCollisionPointRec(p,hud_action_strip(w,h)) || rl.CheckCollisionPointRec(p,guide_badge_rect(g,h)) {return true}
+    return {
+        {hud_hotbar_left(w),top,HUD_TOOLBAR_WIDTH,h-top-16},
+        {16,16,258,87}, {w-231,16,215,87}, hud_profile_rect(g),
+        ledger, hud_save_status_rect(g), notice,
+        hud_action_strip(w,h), guide_badge_rect(g,h),
+    }
+}
+
+hud_intercepts :: proc(g:^Game,p:rl.Vector2,shown_notice:^rl.Rectangle=nil) -> bool {
+    for r in hud_interaction_rects(g,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()),shown_notice) {
+        if r.width>0 && r.height>0 && rl.CheckCollisionPointRec(p,r) {return true}
+    }
     return false
 }
 hud_consumes_click :: proc(g:^Game,p:rl.Vector2,shown_notice:^rl.Rectangle=nil) -> bool {

@@ -12,6 +12,8 @@ Pantry_Ingredient :: struct {
     needed, held, missing, in_chest, chest_cover, remaining_after_chest, ready, working: int,
     collectible, product_space, fertilizer_space: int,
     working_reachable, collect_needed, new_plots, animal_cost, animal_coin_gap: int,
+    amend_needed, hungry_reachable, feed_needed, feed_fit: int,
+    feed_example: Item,
     days_until_season, unlock_level: int,
     // First extra unit still to mature; currently ready units are counted separately.
     next_day, next_clock_seconds: int,
@@ -74,8 +76,10 @@ pantry_crop_source :: proc(g: ^Game, r: ^Pantry_Ingredient, crop: Crop, s: Plant
     plain_day,plain_second:=planting_maturity(g.day,g.clock,crop_work_left(g,{crop=crop}))
     amended_day,amended_second:=planting_maturity(g.day,g.clock,crop_work_left(g,{crop=crop,fertilized=true}))
     can_amend:=g.inv[.Fertilizer]>0 && amended_day>0
-    if sowing_now && (plain_day>0 || can_amend) {
-        r.new_plots=max(0,r.remaining_after_chest-r.ready-r.working_reachable)
+    if sowing_now && (plain_day>0 || amended_day>0) {
+        need:=max(0,r.remaining_after_chest-r.ready-r.working_reachable)
+        if plain_day<0 {r.amend_needed=need}
+        if plain_day>0 || can_amend {r.new_plots=need}
     }
     if r.ready>0 {
         r.source = .Harvest
@@ -122,8 +126,12 @@ pantry_beast_source :: proc(g: ^Game, r: ^Pantry_Ingredient, beast: Beast) {
         } else if animal_paid_residue(a) {
             r.working += 1
             pantry_due(g,r,0.001) // Fully paid legacy ration settles on first daylight step.
+        } else {
+            // The real ration reserves only the unfinished fraction, including in old saves.
+            if pantry_hungry_reaches(g,a) {r.hungry_reachable+=1}
         }
     }
+    r.feed_needed=min(r.hungry_reachable,max(0,r.remaining_after_chest-r.ready-r.working_reachable))
     if r.ready>0 {
         // The same forecast already proposes taking the available recipe
         // ingredients from the chest. Do not spend that stack space twice.
@@ -137,12 +145,13 @@ pantry_beast_source :: proc(g: ^Game, r: ^Pantry_Ingredient, beast: Beast) {
     } else if g.level<r.unlock_level {
         r.source=.Unlock
     } else {
-        fresh_day,_:=planting_maturity(g.day,g.clock,beast_feed_seconds(beast))
-        if fresh_day<0 {r.source=.Too_Late;return}
         if owned {
-            r.source=.Find_Feed if animal_food(g,beast,.None)==.None else .Feed
+            if r.hungry_reachable==0 {r.source=.Too_Late}
+            else {r.source=.Find_Feed if animal_food(g,beast,.None)==.None else .Feed}
             return
         }
+        fresh_day,_:=planting_maturity(g.day,g.clock,beast_feed_seconds(beast))
+        if fresh_day<0 {r.source=.Too_Late;return}
         r.animal_cost=animal_price(beast)
         r.animal_coin_gap=max(0,r.animal_cost-g.coins)
         if !animal_can_add(g,beast) {r.source=.Animal_Space}
@@ -173,7 +182,7 @@ pantry_ingredient :: proc(g: ^Game, mat: Trade_Material, count: int, calendar: ^
     return
 }
 
-pantry_plan :: proc(g: ^Game, output: Item, count := 1) -> (p: Pantry_Plan) {
+pantry_plan :: proc(g: ^Game, output: Item, count := 1, include_sources := true) -> (p: Pantry_Plan) {
     p.output, p.count = output,count
     recipe, found := pantry_recipe(output)
     if !found || g==nil do return
@@ -188,13 +197,16 @@ pantry_plan :: proc(g: ^Game, output: Item, count := 1) -> (p: Pantry_Plan) {
         p.status = .Invalid_Count
         return
     }
-    calendar := planting_calendar(g)
     short := false
-    for m,i in recipe.materials {
-        p.ingredients[i] = pantry_ingredient(g,m,count,&calendar)
-        if p.ingredients[i].missing>0 do short = true
+    for m in recipe.materials {
+        if m.item!=.None && g.inv[m.item]<m.count*count {short=true}
     }
-    p.capacity=pantry_capacity(g,&p.ingredients,calendar.empty_plots)
+    if include_sources {
+        calendar:=planting_calendar(g)
+        for m,i in recipe.materials {p.ingredients[i]=pantry_ingredient(g,m,count,&calendar)}
+        p.capacity=pantry_capacity(g,&p.ingredients,calendar.empty_plots)
+        p.capacity.feed=pantry_feed_budget(g,&p.ingredients)
+    }
     if g.level<recipe.level {
         p.status = .Locked
     } else if count>p.output_room {
@@ -247,6 +259,7 @@ test_pantry :: proc() {
         "pantry quote and maxima are read-only")
     test_pantry_chest()
     test_pantry_capacity()
+    test_pantry_shared_inputs()
     test_require(pantry_plan(&g,.Bread,0).status==.Invalid_Count &&
         pantry_plan(&g,.Bread,1<<30).status==.Invalid_Count && pantry_plan(&g,.Wheat).status==.Unknown_Recipe,
         "pantry rejects unrecognized or invalid orders")

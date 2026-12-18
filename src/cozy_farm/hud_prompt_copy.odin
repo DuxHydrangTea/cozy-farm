@@ -71,6 +71,7 @@ hud_range_hint :: proc(target:Target)->cstring {
     case .Pen: return "Move closer to the enclosure"
     case .Stall: return "Move closer to the stall"
     case .NPC: return "Move closer to talk"
+    case .Festival_Board: return "Move closer to the festival bulletin"
     }
     return nil
 }
@@ -87,6 +88,7 @@ hud_target_action :: proc(g:^Game,target:Target,reachable,bulk:bool,device:Hud_A
     case .Process: raw="E  Use the workshop"
     case .Stall: raw="E  Open stall"
     case .NPC: raw="E  Talk"
+    case .Festival_Board: raw="E  Read festival bulletin"
     }
     return hud_action_binding(raw,device)
 }

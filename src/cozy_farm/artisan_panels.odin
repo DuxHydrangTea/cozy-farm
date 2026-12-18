@@ -3,7 +3,7 @@ import rl "vendor:raylib"
 import "core:fmt"
 
 PANTRY_PREVIEW_MAX :: 99
-pantry_panel_rect :: proc()->rl.Rectangle {return {f32(rl.GetScreenWidth()-838)/2,f32(rl.GetScreenHeight()-475)/2,838,475}}
+pantry_panel_rect :: proc()->rl.Rectangle {return {f32(rl.GetScreenWidth()-838)/2,f32(rl.GetScreenHeight()-493)/2,838,493}}
 pantry_panel_row :: proc(r:rl.Rectangle,i:int)->rl.Rectangle {return {r.x+25,r.y+81+28*f32(i),r.width-50,24}}
 pantry_quantity_rect :: proc(r:rl.Rectangle,delta:int)->rl.Rectangle {
     return {r.x+252+f32(132 if delta>0 else 0),r.y+255,31,25}
@@ -101,14 +101,14 @@ pantry_draw_ingredient :: proc(x,y:i32,m:Pantry_Ingredient,vi,pad:bool) {
     copy:=pantry_ingredient_copy(m,vi,pad)
     label:=chest_vi_item(m.item) if vi else string(item_name(m.item))
     field_draft_text(vi,label,label,f32(x),f32(y),157,15,BAG_DEEP)
-    parts:=[5]cstring{copy.need,copy.chest,copy.source,copy.progress,copy.eta}
-    px:=[5]f32{168,168,415,415,624}
-    py:=[5]f32{0,15,0,15,0}
-    widths:=[5]f32{233,233,196,196,148}
+    parts:=[6]cstring{copy.need,copy.chest,copy.source,copy.progress,copy.eta_day,copy.eta}
+    px:=[6]f32{168,168,415,415,624,624}
+    py:=[6]f32{0,15,0,15,0,15}
+    widths:=[6]f32{233,233,196,196,148,148}
     for line,i in parts {
         if line==nil {continue}
         txt:=string(line)
-        ink:=BAG_DEEP if i==1 || i==3 || i==4 else BAG_INK
+        ink:=BAG_DEEP if i==1 || i>=3 else BAG_INK
         size:=i32(14 if i==0 || i==2 else 12)
         field_draft_text(vi,txt,txt,f32(x)+px[i],f32(y)+py[i],widths[i],size,ink)
     }
@@ -129,7 +129,7 @@ pantry_panel_draw :: proc(s:^Session) {
     for recipe,i in TRADE_RECIPES {
         row:=pantry_panel_row(r,i);pick:=i==selected
         ink:=BAG_CREAM if pick else BAG_INK
-        forecast:=pantry_plan(&s.game,recipe.output,batches)
+        forecast:=pantry_plan(&s.game,recipe.output,batches,pick)
         if pick {plan=forecast}
         rl.DrawRectangleRounded(row,0.27,7,BAG_DEEP if pick else BAG_SOFT)
         _=art_artisan_icon(recipe.output,row.x+20,row.y+12,ink)
@@ -149,7 +149,9 @@ pantry_panel_draw :: proc(s:^Session) {
     field_draft_text(vi,fmt.tprintf("Plan %d",batches),fmt.tprintf("Mẻ %d",batches),f32(x+290),f32(y+261),86,14,BAG_INK)
     for m,i in plan.ingredients {pantry_draw_ingredient(x+28,y+296+37*i32(i),m,vi,pad)}
     shared,shopping:=pantry_capacity_copy(plan.capacity,vi)
-    if shared=="" {shared="Forecast dates show the next available unit.";if vi {shared="Mốc dự báo dành cho phần tiếp theo."}}
+    inputs:=pantry_shared_inputs_copy(plan.capacity,vi)
+    if shared=="" && inputs=="" {shared="Forecast dates show the next available unit.";if vi {shared="Mốc dự báo dành cho phần tiếp theo."}}
+    if inputs!="" {field_draft_text(vi,inputs,inputs,f32(x+26),f32(y+443),r.width-52,14,BAG_INK)}
     field_draft_text(vi,shared,shared,f32(x+26),f32(y+406),r.width-52,14,BAG_INK)
     if shopping!="" {field_draft_text(vi,shopping,shopping,f32(x+26),f32(y+425),r.width-52,14,BAG_INK)}
     field_draft_text(s.game.vi_ui,
@@ -157,7 +159,7 @@ pantry_panel_draw :: proc(s:^Session) {
             "Up/down: recipe | left/right: batches | Shift + left/right: 5 | J/Esc: close",
         "D-pad lên/xuống: món | trái/phải: số mẻ | RT + trái/phải: 5 | B: đóng" if pad else
             "Lên/xuống: món | trái/phải: số mẻ | Shift + trái/phải: 5 | J/Esc: đóng",
-        f32(x+26),f32(y+443),r.width-52,14,BAG_INK)
+        f32(x+26),f32(y+463),r.width-52,14,BAG_INK)
 }
 capture_artisan_panels :: proc(o:Options) {
     init_screen(o,true)
@@ -194,6 +196,18 @@ capture_artisan_panels :: proc(o:Options) {
     g.animals[0]={kind=.Chicken,feed=1};g.panel=.Pantry
     s={game=g,camera=fit_camera(g.player,g.player,1),pantry_index=0,pantry_batches=1}
     qa_render_panel(&s,"qa-pantry-final-day-vi.png")
+
+    g=pantry_shared_feed_fixture()
+    g.demo_mode=true;g.panel=.Pantry;g.player=PROCESS_POS
+    s={game=g,camera=fit_camera(g.player,g.player,1),pantry_index=1,pantry_batches=1}
+    qa_render_panel(&s,"qa-pantry-shared-feed-en.png")
+    s.game.vi_ui=true;s.game.high_contrast=true
+    s.game.quests.records[0][0]=chest_quest_loss_fixture(.Wheat,1,s.game.day)
+    qa_render_panel(&s,"qa-pantry-feed-held-vi.png")
+    g=pantry_late_amend_fixture()
+    g.demo_mode=true;g.panel=.Pantry;g.player=PROCESS_POS;g.vi_ui=true
+    s={game=g,camera=fit_camera(g.player,g.player,1),pantry_index=4,pantry_batches=1}
+    qa_render_panel(&s,"qa-pantry-shared-amendment-vi.png")
 }
 test_artisan_pantry_ui :: proc(o:Options) {
     init_screen(o,true)

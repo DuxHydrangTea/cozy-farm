@@ -12,20 +12,23 @@ test_practice_safety :: proc() {
     locales:=[2]bool{false,true}
     for scenario in all {
         for vi in locales {
-            s:=Session{game=Game{demo_mode=true,vi_ui=vi},practice_enabled=true}
-            practice_launch(&s,scenario)
-            hint:=practice_first_action(scenario,vi)
-            t:=target_at(&s.game,s.game.player)
-            target_matches:=false
-            switch scenario {
-            case .Field: target_matches=t==Target{.Plot,PRACTICE_FARM_EMPTY}
-            case .Market: target_matches=t==Target{.Stall,3}
-            case .Rest: target_matches=t.kind==.Bed
-            case .Care: target_matches=t.kind==.Pen
+            for device in Practice_Device {
+                s:=Session{game=Game{demo_mode=true,vi_ui=vi},practice_enabled=true,practice={device=device}}
+                practice_launch(&s,scenario)
+                hint:=practice_first_action(scenario,vi,device)
+                t:=target_at(&s.game,s.game.player)
+                target_matches:=false
+                switch scenario {
+                case .Field: target_matches=t==Target{.Plot,PRACTICE_FARM_EMPTY}
+                case .Market: target_matches=t==Target{.Stall,3}
+                case .Rest: target_matches=t.kind==.Bed
+                case .Care: target_matches=t.kind==.Pen
+                }
+                action_word:="E " if device==.Keyboard else "A " if device==.Pad else "Nhấp" if vi else "Click"
+                test_require(target_matches && s.game.notice==hint && strings.contains(hint,action_word) &&
+                             hud_notice_practice(&s.game) && (!vi || practice_vi_fits(hint,16,850)),
+                             "localized practice startup describes an in-reach action on the device used to start")
             }
-            test_require(target_matches && s.game.notice==hint && strings.contains(hint,"E ") &&
-                         (!vi || practice_vi_fits(hint,16,850)),
-                         "localized practice startup describes an in-reach E action that fits the compact HUD")
         }
     }
     bg,fg:=practice_colors(true,false)

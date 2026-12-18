@@ -5,7 +5,7 @@ import "core:math"
 FARM_RETURN_POS :: rl.Vector2{1355,510}
 SPRINTING_SPEED :: f32(310)
 
-Target_Kind :: enum {None,Gate,Bed,Process,Plot,Pen,Stall,NPC}
+Target_Kind :: enum {None,Gate,Bed,Process,Plot,Pen,Stall,NPC,Festival_Board}
 Target :: struct {kind:Target_Kind,index:int}
 distance_sq :: proc(a,b:rl.Vector2) -> f32 { x:=a.x-b.x; y:=a.y-b.y; return x*x+y*y }
 
@@ -35,6 +35,7 @@ target_at :: proc(g:^Game,p:rl.Vector2,pointer:=false,npcs:^[len(QUEST_NPCS)]rl.
                 }
             }
             if i>=0 {t={.NPC,i}}
+            else {t,best=consider(t,best,p,FESTIVAL_PLAZA_POINT,28 if pointer else FESTIVAL_BULLETIN_REACH,.Festival_Board)}
         }
     }
     return t
@@ -57,6 +58,7 @@ interaction_hint_for :: proc(g:^Game,t:Target) -> cstring {
     case .Pen: return farm_pen_hint(g,Beast(t.index),selected_item(g),bulk_held())
     case .Stall: return "E  Open stall"
     case .NPC: return "E  Talk"
+    case .Festival_Board: return "E  Read festival bulletin"
     }
     return ""
 }
@@ -70,6 +72,8 @@ interact :: proc(g:^Game,t:Target) -> bool {
     case .Pen: farm_animals(g,Beast(t.index),selected_item(g),bulk_held())
     case .Stall: shop_reset();g.panel=STALL_PANELS[t.index]
     case .NPC: npc_open(g,t.index)
+    case .Festival_Board:
+        if g.area==.Town && distance_sq(g.player,FESTIVAL_PLAZA_POINT)<=FESTIVAL_BULLETIN_REACH*FESTIVAL_BULLETIN_REACH {g.panel=.Festival}
     }
     return false
 }

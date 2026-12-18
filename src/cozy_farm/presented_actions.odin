@@ -2,7 +2,7 @@ package cozy_farm_runtime
 
 import rl "vendor:raylib"
 
-Presented_HUD :: struct {notice:rl.Rectangle,viewport:[2]i32,area:Area,day:int,known:bool,chore:rl.Rectangle}
+Presented_HUD :: struct {notice:rl.Rectangle,viewport:[2]i32,area:Area,day:int,known:bool,chore:rl.Rectangle,world_chore:Farm_Chore_World_Mark}
 
 hud_active_notice_rect :: proc(g:^Game,w,h:f32)->rl.Rectangle {
     if photo_receipt_current(g) {
@@ -12,11 +12,11 @@ hud_active_notice_rect :: proc(g:^Game,w,h:f32)->rl.Rectangle {
     return hud_notice_geometry(g,w,h).rect
 }
 
-record_presented_hud :: proc(s:^Session,chore:=rl.Rectangle{})->Presented_HUD {
+record_presented_hud :: proc(s:^Session,chore:=rl.Rectangle{},world_chore:=Farm_Chore_World_Mark{})->Presented_HUD {
     g:=&s.game
     if g.panel!=.None || s.focus_active || s.fade>0 || s.window_pause.blocked {return {}}
     w,h:=rl.GetScreenWidth(),rl.GetScreenHeight()
-    return {notice=hud_active_notice_rect(g,f32(w),f32(h)),viewport={w,h},area=g.area,day=g.day,known=true,chore=chore}
+    return {notice=hud_active_notice_rect(g,f32(w),f32(h)),viewport={w,h},area=g.area,day=g.day,known=true,chore=chore,world_chore=world_chore}
 }
 
 presented_hud_for_scene :: proc(s:^Session)->^Presented_HUD {
@@ -33,7 +33,7 @@ presented_notice :: proc(s:^Session)->^rl.Rectangle {
 
 presented_chore_hit :: proc(s:^Session,at:rl.Vector2)->bool {
     v:=presented_hud_for_scene(s)
-    return v!=nil && v.chore.width>0 && rl.CheckCollisionPointRec(at,v.chore)
+    return v!=nil && ((v.chore.width>0 && rl.CheckCollisionPointRec(at,v.chore)) || farm_chores_world_hit(v.world_chore,at))
 }
 
 Farm_Pointer_Intent :: struct {
@@ -69,7 +69,7 @@ farm_pointer_intent :: proc(g:^Game,t:Target)->(plan:Farm_Pointer_Intent) {
             for &a,i in g.animals {if &a==selected {plan.pen.slots[0]=i;break}}
             if hungry!=nil && ready==nil {plan.item=animal_food(g,beast,item)}
         }
-    case .None,.Gate,.Bed,.Process,.Stall,.NPC:
+    case .None,.Gate,.Bed,.Process,.Stall,.NPC,.Festival_Board:
     }
     return
 }

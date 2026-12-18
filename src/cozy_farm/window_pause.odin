@@ -31,6 +31,7 @@ window_pause_guard :: proc(s:^Session,enabled,focused,resume:bool)->bool {
         backup_disarm(s)
         s.order_armed=false
         commit_cancel_intent(s)
+        s.practice.pointer=0;s.practice.offer_pointer=0;s.practice.preview=false
         s.photo_requested=false
         s.studio.shot=false
     }

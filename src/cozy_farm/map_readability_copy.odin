@@ -43,6 +43,7 @@ map_waypoint_vi :: proc(pin:Quest_Waypoint)->string {
     case .Recipes: return "Công thức"
     case .Mira: return "Mira"
     case .Theo: return "Theo"
+    case .Plaza: return "Quảng trường"
     }
     return ""
 }

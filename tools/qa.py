@@ -85,7 +85,9 @@ OVERNIGHT_PANEL_IMAGES = ("qa-calendar.png", "qa-save-health.png", "qa-calendar-
 COMFORT_PANEL_IMAGES = ("qa-options.png", "qa-compost.png", "qa-compost-vi.png", "qa-compost-vi-made.png")
 ARTISAN_PANEL_IMAGES = ("qa-artisan-pantry.png", "qa-artisan-workshop.png", "qa-artisan-pantry-short.png",
                         "qa-pantry-shared-fertilizer-vi.png", "qa-pantry-shared-livestock-en.png",
-                        "qa-pantry-shared-plots-vi.png", "qa-pantry-final-day-vi.png")
+                        "qa-pantry-shared-plots-vi.png", "qa-pantry-final-day-vi.png",
+                        "qa-pantry-shared-feed-en.png", "qa-pantry-feed-held-vi.png",
+                        "qa-pantry-shared-amendment-vi.png")
 HOTBAR_PANEL_IMAGES = ("qa-custom-hotbar.png", "qa-hotbar-controller-target.png")
 PROFILE_IMAGES = ("qa-profile-world.png", "qa-profile-overview.png")
 VI_GUIDE_IMAGES = ("qa-vi-ngay-dau.png", "qa-vi-cho.png", "qa-vi-luu.png")
@@ -93,7 +95,8 @@ STUDIO_IMAGES = ("qa-studio-overlay.png", "qa-studio-clean.png")
 FESTIVAL_IMAGES = ("qa-festival-plaza.png", "qa-festival-board.png", "qa-festival-winter.png",
                    "qa-festival-next-after-close.png", "qa-festival-countdown-vi.png",
                    "qa-quest-stock.png", "qa-quest-wallet.png", "qa-quest-wallet-exact.png",
-                   "qa-festival-final-closed-vi.png")
+                   "qa-festival-final-closed-vi.png", "qa-festival-farm-route-vi.png",
+                   "qa-festival-map-pin-vi.png")
 ORDER_IMAGES = ("qa-orders-ready.png", "qa-orders-confirm.png", "qa-orders-claimed.png")
 ROUTE_IMAGES = ("qa-route-town.png", "qa-route-farm.png", "qa-route-disabled.png")
 CHEST_IMAGES = ("qa-chest-world.png", "qa-chest-store.png", "qa-chest-take.png",
@@ -105,7 +108,9 @@ ANIMAL_CARE_IMAGES = ("qa-care-ready.png", "qa-care-dawn.png", "qa-care-locked.p
                       "qa-care-rehome-preview.png", "qa-care-rehome-confirm-vi.png")
 LOCALIZED_IMAGES = ("qa-locale-options-en.png", "qa-locale-options-vi.png", "qa-locale-hud-vi.png",
                     "qa-locale-pause-vi.png", "qa-locale-market-vi.png", "qa-locale-calendar-vi.png")
-PRACTICE_IMAGES = ("qa-practice-board.png", "qa-practice-field.png", "qa-practice-market.png", "qa-practice-rest.png", "qa-practice-care.png")
+PRACTICE_WORLD_IMAGES = ("qa-practice-field.png", "qa-practice-market.png", "qa-practice-rest.png", "qa-practice-care.png")
+PRACTICE_IMAGES = ("qa-practice-board.png", *PRACTICE_WORLD_IMAGES,
+                   "qa-practice-preview-vi.png", "qa-practice-preferences-vi.png")
 CONTROLS_IMAGES = ("qa-controls-explore.png", "qa-controls-farm.png", "qa-controls-town.png", "qa-controls-save.png")
 WINDOW_PAUSE_IMAGES = ("qa-window-away.png", "qa-window-ready.png", "qa-window-resumed.png")
 FOCUS_PRECISION_IMAGES = ("qa-focus-precision-single.png", "qa-focus-precision-off.png",
@@ -681,7 +686,7 @@ def panel_case(executable: Path, workspace: Path, expected: tuple[int, int], tim
         # missing. Overlays are intentionally centered on warm cream.
         world_only = ((profile and name == PROFILE_IMAGES[0]) or (festival and name == FESTIVAL_IMAGES[0]) or
                       (chest and name == CHEST_IMAGES[0]) or (localized and name == LOCALIZED_IMAGES[2]) or
-                      (practice and name in PRACTICE_IMAGES[1:]) or
+                      (practice and name in PRACTICE_WORLD_IMAGES) or
                       (overnight and name == "qa-farm-batch-space.png"))
         if world_only and metrics.central_cream_percent >= 18:
             raise QAFailure(f"{name}: expected unobstructed world, not a cream overlay")
@@ -1789,12 +1794,14 @@ def practice_case(executable: Path, work: Path, name: str, timeout: float) -> di
                 "fixture_bytes_unchanged": True, "save_files_created": 0, "preferences_created": 0,
                 "fixture_sha256": {p: hashlib.sha256(z).hexdigest() for p, z in PRACTICE_SAFETY_FIXTURES.items()}}
     output, elapsed = run_logged([str(executable), "--test-practice", "--width=960", "--height=600"], work, log, timeout)
-    required = ("P opens the separate practice board", "Field lesson starts an isolated Farm",
-                "restarting practice discards only dummy coins", "Market lesson loads real map",
-                "F5/F9 make no progress/preferences files", "Rest lesson begins after dusk",
-                "Care lesson begins with real ready product", "normal play does not start or reset")
+    required = ("P opens the separate practice board", "first Enter previews and does not start",
+                "fresh confirmation starts Field and gives the keyboard task",
+                "second deliberate confirmation resets only dummy coins", "mouse Start loads the real Market",
+                "F5/F9 and visit preferences make no progress/preferences files",
+                "Rest starts after dusk", "Care begins with real ready product",
+                "focus loss drops the captured pointer and preview", "normal play does not start or reset")
     count = len(PASS_LINE.findall(output))
-    if (count < 8 or not PASS_MARKER.search(output) or any(item not in output for item in required) or
+    if (count < 31 or not PASS_MARKER.search(output) or any(item not in output for item in required) or
         {p.name for p in work.iterdir()} != {log.name}):
         raise QAFailure("Practice native replay did not verify four isolated lessons and safe return to normal play")
     return {"reported_passes": count, "elapsed_seconds": round(elapsed, 3), "native_input_replay": True,

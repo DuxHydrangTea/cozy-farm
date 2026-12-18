@@ -8,7 +8,7 @@ import rl "vendor:raylib"
 
 Quest_Waypoint :: enum u8 {
     None, Field, Bed, Pens, Kitchen, Hive, Farm_Gate, Town_Gate,
-    Seeds, Animals, Tools, Market, Recipes, Mira, Theo,
+    Seeds, Animals, Tools, Market, Recipes, Mira, Theo, Plaza,
 }
 
 Quest_Guide :: struct {
@@ -35,6 +35,7 @@ quest_waypoint_label :: proc(pin: Quest_Waypoint) -> cstring {
     case .Recipes: return "Recipes"
     case .Mira: return "Mira"
     case .Theo: return "Theo"
+    case .Plaza: return "Fountain Plaza"
     case: return "No pin"
     }
 }
@@ -87,13 +88,14 @@ quest_landmark :: proc(g: ^Game, pin: Quest_Waypoint) -> (Area, rl.Vector2) {
     case .Recipes: return .Town, pos[4]
     case .Mira: return .Town, npc_position(g,0)
     case .Theo: return .Town, npc_position(g,1)
+    case .Plaza: return .Town,FESTIVAL_PLAZA_POINT
     case: return g.area, g.player
     }
 }
 
 quest_waypoint_target :: proc(g: ^Game) -> (rl.Vector2, cstring, bool) {
     pin := g.guide.pin
-    if pin <= .None || pin > .Theo do return {}, nil, false
+    if pin <= .None || pin > .Plaza do return {}, nil, false
     area, point := quest_landmark(g,pin)
     if area == g.area {
         label:cstring="Farmhouse chest" if pin==.Bed && quest_roadmap_chest_pinned(g) else quest_waypoint_label(pin)
@@ -113,9 +115,9 @@ quest_open_help :: proc(g: ^Game) {
 
 quest_map_move_focus :: proc(g: ^Game, delta: int) {
     current := int(g.guide.focus)
-    last := int(Quest_Waypoint.Theo)
+    last := int(Quest_Waypoint.Plaza)
     if current < 1 || current > last {
-        g.guide.focus = (.Field if delta >= 0 else .Theo)
+        g.guide.focus = (.Field if delta >= 0 else .Plaza)
     } else {
         g.guide.focus = Quest_Waypoint(1+(current-1+delta+last)%last)
     }
@@ -907,7 +909,7 @@ quest_map_views :: proc(r: rl.Rectangle) -> [2]rl.Rectangle {
 
 quest_map_pick :: proc(g: ^Game, views: [2]rl.Rectangle, mouse: rl.Vector2) -> Quest_Waypoint {
     nearest, best := Quest_Waypoint.None, f32(17*17)
-    for i in 1..=int(Quest_Waypoint.Theo) {
+    for i in 1..=int(Quest_Waypoint.Plaza) {
         mark := Quest_Waypoint(i)
         area,p := quest_landmark(g,mark)
         view := views[int(area)]
@@ -1234,7 +1236,7 @@ test_quest_guide :: proc() {
     point,label,ok = quest_waypoint_target(&g)
     test_require(ok && point == npc_position(&g,0) && string(label) == "Mira","gate crossing re-targets the live NPC position")
     quest_map_move_focus(&g,-1)
-    test_require(g.guide.keyboard && g.guide.focus == .Theo,"reverse keyboard focus wraps to last landmark")
+    test_require(g.guide.keyboard && g.guide.focus == .Plaza,"reverse keyboard focus wraps to the new Plaza landmark")
     quest_map_move_focus(&g,1)
     test_require(g.guide.focus == .Field,"forward keyboard focus wraps to first landmark")
     quest_open_help(&g)

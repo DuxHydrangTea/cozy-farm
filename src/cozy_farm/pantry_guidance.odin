@@ -16,7 +16,7 @@ pantry_collection_room :: proc(m:Pantry_Ingredient)->Pantry_Collection_Room {
     return .Enough
 }
 
-Pantry_Ingredient_Copy :: struct {need,chest,source,progress,eta:cstring}
+Pantry_Ingredient_Copy :: struct {need,chest,source,progress,eta_day,eta:cstring}
 
 pantry_ingredient_copy :: proc(m:Pantry_Ingredient,vi:=false,pad:=false)->(copy:Pantry_Ingredient_Copy) {
     copy.need=fmt.ctprintf("Túi %d/%d | Thiếu %d",m.held,m.needed,m.missing) if vi else
@@ -53,6 +53,11 @@ pantry_ingredient_copy :: proc(m:Pantry_Ingredient,vi:=false,pad:=false)->(copy:
         } else {
             copy.progress=fmt.ctprintf("Thu được %d/%d",fit,target) if vi else fmt.ctprintf("Collectible %d/%d",fit,target)
         }
+    } else if m.feed_needed>0 && (m.source==.Feed || m.source==.Find_Feed) {
+        if m.feed_fit>0 {
+            copy.progress=fmt.ctprintf("Ví dụ: %s (%d/%d)",chest_vi_item(m.feed_example),m.feed_fit,m.feed_needed) if vi else
+                fmt.ctprintf("Example: %s (%d/%d)",item_name(m.feed_example),m.feed_fit,m.feed_needed)
+        } else {copy.progress="Không còn thức ăn dư" if vi else "No spare feed for this pen"}
     } else if m.source!=.Bag && (m.crop!=.None || m.beast!=.None) {
         if m.source==.Too_Late && m.working>0 {
             copy.progress=fmt.ctprintf("%d không kịp",m.working-m.working_reachable) if vi else
@@ -63,8 +68,11 @@ pantry_ingredient_copy :: proc(m:Pantry_Ingredient,vi:=false,pad:=false)->(copy:
         }
     }
     if m.next_day>=0 {
-        copy.eta=fmt.ctprintf("Ngày %d +%ds",m.next_day,m.next_clock_seconds) if vi else
-            fmt.ctprintf("Next: day %d +%ds",m.next_day,m.next_clock_seconds)
+        // Forecasts ripen during daylight; use the same display time as the
+        // farm clock. Two lines keep the seven-digit last day readable.
+        minutes:=360+clamp(m.next_clock_seconds,0,int(DUSK))*7/4
+        copy.eta_day=fmt.ctprintf("Ngày %d",m.next_day) if vi else fmt.ctprintf("Day %d",m.next_day)
+        copy.eta=fmt.ctprintf("%02d:%02d",minutes/60,minutes%60)
     }
     return
 }

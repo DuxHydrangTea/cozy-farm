@@ -46,7 +46,9 @@ field_draft_input :: proc(s:^Session) {
     if ui_back() || rl.IsKeyPressed(.TAB) || rl.IsKeyPressed(.C) || pad_press(.RIGHT_TRIGGER_1) ||
         (click && rl.CheckCollisionPointRec(at,field_draft_close_button(r))) {
         d^={}
-        s.game.panel=.Calendar
+        from_prep:=s.field_prep.draft_from_prep
+        s.field_prep.draft_from_prep=false
+        s.game.panel=.Field_Prep if from_prep else .Calendar
         return
     }
     if field_prep_try_keep(s,click,at) {return}

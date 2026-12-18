@@ -5,16 +5,19 @@ Field_Prep :: struct {
     day:int,
     plan:Field_Draft_Snapshot,
     back:Panel,
+    done_plain,done_amended:[Crop]int,
+    selected:Crop,
+    draft_from_prep:bool,
 }
 Field_Prep_Phase :: enum {Empty,Future,Today,Past}
 Field_Prep_Row :: struct {
     crop:Crop,
     status:Planting_Status,
-    plots,harvest,bag,fetch,buy,buy_day,basket,cost:int,
+    plots,done,left,harvest,bag,fetch,buy,buy_day,basket,cost,recovery:int,
 }
 Field_Prep_View :: struct {
     phase:Field_Prep_Phase,
-    day,plots,invalid,over,unreachable:int,
+    day,plots,done,invalid,over,unreachable,recovery:int,
     blocked:bool,
     seed_fetch,buy_today,buy_later,today_cost,later_cost,coins,today_gap,basket_units,basket_cost:int,
     fertilizer,fert_bag,fert_fetch,fert_short:int,
@@ -33,6 +36,42 @@ field_prep_keep :: proc(g:^Game,d:^Field_Draft,p:^Field_Prep)->bool {
     return true
 }
 
+field_prep_mark_bounds :: proc(p:^Field_Prep,crop:Crop,amended:bool)->(done,total:int) {
+    if p==nil || crop<=.None || crop>.Moon_Plum {return}
+    plots:=clamp(p.plan.plots[crop],0,FIELD_DRAFT_CAP)
+    amended_count:=clamp(p.plan.fertilized[crop],0,plots)
+    total=amended_count if amended else plots-amended_count
+    done=clamp(p.done_amended[crop] if amended else p.done_plain[crop],0,total)
+    return
+}
+
+field_prep_mark :: proc(g:^Game,p:^Field_Prep,crop:Crop,amended:bool,delta:int)->bool {
+    if g==nil || p==nil || !p.kept || p.day!=g.day || !playable_day(g.day) {return false}
+    if crop<=.None || crop>.Moon_Plum {return false}
+    done,total:=field_prep_mark_bounds(p,crop,amended)
+    next:=clamp(done+clamp(delta,-1,1),0,total)
+    if next==done {return false}
+    if amended {p.done_amended[crop]=next}
+    else {p.done_plain[crop]=next}
+    return true
+}
+
+field_prep_new_draft :: proc(g:^Game,p:^Field_Prep,d:^Field_Draft)->bool {
+    if g==nil || p==nil || d==nil || !p.kept || !playable_day(g.day) ||
+        !playable_day(p.day) || g.day<=p.day {return false}
+    // Reuse original counts as a template, not stale completion or old date.
+    out:=Field_Draft{focus=p.plan.focus}
+    if out.focus<=.None || out.focus>.Moon_Plum {out.focus=.Wheat}
+    for crop in Crop {
+        if crop==.None {continue}
+        out.plots[crop]=clamp(p.plan.plots[crop],0,FIELD_DRAFT_CAP)
+        out.fertilized[crop]=clamp(p.plan.fertilized[crop],0,out.plots[crop])
+    }
+    if !field_prep_keepable(&out) {return false}
+    field_draft_replace(d,out)
+    return true
+}
+
 field_prep_copy_view :: proc(g:^Game,p:^Field_Prep)->(v:Field_Prep_View) {
     if g==nil || p==nil || !p.kept || !playable_day(g.day) || !playable_day(p.day) {return}
     v.day=p.day
@@ -43,8 +82,10 @@ field_prep_copy_view :: proc(g:^Game,p:^Field_Prep)->(v:Field_Prep_View) {
     for crop in Crop {
         if crop==.None {continue}
         n:=clamp(p.plan.plots[crop],0,FIELD_DRAFT_CAP)
-        v.rows[crop]={crop=crop,plots=n}
-        v.plots+=n
+        plain,_:=field_prep_mark_bounds(p,crop,false)
+        amended,_:=field_prep_mark_bounds(p,crop,true)
+        v.rows[crop]={crop=crop,plots=n,done=plain+amended,left=n-plain-amended}
+        v.plots+=n;v.done+=plain+amended
     }
     if v.phase==.Past {
         v.blocked=true
@@ -55,7 +96,13 @@ field_prep_copy_view :: proc(g:^Game,p:^Field_Prep)->(v:Field_Prep_View) {
     // plots. This never advances a live game or promises a future receipt.
     sow:=g^
     if p.day>g.day {sow.day=p.day;sow.clock=0}
-    hypothetical:=Field_Draft{focus=p.plan.focus,plots=p.plan.plots,fertilized=p.plan.fertilized}
+    hypothetical:=Field_Draft{focus=p.plan.focus}
+    for crop in Crop {
+        if crop==.None {continue}
+        done,amended:=field_prep_mark_bounds(p,crop,true)
+        hypothetical.plots[crop]=v.rows[crop].left
+        hypothetical.fertilized[crop]=amended-done
+    }
     actual:=field_draft_view(&sow,&hypothetical)
     v.invalid=actual.invalid;v.over=actual.legal_over
     v.unreachable=max(0,actual.legal-actual.harvest)
@@ -66,7 +113,7 @@ field_prep_copy_view :: proc(g:^Game,p:^Field_Prep)->(v:Field_Prep_View) {
     v.fert_short=fert_gap-v.fert_fetch
     for crop in Crop {
         row:=&v.rows[crop]
-        if crop==.None || row.plots<=0 {continue}
+        if crop==.None || row.left<=0 {continue}
         planned:=actual.rows[crop]
         row.harvest=planned.harvest;row.bag=planned.bag
         switch planned.status {
@@ -79,6 +126,9 @@ field_prep_copy_view :: proc(g:^Game,p:^Field_Prep)->(v:Field_Prep_View) {
         required:=row.harvest
         row.fetch=min(max(0,required-row.bag),max(0,g.stash[crop_seed(crop)]))
         row.buy=max(0,required-row.bag-row.fetch)
+        if crop==.Wheat && row.buy>0 && actual.recovery_hint {
+            row.recovery=1;v.recovery=1;row.buy-=1
+        }
         v.seed_fetch+=row.fetch
         if row.buy<=0 {continue}
         row.buy_day=playable_day_after(g.day,days_until_crop_season(crop,g.day))

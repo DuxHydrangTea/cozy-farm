@@ -64,10 +64,12 @@ controller_nav_practice :: proc() {
     qa_chord_frame(&s,.RIGHT_FACE_DOWN,.RIGHT_TRIGGER_1)
     reopened:=g.panel==.Practice && g.day==3 && g.clock>=200 && g.clock<201 && g.coins==303 && g.inv==stock
     qa_chord_frame(&s,.RIGHT_FACE_DOWN)
-    test_require(first && closed && reopened && s.practice_enabled && g.demo_mode && !pause_save_allowed(&s) &&
+    previewed:=g.panel==.Practice && s.practice.preview && g.day==3 && g.coins==303 && g.inv==stock
+    qa_chord_frame(&s,.RIGHT_FACE_DOWN)
+    test_require(first && closed && reopened && previewed && s.practice.active && s.practice_enabled && g.demo_mode && !pause_save_allowed(&s) &&
         g.save_profile=="" && g.panel==.None && g.day==PRACTICE_REST_DAY && g.clock>=PRACTICE_REST_CLOCK && g.clock<PRACTICE_REST_CLOCK+1 &&
         g.player==BED_POS && g.plots[0].crop==.Wheat,
-        "pad-matrix/nav/RB+A reopens enabled Demo Practice, B cancels, and A starts the chosen lesson")
+        "pad-matrix/nav/RB+A reopens Demo Practice, B cancels, first A previews, and a fresh A starts")
 }
 
 controller_nav_practice_denied :: proc() {

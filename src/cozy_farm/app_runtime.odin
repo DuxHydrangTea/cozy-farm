@@ -4,7 +4,7 @@ import rl "vendor:raylib"
 import "core:fmt"
 
 KEY_SLOTS :: [9]rl.KeyboardKey{.ONE,.TWO,.THREE,.FOUR,.FIVE,.SIX,.SEVEN,.EIGHT,.NINE}
-Session :: struct {game:Game, camera:rl.Camera2D, elapsed:f32, fade:f32, swapped:bool, backup_until:f32, backup_review:Backup_Review, fx:[24]Plot_Fx, fx_head:int, bag_focus:Item, bag_bind_slot:int, reduced_motion:bool, diagnostics:bool,journey:Journey_Log,overview:bool,photo_requested:bool,pause_index:int,quit_requested:bool,quit_handled:In_Game_Quit,vi_page:int,calendar_index:int,save_health:Save_Health_Summary,save_health_checked:bool,options_index:int,settings_token:Progress_Stamp,settings_state:Save_Status,settings_saved:bool,compost_index:int,pantry_index,pantry_batches:int,studio:Studio_State,order_armed:bool,walk_line:bool,walk_path:Walk_Route,walk_cooldown:f32,walk_pin:Quest_Waypoint,walk_area:Area,walk_origin,walk_goal:rl.Vector2,chest_filter:Storage_Filter,chest_index,chest_qty,chest_exact:int,chest_deposit,chest_source_only:bool,focus_active:bool,focus_index:int,focus_last:Target,care_index:int,practice_enabled:bool,practice_index:int,control_index:int,window_pause:Window_Pause_State,save_review_open:bool,real_frame_dt,real_frame_average:f32,pacer_native,pacer_idle:bool,outlook_item:Item,chest_review:Chest_Review_State,bag_query:Bag_Search_Input,bag_search_index:int,vi_large:bool,vi_chunk:int,journal_yesterday:bool,land_target:int,option_ui:Options_UI_State,field_draft:Field_Draft,capture:Capture_Frame_State,town_errand:Town_Errand,launch_notice:Launch_Window_Notice,commit_ui:Commit_Modal_State,presented_npcs:Presented_NPCs,save_health_from_profile:bool,field_prep:Field_Prep,rehome:Animal_Rehome_State,chores:Farm_Chores,presented_hud:Presented_HUD}
+Session :: struct {game:Game, camera:rl.Camera2D, elapsed:f32, fade:f32, swapped:bool, backup_until:f32, backup_review:Backup_Review, fx:[24]Plot_Fx, fx_head:int, bag_focus:Item, bag_bind_slot:int, reduced_motion:bool, diagnostics:bool,journey:Journey_Log,overview:bool,photo_requested:bool,pause_index:int,quit_requested:bool,quit_handled:In_Game_Quit,vi_page:int,calendar_index:int,save_health:Save_Health_Summary,save_health_checked:bool,options_index:int,settings_token:Progress_Stamp,settings_state:Save_Status,settings_saved:bool,compost_index:int,pantry_index,pantry_batches:int,studio:Studio_State,order_armed:bool,walk_line:bool,walk_path:Walk_Route,walk_cooldown:f32,walk_pin:Quest_Waypoint,walk_area:Area,walk_origin,walk_goal:rl.Vector2,chest_filter:Storage_Filter,chest_index,chest_qty,chest_exact:int,chest_deposit,chest_source_only:bool,focus_active:bool,focus_index:int,focus_last:Target,care_index:int,practice_enabled:bool,practice_index:int,control_index:int,window_pause:Window_Pause_State,save_review_open:bool,real_frame_dt,real_frame_average:f32,pacer_native,pacer_idle:bool,outlook_item:Item,chest_review:Chest_Review_State,bag_query:Bag_Search_Input,bag_search_index:int,vi_large:bool,vi_chunk:int,journal_yesterday:bool,land_target:int,option_ui:Options_UI_State,field_draft:Field_Draft,capture:Capture_Frame_State,town_errand:Town_Errand,launch_notice:Launch_Window_Notice,commit_ui:Commit_Modal_State,presented_npcs:Presented_NPCs,save_health_from_profile:bool,field_prep:Field_Prep,rehome:Animal_Rehome_State,chores:Farm_Chores,presented_hud:Presented_HUD,festival_visit:Festival_Visit,practice:Practice_UI}
 
 init_screen :: proc(options:Options,qa:=false)->(notice:Launch_Window_Notice) {
     if qa {rl.SetConfigFlags({.WINDOW_UNDECORATED,.WINDOW_ALWAYS_RUN})}
@@ -25,7 +25,7 @@ launch_session :: proc(options:Options)->(s:Session) {
     s.game.demo_mode=options.demo_mode || options.practice
     s.game.save_profile=options.profile_name
     s.practice_enabled=options.practice
-    if s.practice_enabled {s.game.panel=.Practice;s.game.save_profile=""}
+    if s.practice_enabled {practice_open(&s);s.game.save_profile=""}
     if !s.game.demo_mode {load_session_options(&s,options.reduced_motion)}
     s.game.vi_ui=launch_language_vietnamese(options.language,s.game.vi_ui)
     if s.game.demo_mode {
@@ -169,7 +169,18 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
     frame_pointer_guard=viewport_changed
     defer {frame_pointer_guard=old_pointer_guard}
     if launch_window_notice_input(&s.launch_notice,g.vi_ui) {return}
-    if s.studio.active {studio_step(s,dt);return}
+    if s.studio.active {s.practice.offer={};s.practice.offer_pointer=0;studio_step(s,dt);return}
+    if g.panel==.Practice {
+        // Stay modal: unrelated shortcuts cannot steal a pending lesson confirmation.
+        if rl.IsKeyPressed(.F11) {
+            _=capture_window_toggle(s)
+            s.practice.pointer=0
+            return
+        }
+        practice_update(s,viewport_changed)
+        return
+    }
+    if g.panel!=.None || viewport_changed {s.practice.offer_pointer=0}
     if save_feedback_health_input(s,viewport_changed) {return}
     if s.rehome.open {
         if g.panel==.Animal_Care {
@@ -297,7 +308,11 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
     if rl.IsKeyPressed(.F12) {if g.panel==.Save_Health {g.panel=.None} else {show_save_health(s)};return}
     if rl.IsKeyPressed(.F1) || pad_press(.MIDDLE_RIGHT) {quest_open_help(g);return}
     if rl.IsKeyPressed(.L) || pad_press(.MIDDLE_LEFT) {g.panel=.None if g.panel==.Ledger else .Ledger;return}
-    if s.practice_enabled && g.demo_mode && (rl.IsKeyPressed(.P) || (g.panel==.None && pad_hold(.RIGHT_TRIGGER_1) && pad_press(.RIGHT_FACE_DOWN))) && (g.panel==.None || g.panel==.Practice) {g.panel=.None if g.panel==.Practice else .Practice;return}
+    if practice_available(s) && g.panel==.None && (rl.IsKeyPressed(.P) || (pad_hold(.RIGHT_TRIGGER_1) && pad_press(.RIGHT_FACE_DOWN))) {
+        practice_open(s)
+        s.practice.device=.Keyboard if rl.IsKeyPressed(.P) else .Pad
+        return
+    }
     if (rl.IsKeyPressed(.Y) || (g.panel==.None && pad_hold(.RIGHT_TRIGGER_1) && pad_press(.RIGHT_FACE_UP))) && (g.panel==.None || g.panel==.Animal_Care) {g.panel=.None if g.panel==.Animal_Care else .Animal_Care;return}
     if rl.IsKeyPressed(.I) || pad_press(.RIGHT_FACE_UP) {
         g.panel=.None if g.panel==.Inventory else .Inventory
@@ -326,7 +341,7 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
         else if g.panel==.Save_Health {}
         else if g.panel==.Pantry {pantry_panel_update(s)}
         else if g.panel==.Farm_Profile {profile_panel_update(s)}
-        else if g.panel==.Festival {}
+        else if g.panel==.Festival {festival_board_input(s)}
         else if g.panel==.Orders {order_update(s)}
         else if g.panel==.Chest {
             before:=log_probe(g)
@@ -334,7 +349,6 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
             log_change(s,before,.Farm)
         }
         else if g.panel==.Animal_Care {care_update(s)}
-        else if g.panel==.Practice {practice_update(s)}
         else if g.panel==.Guide_VI {vi_guide_update(s)}
         else if g.panel==.Compost {before:=log_probe(g);compost_panel_update(s);log_change(s,before,.Farm)}
         else if g.panel==.Sleep_Check {
@@ -354,6 +368,7 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
     if ui_back() {g.panel=.Pause;s.pause_index=0;return}
 
     geometry_changed:=viewport_changed || fullscreen || zoom_toggle
+    if practice_world_offer(s,geometry_changed) {return}
     confirmation:=prepare_farm_pointer(s,geometry_changed)
     move_player(g,dt)
     world_step(g,dt)
@@ -374,7 +389,7 @@ try_interaction :: proc(s:^Session,geometry_changed:=false,confirmation:=Farm_Po
     if !frame_mouse_pressed(.LEFT) || geometry_changed {return false}
     screen:=rl.GetMousePosition()
     shown_notice:=presented_notice(s)
-    if presented_chore_hit(s,screen) || hud_consumes_click(g,screen,shown_notice) {return false}
+    if hud_consumes_click(g,screen,shown_notice) || presented_chore_hit(s,screen) {return false}
     shown:=presented_npc_points(&s.presented_npcs,g)
     t,_,reachable:=inspect_world_pointer(g,s.camera,screen,shown,shown_notice)
     if t.kind==.None {return false}
@@ -409,6 +424,7 @@ target_reach :: proc(t:Target,point:rl.Vector2,area:Area) -> (rl.Vector2,f32) {
     case .Pen: return pen_pos(Beast(t.index)),108
     case .Stall: pos:=STALL_POS;return pos[t.index],105
     case .NPC: return point,92
+    case .Festival_Board: return FESTIVAL_PLAZA_POINT,FESTIVAL_BULLETIN_REACH
     case .None: return point,0
     }
     return point,0
@@ -431,12 +447,13 @@ draw_frame :: proc(s:^Session,legacy_render:bool=false) {
     render_hud(g,s.camera,s.focus_active,pointer_hint=hint)
     s.presented_npcs=record_presented_npcs(s)
     chore_hint:=farm_chores_draw_bearing(s,chore_marker)
-    s.presented_hud=record_presented_hud(s,chore_hint)
+    s.presented_hud=record_presented_hud(s,chore_hint,farm_chores_world_mark(g,chore_marker,s.camera))
     if s.focus_active {
         entries:=focus_candidates(g)
         focus_draw(s,&entries)
     }
     draw_save_status(g)
+    practice_offer_draw(s)
     #partial switch g.panel {
     case .None:
     case .Inventory: draw_inventory(s)

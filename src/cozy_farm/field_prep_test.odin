@@ -67,6 +67,7 @@ test_field_prep :: proc() {
         terminal.unreachable==1 && terminal.blocked && terminal.basket_units==0 &&
         strings.contains(field_prep_buy_copy(&g,terminal,terminal.rows[.Wheat],false),"1/2"),
         "Final-day prep retains the legal versus fertilized-only harvest distinction and never suggests a doomed buy")
+    test_field_prep_progress()
     old:=p
     d={}
     test_require(!field_prep_keep(&g,&d,&p) && p==old,
@@ -147,12 +148,15 @@ test_field_prep_ui :: proc(o:Options) {
     opened:=s.game.panel==.Field_Prep && s.field_prep.back==.Seeds
     due:=field_prep_copy_view(&s.game,&s.field_prep).phase==.Today
     qa_chord_frame(&s,.RIGHT_FACE_DOWN)
+    controller_marked:=s.field_prep.done_plain[.Melon]==1
+    qa_chord_frame(&s,.RIGHT_FACE_UP)
+    controller_undone:=s.field_prep.done_plain[.Melon]==0
     qa_chord_frame(&s,.RIGHT_FACE_RIGHT)
     after,code:=save_payload(&s.game);defer delete(after)
     base_copy,original:=save_payload(&g);defer delete(base_copy)
-    test_require(opened && due && s.game==baseline && valid==.OK && code==.OK && string(expected)==string(after) &&
+    test_require(opened && due && controller_marked && controller_undone && s.game==baseline && valid==.OK && code==.OK && string(expected)==string(after) &&
         st==.OK && original==.OK && string(bytes)==string(base_copy) && profile_entry_status(SAVE_FILE,false)==.Missing,
-        "Seeds controller reopens same due-today snapshot, confirm spends nothing and all V5 bytes stay intact")
+        "Seeds controller reopens, explicitly marks and undoes a plot but spends nothing and keeps V5 bytes intact")
     pad_mock=false
     field_prep_qa_click(&s,trade_row_rect(trade_rect(),0))
     qa_press_key(&s,.T)
@@ -164,6 +168,32 @@ test_field_prep_ui :: proc(o:Options) {
     field_prep_qa_click(&s,field_prep_forget_rect(field_prep_rect()))
     test_require(s.game.panel==.Seeds && !s.field_prep.kept,
         "A fresh settled Forget removes only the session list")
+    mark:Field_Prep
+    g,d,mark=field_prep_mark_fixture()
+    g.panel=.Field_Prep;mark.back=.Calendar
+    s={game=g,field_draft=d,field_prep=mark,camera=fit_camera(g.player,g.player,1)}
+    baseline=s.game
+    row:=field_prep_row_rect(field_prep_rect(),0)
+    field_prep_qa_stale_click(&s,field_prep_mark_rect(row,1))
+    test_require(s.field_prep.done_plain[.Wheat]==0 && s.game==baseline,
+        "Stale resize-frame pointer does not mark the checklist")
+    field_prep_qa_click(&s,field_prep_mark_rect(row,1))
+    test_require(s.field_prep.done_plain[.Wheat]==1 && s.game==baseline,
+        "Settled pointer marks one planned plot without planting")
+    qa_press_key(&s,.BACKSPACE)
+    test_require(s.field_prep.done_plain[.Wheat]==0 && s.game==baseline,
+        "Keyboard undoes the active plot mark without stock movement")
+    s.game.day+=1
+    archived:=s.field_prep
+    field_prep_qa_stale_click(&s,field_prep_clone_rect(field_prep_rect()))
+    test_require(s.game.panel==.Field_Prep && s.field_prep==archived,
+        "A stale pointer cannot make a fresh scratch draft")
+    qa_press_key(&s,.R)
+    test_require(s.game.panel==.Field_Draft && s.field_draft.plots[.Wheat]==2 && !s.field_draft.tomorrow &&
+        s.field_prep.plan==archived.plan,"Explicit keyboard copy opens only a fresh field draft")
+    qa_press_key(&s,.ESCAPE)
+    test_require(s.game.panel==.Field_Prep && s.field_prep==archived && s.field_draft=={},
+        "Closing a copied draft returns to the original archived plan unchanged")
     fmt.println("QA_TEST_PASS")
 }
 
@@ -184,4 +214,22 @@ capture_field_prep :: proc(o:Options) {
     qa_render_panel(&s,"qa-prep-seeds-vi.png")
     s.game.panel=.Field_Prep;s.game.vi_ui=false;s.game.high_contrast=false;s.game.day=9
     qa_render_panel(&s,"qa-prep-expired-en.png")
+    s.game.vi_ui=true;s.game.high_contrast=true
+    qa_render_panel(&s,"qa-prep-expired-vi.png")
+
+    mark:Field_Prep
+    g,d,mark=field_prep_mark_fixture()
+    g.panel=.Field_Prep;g.vi_ui=true;g.high_contrast=true
+    s={game=g,field_draft=d,field_prep=mark,camera=fit_camera(g.player,g.player,1),elapsed=2.5}
+    s.game.plots[plot_capacity(s.game.level)-2]={crop=.Wheat,growth=0.2}
+    s.game.inv[.Wheat_Seed]=1
+    _=field_prep_mark(&s.game,&s.field_prep,.Wheat,false,1)
+    qa_render_panel(&s,"qa-prep-explicit-progress-vi.png")
+    s.game.vi_ui=false;s.game.high_contrast=false
+    qa_render_panel(&s,"qa-prep-explicit-progress-en.png")
+    s.game.inv={};s.game.stash={};s.game.plots={};s.game.coins=0
+    _=field_prep_keep(&s.game,&s.field_draft,&s.field_prep)
+    qa_render_panel(&s,"qa-prep-recovery-quote-en.png")
+    s.game.vi_ui=true
+    qa_render_panel(&s,"qa-prep-recovery-quote-vi.png")
 }
