@@ -106,7 +106,7 @@ REVIEWED_RUNTIME = {
             ('@atlas_type_declarations', '1'),
             ('farm_crop_assets_close', 'ee0088f137816dde97c7146b6496914b24564c1cd0c495f7431c346da80fa1c5'),
             ('farm_crop_assets_open', 'f2cf44c1ae361ebee1e52861c29b132e36c26f854f50ac070f4d45c175e4fee7'),
-            ('farm_crop_sprite_draw', '150c2f9249f871da645306799357628a177226bc0054c9ba095e96368c7ac21a'),
+            ('farm_crop_sprite_draw', 'bf40d3f84be2b0b2865e2d3af6fabee848d97e7052dbf1506a99e27fe13cf165'),
         ), (
             'assets/Crops/Crops.png',
             'assets/Crops/Crops_2.png',

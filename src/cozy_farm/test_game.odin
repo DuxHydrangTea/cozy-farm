@@ -49,6 +49,7 @@ test_game :: proc() {
     test_draw_view_guard()
     test_art_plot_visible()
     test_farm_crop_sprite()
+    test_farm_crop_object_melon()
     test_farm_chicken_sprite()
     test_scenery_town_view()
     test_focus_farm_action()
@@ -189,6 +190,8 @@ run_capture :: proc(options:Options) {
         loaded:=farm_crop_assets_open()
         fmt.printf("QA_CROP_ASSETS=%v\n",loaded)
         fmt.printf("QA_CROP_WHEAT=%v QA_CROP_BERRY=%v\n",farm_crop_asset_ready(.Wheat),farm_crop_asset_ready(.Berry))
+        fmt.printf("QA_CROP_MELON=%v QA_CROP_PUMPKIN=%v QA_CROP_SUNFLOWER=%v\n",
+            farm_crop_asset_ready(.Melon),farm_crop_asset_ready(.Pumpkin),farm_crop_asset_ready(.Sunflower))
         if !loaded {os.exit(1)}
     }
     defer farm_crop_assets_close()
