@@ -4,7 +4,7 @@ import rl "vendor:raylib"
 import "core:fmt"
 
 KEY_SLOTS :: [9]rl.KeyboardKey{.ONE,.TWO,.THREE,.FOUR,.FIVE,.SIX,.SEVEN,.EIGHT,.NINE}
-Session :: struct {game:Game, camera:rl.Camera2D, elapsed:f32, fade:f32, swapped:bool, backup_until:f32, backup_review:Backup_Review, fx:[24]Plot_Fx, fx_head:int, bag_focus:Item, bag_bind_slot:int, reduced_motion:bool, diagnostics:bool,journey:Journey_Log,overview:bool,photo_requested:bool,pause_index:int,quit_requested:bool,quit_handled:In_Game_Quit,vi_page:int,calendar_index:int,save_health:Save_Health_Summary,save_health_checked:bool,options_index:int,settings_token:Progress_Stamp,settings_state:Save_Status,settings_saved:bool,compost_index:int,pantry_index,pantry_batches:int,studio:Studio_State,order_armed,order_breakfast:bool,walk_line:bool,walk_path:Walk_Route,walk_cooldown:f32,walk_pin:Quest_Waypoint,walk_area:Area,walk_origin,walk_goal:rl.Vector2,chest_filter:Storage_Filter,chest_index,chest_qty,chest_exact:int,chest_deposit,chest_source_only:bool,focus_active:bool,focus_index:int,focus_last:Target,care_index:int,practice_enabled:bool,practice_index:int,control_index:int,window_pause:Window_Pause_State,save_review_open:bool,real_frame_dt,real_frame_average:f32,pacer_native,pacer_idle:bool,outlook_item:Item,chest_review:Chest_Review_State,bag_query:Bag_Search_Input,bag_search_index:int,vi_large:bool,vi_chunk:int,journal_yesterday:bool,land_target:int,option_ui:Options_UI_State,field_draft:Field_Draft,capture:Capture_Frame_State,town_errand:Town_Errand,launch_notice:Launch_Window_Notice,commit_ui:Commit_Modal_State,presented_npcs:Presented_NPCs,save_health_from_profile:bool,field_prep:Field_Prep,rehome:Animal_Rehome_State,chores:Farm_Chores,presented_hud:Presented_HUD,festival_visit:Festival_Visit,practice:Practice_UI}
+Session :: struct {game:Game, camera:rl.Camera2D, elapsed:f32, fade:f32, swapped:bool, backup_until:f32, backup_review:Backup_Review, fx:[24]Plot_Fx, fx_head:int, pen_fx:[Beast]Pen_Fx, bag_focus:Item, bag_bind_slot:int, reduced_motion:bool, diagnostics:bool,journey:Journey_Log,overview:bool,photo_requested:bool,pause_index:int,quit_requested:bool,quit_handled:In_Game_Quit,vi_page:int,calendar_index:int,save_health:Save_Health_Summary,save_health_checked:bool,options_index:int,settings_token:Progress_Stamp,settings_state:Save_Status,settings_saved:bool,compost_index:int,pantry_index,pantry_batches:int,studio:Studio_State,order_armed,order_breakfast:bool,walk_line:bool,walk_path:Walk_Route,walk_cooldown:f32,walk_pin:Quest_Waypoint,walk_area:Area,walk_origin,walk_goal:rl.Vector2,chest_filter:Storage_Filter,chest_index,chest_qty,chest_exact:int,chest_deposit,chest_source_only:bool,focus_active:bool,focus_index:int,focus_last:Target,care_index:int,practice_enabled:bool,practice_index:int,control_index:int,window_pause:Window_Pause_State,save_review_open:bool,real_frame_dt,real_frame_average:f32,pacer_native,pacer_idle:bool,outlook_item:Item,chest_review:Chest_Review_State,bag_query:Bag_Search_Input,bag_search_index:int,vi_large:bool,vi_chunk:int,journal_yesterday:bool,land_target:int,option_ui:Options_UI_State,field_draft:Field_Draft,capture:Capture_Frame_State,town_errand:Town_Errand,launch_notice:Launch_Window_Notice,commit_ui:Commit_Modal_State,presented_npcs:Presented_NPCs,save_health_from_profile:bool,field_prep:Field_Prep,rehome:Animal_Rehome_State,chores:Farm_Chores,presented_hud:Presented_HUD,festival_visit:Festival_Visit,practice:Practice_UI}
 
 init_screen :: proc(options:Options,qa:=false)->(notice:Launch_Window_Notice) {
     if qa {rl.SetConfigFlags({.WINDOW_UNDECORATED,.WINDOW_ALWAYS_RUN})}
@@ -441,7 +441,15 @@ apply_target :: proc(s:^Session,t:Target,single:=false) -> bool {
     probe:=log_probe(&s.game)
     defer log_change(s,probe,.Farm)
     defer {if s.game.day!=probe.day {fx_reset(s)}}
-    if single && t.kind==.Pen {farm_animals(&s.game,Beast(t.index),selected_item(&s.game),false);return false}
+    if t.kind==.Pen {
+        b:=Beast(t.index)
+        if !care_beast_valid(b) {return false}
+        before:=s.game.inv
+        if single {farm_animals(&s.game,b,selected_item(&s.game),false)}
+        else {_=interact(&s.game,t)}
+        pen_fx_record(s,b,before)
+        return false
+    }
     if t.kind!=.Plot {return interact(&s.game,t)}
     before:=s.game.plots
     swap:=false
@@ -478,6 +486,7 @@ draw_frame :: proc(s:^Session,legacy_render:bool=false) {
     render_world(g,s.camera,0 if s.reduced_motion else s.elapsed,walk=line,precision=s.focus_active,
                  pointer_hint=hint,legacy_animals=legacy_render,chore_marker=chore_marker)
     fx_draw(s)
+    pen_fx_draw(s)
     render_hud(g,s.camera,s.focus_active,pointer_hint=hint)
     s.presented_npcs=record_presented_npcs(s)
     chore_hint:=farm_chores_draw_bearing(s,chore_marker)

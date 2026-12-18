@@ -16,7 +16,7 @@ fx_collect :: proc(s:^Session, before:[36]Plot) {
         }
     }
 }
-fx_reset :: proc(s:^Session) {s.fx={};s.fx_head=0}
+fx_reset :: proc(s:^Session) {s.fx={};s.fx_head=0;s.pen_fx={}}
 
 fx_projected_visible :: proc(origin:rl.Vector2,w,h,half_label:f32)->bool {
     if !draw_view_finite(origin.x) || !draw_view_finite(origin.y) {return false}
@@ -27,6 +27,12 @@ fx_projected_visible :: proc(origin:rl.Vector2,w,h,half_label:f32)->bool {
 fx_step :: proc(s:^Session,dt:f32) {
     for &f in s.fx {
         f.life=max(0,f.life-dt)
+    }
+    for &f in s.pen_fx {
+        if f.life>0 {
+            f.life=max(0,f.life-dt)
+            if f.life<=0 {f={}}
+        }
     }
 }
 fx_caption :: proc(kind:Fx_Kind)->(cstring,string) {
