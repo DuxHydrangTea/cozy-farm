@@ -29,7 +29,7 @@ Farm_Plot_Prompt :: struct {
     item:Item,
     eta:Farm_Work_ETA,
     fertilizer_saved:int,
-    regrows,save_seed:bool,
+    regrows,save_seed,companion:bool,
 }
 
 farm_plot_fertilizer :: proc(g:^Game,p:Plot)->(eta:Farm_Work_ETA,saved:int) {
@@ -61,6 +61,9 @@ farm_plot_prompt :: proc(g:^Game,index:int,item:Item)->(v:Farm_Plot_Prompt) {
             v.kind=.Seed_Season
         } else if has(g,item,1) {
             v.kind=.Plant
+            new_plot:=farm_companion_plant(g,index,v.crop)
+            v.companion=new_plot.growth>0
+            v.eta=farm_work_eta(g,crop_work_left(g,new_plot))
         } else if item==.Wheat_Seed && emergency_seed_available(g) {
             v.kind=.Recover
         } else {
@@ -98,7 +101,7 @@ farm_plot_hud_prompt :: proc(g:^Game,v:Farm_Plot_Prompt,pad_hint:bool)->cstring 
     case .Find_Chest_Seed: return "Plantable seeds are in the farmhouse chest."
     case .Seed_Locked,.Seed_Season: return crop_season_hint(v.crop,g.day,g.level)
     case .Seed_Missing: return "Out of selected seed"
-    case .Plant: return "E  Plant seed"
+    case .Plant: return "E Plant | companion starts at 10%" if v.companion else "E  Plant seed"
     case .Recover: return "E  Plant a free wheat seed"
     case .Ripe:
         if v.save_seed {return "E Harvest wheat | +1 seed"}
@@ -129,7 +132,9 @@ farm_plot_focus_prompt :: proc(g:^Game,v:Farm_Plot_Prompt)->cstring {
     case .Seed_Locked: return fmt.ctprintf("Seed requires farm level %d",crop_unlock(v.crop))
     case .Seed_Season: return "Selected seed is out of season"
     case .Seed_Missing: return "No selected seed in bag"
-    case .Plant: return fmt.ctprintf("Plant %s",item_name(crop_produce(v.crop)))
+    case .Plant:
+        if v.companion {return fmt.ctprintf("Companion +10%% | ready %s",farm_work_eta_copy(v.eta,false))}
+        return fmt.ctprintf("Plant %s",item_name(crop_produce(v.crop)))
     case .Recover: return "Plant one free starter wheat seed"
     case .Ripe:
         if v.save_seed {return "Harvest wheat and keep a seed"}
@@ -161,7 +166,9 @@ farm_plot_focus_vi :: proc(g:^Game,v:Farm_Plot_Prompt)->string {
     case .Seed_Locked: return fmt.tprintf("Hạt giống cần cấp nông trại %d",crop_unlock(v.crop))
     case .Seed_Season: return fmt.tprintf("%s đang trái vụ",chest_vi_item(v.item))
     case .Seed_Missing: return fmt.tprintf("Túi không có %s",chest_vi_item(v.item))
-    case .Plant: return fmt.tprintf("Gieo %s",chest_vi_item(v.item))
+    case .Plant:
+        if v.companion {return fmt.tprintf("Xen canh +10%% | %s",farm_work_eta_copy(v.eta,true))}
+        return fmt.tprintf("Gieo %s",chest_vi_item(v.item))
     case .Recover: return "Gieo một hạt lúa mì cứu trợ"
     case .Ripe:
         if v.save_seed {return "Thu lúa và giữ một hạt giống"}
