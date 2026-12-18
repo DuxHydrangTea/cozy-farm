@@ -142,6 +142,14 @@ compost_panel_action :: proc(s:^Session,i:int) {
     _=compost_make(&s.game,Compost_Blend(i),compost_order_count(s,i))
 }
 compost_panel_update :: proc(s:^Session) {
+    r:=compost_window()
+    clicked:=frame_mouse_pressed(.LEFT);p:=rl.GetMousePosition()
+    if rl.IsKeyPressed(.R) || pad_press(.LEFT_THUMB) ||
+        (clicked && rl.CheckCollisionPointRec(p,compost_prepared_chip(r))) {
+        s.compost_leftovers=!s.compost_leftovers
+        return
+    }
+    if s.compost_leftovers {compost_prepared_step(s,clicked,p,r);return}
     down,up:=ui_down(),ui_up()
     if down || up {
         s.compost_index=(clamp(s.compost_index,0,1)+int(down)-int(up)+2)%2
@@ -212,6 +220,8 @@ compost_panel_draw :: proc(s:^Session) {
     rl.DrawRectangleRounded(r,0.08,12,BAG_CREAM)
     vi:=s.game.vi_ui
     locale_ui_text(vi,"WORKSHOP COMPOST","Ủ PHÂN TẠI XƯỞNG",x+24,y+23,26,BAG_INK)
+    compost_prepared_draw_toggle(s,r)
+    if s.compost_leftovers {compost_prepared_draw(s,r);return}
     locale_ui_text(vi,"Turn surplus harvests into fertilizer. Keep feed for your animals.",
         "Dùng nông sản dư để ủ phân. Nhớ chừa thức ăn cho vật nuôi.",x+24,y+65,16,BAG_INK)
     for i in 0..<2 {compost_panel_render_row(s,compost_panel_row(r,i),i)}
@@ -276,6 +286,7 @@ test_comfort_panels :: proc(o:Options) {
         profile_entry_status(SETTINGS_FILE,false)==.Missing,
         "explicit options save cannot write in demo; Home/End select only and Undo restores the opening snapshot")
     test_compost_input_safety()
+    test_compost_prepared_ui()
     fmt.println("QA_TEST_PASS")
 }
 
