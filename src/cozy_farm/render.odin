@@ -551,6 +551,7 @@ art_town_scene :: proc(g: ^Game, t: f32,view:Draw_View={}) {
     art_round(710,371,198,89,0.25,rl.Fade(art_path,0.87))
     terrain_fountain_approach_draw(FOUNTAIN_POS,g.high_contrast,view)
     art_town_plaza(FOUNTAIN_POS.x,FOUNTAIN_POS.y,t,g.high_contrast,view)
+    town_bench_post_draw(g,view)
     festival_bulletin_draw(g,view)
     planters := [2]f32{742,876}
     for x in planters {
