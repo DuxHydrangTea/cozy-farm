@@ -809,7 +809,7 @@ render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock
         if festival_day(g) && fair_clock>=FESTIVAL_OPEN && fair_clock<FESTIVAL_CLOSE {festival_draw_decor(g,elapsed,view)}
     } else {
         art_farm_scene(g,elapsed,view,clean)
-        farm_chest_draw_world(g,elapsed,clean)
+        farm_chest_draw_world(g,elapsed,clean,view)
         art_farm_animals(g,elapsed,legacy_animals,view,clean)
         if !clean {art_ready_pens(g)}
     }

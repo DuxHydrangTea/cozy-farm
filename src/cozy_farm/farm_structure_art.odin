@@ -5,7 +5,7 @@ import "core:os"
 import "core:testing"
 import rl "vendor:raylib"
 
-Farm_Structure_Art :: enum {House,Workshop}
+Farm_Structure_Art :: enum {House,Workshop,Chest}
 Farm_Structure_Sprite :: struct {
     path:cstring,
     width,height:i32,
@@ -19,6 +19,8 @@ Farm_Structure_Sprite :: struct {
         {13,1,70,114},{35,113},1.1,-8},
     .Workshop={"assets/Buildings/Buildings/Unique_Buildings/Blacksmith_House/Blacksmith_House_Red.png",160,128,
         {13,1,137,121},{68.5,120},0.60,-8},
+    .Chest={"assets/Buildings/House_Decor/Chest_Anim.png",96,16,
+        {0,0,16,16},{8,15},2,7},
 }
 @(private) farm_structure_atlases:[Farm_Structure_Art]Character_Atlas
 
@@ -67,6 +69,7 @@ farm_structure_frame_valid :: proc(s:Farm_Structure_Sprite)->bool {
 farm_structure_art_headless_test :: proc(t:^testing.T) {
     for meta in FARM_STRUCTURE_ART {testing.expect(t,farm_structure_frame_valid(meta))}
     test_farm_workshop_sprite_access(t)
+    test_farm_chest_sprite_access(t)
     p:=BED_POS
     r:=farm_structure_bounds(.House,p)
     testing.expect(t,r.x>=p.x-40 && r.x+r.width<=p.x+40 &&
@@ -99,4 +102,23 @@ test_farm_workshop_sprite_access :: proc(t:^testing.T) {
         world_blocks(.Farm,g.player,p+{0,-25}))
     _=interact(&g,{kind=.Process})
     testing.expect(t,g.panel==.Processor && g.player==p+{0,36})
+}
+
+test_farm_chest_sprite_access :: proc(t:^testing.T) {
+    p:=FARM_CHEST_POS
+    rect:=farm_structure_bounds(.Chest,p)
+    testing.expect(t,FARM_STRUCTURE_ART[.Chest].source=={0,0,16,16} &&
+        rect=={p.x-16,p.y-23,32,32} && !farm_structure_draw(.Chest,p,true,{}))
+    g:=new_game()
+    g.player=p+{FARM_CHEST_RADIUS,0}
+    testing.expect(t,farm_chest_near(&g))
+    g.player.x+=0.1
+    testing.expect(t,!farm_chest_near(&g))
+    g.player=p
+    g.stash[.Wheat]=2
+    before:=g
+    testing.expect(t,farm_chest_near(&g) && walk_route_open(.Farm,p) &&
+        walk_route_segment_clear(.Farm,BED_POS+{0,12},p) && g==before)
+    g.area=.Town
+    testing.expect(t,!farm_chest_near(&g))
 }
