@@ -57,6 +57,7 @@ test_game :: proc() {
     test_storage()
     test_chest_guide()
     test_walk_route()
+    test_grid_progress_regression()
     test_walk_route_transient()
     test_route_market()
     test_order_farm_choice()
