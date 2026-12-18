@@ -41,14 +41,17 @@ npc_character_pose :: proc(g:^Game,index:int)->NPC_Character_Pose {
     talking:=g.panel==.NPC && g.npc_selected==index
     stationary:=festival_active(g)
     facing:=Avatar_Dir.South
+    motion:rl.Vector2
     if talking {
         facing=npc_character_facing(g.player-npc_position(g,index))
     } else if !stationary {
         // Sample the same path the world uses, never a camera/render delta.
         t:=max(0,g.clock)
-        facing=npc_character_facing(npc_roam_at(t+0.05,index)-npc_roam_at(t,index))
+        motion=npc_roam_at(t+0.05,index)-npc_roam_at(t,index)
+        facing=npc_character_facing(motion)
     }
-    moving:=!talking && !stationary && g.panel==.None && g.clock<DAY_LENGTH
+    moving:=!talking && !stationary && g.panel==.None && g.clock<DAY_LENGTH &&
+        distance_sq(motion,{})>0.000001
     rate:=f32(7) if moving else f32(4)
     return {facing=facing,moving=moving,column=(int(clamp(g.clock,0,DAY_LENGTH)*rate)+index)%6}
 }

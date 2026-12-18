@@ -557,9 +557,9 @@ npc_roam_at :: proc(clock:f32,index:int)->rl.Vector2 {
     // Clock-driven looping paths stay on the plaza, clear of stalls and gates.
     t := clock * 0.058 + f32(index)*1.54
     if index == 0 {
-        return {600 + 140*math.sin(t), 475 + 28*math.cos(t)}
+        return neighbor_evening_position(clock,index,{600 + 140*math.sin(t), 475 + 28*math.cos(t)})
     }
-    return {1140 + 178*math.sin(t), 508 + 38*math.cos(t)}
+    return neighbor_evening_position(clock,index,{1140 + 178*math.sin(t), 508 + 38*math.cos(t)})
 }
 
 npc_nearest :: proc(g: ^Game) -> int {
