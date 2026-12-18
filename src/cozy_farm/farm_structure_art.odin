@@ -5,7 +5,7 @@ import "core:os"
 import "core:testing"
 import rl "vendor:raylib"
 
-Farm_Structure_Art :: enum {House,Workshop,Chest,Coop,Barn,Hive}
+Farm_Structure_Art :: enum {House,Workshop,Chest,Coop,Barn,Hive,Sheep_Shelter}
 Farm_Structure_Sprite :: struct {
     path:cstring,
     width,height:i32,
@@ -27,6 +27,8 @@ Farm_Structure_Sprite :: struct {
         {13,14,102,117},{51,117},0.78,-8},
     .Hive={"assets/Animals/Bee/Bee_Hive.png",16,16,
         {3,1,11,14},{5.5,14},2.8,-11},
+    .Sheep_Shelter={"assets/Buildings/Buildings/Unique_Buildings/Shed/Shed_Green_Blue.png",96,112,
+        {13,6,70,93},{35,93},1,-8},
 }
 @(private) farm_structure_atlases:[Farm_Structure_Art]Character_Atlas
 
@@ -79,6 +81,7 @@ farm_structure_art_headless_test :: proc(t:^testing.T) {
     test_farm_coop_sprite_access(t)
     test_farm_barn_sprite_access(t)
     test_farm_hive_sprite_access(t)
+    test_sheep_shelter_access(t)
     p:=BED_POS
     r:=farm_structure_bounds(.House,p)
     testing.expect(t,r.x>=p.x-40 && r.x+r.width<=p.x+40 &&
@@ -135,6 +138,7 @@ test_farm_chest_sprite_access :: proc(t:^testing.T) {
 farm_pen_structure_draw :: proc(kind:Beast,p:rl.Vector2,contrast:bool,view:Draw_View)->bool {
     if kind==.Chicken {return farm_structure_draw(.Coop,p,contrast,view)}
     if kind==.Cow {return farm_structure_draw(.Barn,p,contrast,view)}
+    if kind==.Sheep {return farm_structure_draw(.Sheep_Shelter,p,contrast,view)}
     return false
 }
 
@@ -198,4 +202,25 @@ test_farm_hive_sprite_access :: proc(t:^testing.T) {
     testing.expect(t,farm_world_pen_readiness(&g)[.Bee].cue==.Ready)
     farm_animals(&g,.Bee,.None)
     testing.expect(t,g.inv[.Honey]==1 && g.animals[0].progress==0 && g.player==p+{0,35})
+}
+
+test_sheep_shelter_access :: proc(t:^testing.T) {
+    p:=pen_pos(.Sheep)
+    testing.expect(t,FARM_STRUCTURE_ART[.Sheep_Shelter].source=={13,6,70,93} &&
+        farm_structure_bounds(.Sheep_Shelter,p)=={p.x-35,p.y-101,70,93})
+    testing.expect(t,!farm_pen_structure_draw(.Sheep,p,true,{}) &&
+        !farm_pen_structure_draw(.Sheep,p,false,{}) &&
+        walk_route_find(.Farm,FARM_START,p).found)
+    g:=new_game()
+    g.demo_mode=true
+    g.player=p+{0,66}
+    g.level=beast_unlock(.Sheep)-1
+    testing.expect(t,g.level==2 && target_at(&g,g.player)=={.Pen,int(Beast.Sheep)})
+    farm_animals(&g,.Sheep,.None)
+    testing.expect(t,g.inv[.Wool]==0)
+    g.level=beast_unlock(.Sheep)
+    g.animals[0]={kind=.Sheep,progress=1}
+    farm_animals(&g,.Sheep,.None)
+    testing.expect(t,g.level==3 && g.inv[.Wool]==1 && g.animals[0].progress==0 &&
+        g.player==p+{0,66})
 }
