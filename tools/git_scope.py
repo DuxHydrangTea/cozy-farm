@@ -3,20 +3,24 @@ from __future__ import annotations
 
 import re
 
+from source_layout import is_odin_source
+
 
 _RELEASE_BINARY = "cozy_farm.exe"
 _RELEASE_DOCS = frozenset({"README.md", "DEVELOPMENT.md"})
+_RELEASE_METADATA = frozenset({".gitignore"})
 # Existing vetted fixtures are deliberately named. Future dedicated synthetic
 # fixtures must use the qa-fixture- prefix; mere placement in fixtures is not enough.
 _MIGRATION_FIXTURES = frozenset(f"qa-migration-v{n}.json" for n in range(1, 5))
 _SYNTHETIC_FIXTURE = re.compile(r"qa-fixture-[a-z0-9][a-z0-9_-]{0,79}\.(?:json|marker|txt)")
 _COMPONENT = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
-_SOURCE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,95}\.odin")
 _TOOL = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,95}\.py")
 _WINDOWS_DEVICE = re.compile(r"(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])", re.IGNORECASE)
 
 
 def _components(path: str) -> list[str]:
+    if path in _RELEASE_METADATA:
+        return [path]
     parts = path.split("/")
     for part in parts:
         if (
@@ -29,13 +33,11 @@ def _components(path: str) -> list[str]:
 
 
 def _allowed(parts: list[str], include_exe: bool) -> bool:
+    if is_odin_source("/".join(parts)):
+        return True
     if len(parts) == 1:
         name = parts[0]
-        return (
-            name in _RELEASE_DOCS
-            or (include_exe and name == _RELEASE_BINARY)
-            or _SOURCE.fullmatch(name) is not None
-        )
+        return name in _RELEASE_DOCS or name in _RELEASE_METADATA or (include_exe and name == _RELEASE_BINARY)
     if len(parts) == 2:
         return parts[0] == "tools" and _TOOL.fullmatch(parts[1]) is not None
     if len(parts) == 3:
@@ -92,6 +94,7 @@ def self_test() -> int:
 
     good = [
         "save.odin", "frame_native_timer.odin", "README.md", "DEVELOPMENT.md",
+        "src/cozy_farm/save.odin", "src/cozy_farm/main.odin", "odin_test_forwarders.odin", ".gitignore",
         "tools/qa.py", "tools/fixtures/qa-migration-v4.json",
         "tools/fixtures/qa-fixture-restore.marker", "tools/fixtures/qa-fixture-bounds.json",
         "tools/fixtures/qa-fixture-probe-notes.txt",
@@ -113,13 +116,15 @@ def self_test() -> int:
         "tools//qa.py", "tools/./qa.py", "tools/../qa.py", "tools/qa.py/", "tools /qa.py",
         "tools/qa*.py", "tools/qa?.py", "tools/[qa].py", "tools/qa.py.", "é.odin",
         "NUL.odin", "com1.odin", "tools/AUX.py", "tools/Lpt9.py", ".git/config",
-        ".gitignore", "license.md", "scratch/qa.py", "tools/private/qa.py",
+        ".GITIGNORE", "tools/.gitignore", ".gitattributes", "license.md", "scratch/qa.py", "tools/private/qa.py",
         "cozy-save.json", "cozy-options.json", "cozy-save.json.bak", "cozy-save.snapshot-a.json",
         "tools/fixtures/cozy-save.json", "tools/fixtures/qa-backup-save.json",
         "tools/fixtures/report.json", "tools/fixtures/qa-fixture-view.png",
         "tools/fixtures/qa-fixture-lock.marker.bak", "tools/fixtures/sub/qa-fixture-lock.marker",
         "profiles/cozy-field.json", "qa-results/run/main.odin", "dist/cozy_farm.exe",
         "screenshots/portrait.odin", "COZY_FARM.exe", "cozy_farm.exe.bak", "cozy_farm",
+        "src/other/main.odin", "src/cozy_farm/extra/main.odin", "Src/cozy_farm/main.odin",
+        "src/Cozy_Farm/main.odin", "src/cozy_farm/NUL.odin", "src/cozy_farm/cozy-save.json",
     ):
         rejected(["main.odin", path])
     return assertions

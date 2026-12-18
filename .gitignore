@@ -1,2 +1,17 @@
-dist
-qa-results
+# Local game progress and settings (never source).
+/cozy-save.json
+/cozy-save.json.bak
+/cozy-save.json.corrupt-*.json
+/cozy-save.snapshot-*.json
+/cozy-options.json
+/cozy-options.json.bak
+/.cozy-farm-*.tmp
+/profiles/
+/saves/
+/screenshots/
+
+# Local builds, QA evidence and Python cache.
+/*.exe
+/dist/
+/qa-results/
+/tools/__pycache__/

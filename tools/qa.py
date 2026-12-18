@@ -25,6 +25,7 @@ sys.dont_write_bytecode = True
 from qa_guard import (QA_LOG_LIMIT, LogBudgetExceeded, atomic_json, cap_log_evidence,
                       guarded, qa_results_directory, run_tracked_to_log, tracked_child)
 from release_provenance import candidate_snapshot
+from source_layout import NESTED_ODIN, SourceLayoutError, read_odin_sources
 from playtest_report import (
     NATIVE_IMAGES as PLAYTEST_IMAGES,
     NATIVE_STAGES as PLAYTEST_STAGES,
@@ -3061,17 +3062,34 @@ def png_fixture(width: int, height: int, color, kind: int = 0) -> bytes:
 
 
 def source_inputs() -> tuple[list[tuple[str, bytes]], str]:
-    files = [(src.name, src.read_bytes()) for src in sorted(ROOT.glob("*.odin"))]
-    if not files:
-        raise QAFailure("No Odin sources available for geometry-only check")
-    digest = hashlib.sha256()
-    for name, raw in files:
-        digest.update(name.encode("utf-8") + b"\0" + raw + b"\0")
-    return files, digest.hexdigest()
+    try:
+        return read_odin_sources(ROOT)
+    except SourceLayoutError as exc:
+        raise QAFailure(str(exc)) from exc
+
+
+# Exempt only the two intended readback modules in their old or new
+# canonical location. A second file elsewhere with the same basename is
+# not a trusted QA/capture source.
+FRAME_READBACK_SOURCES = frozenset({
+    "test_game.odin", "photo.odin", "src/cozy_farm/test_game.odin", "src/cozy_farm/photo.odin",
+})
+
+
+def source_forwarder_count(files: list[tuple[str, bytes]]) -> int | None:
+    prefix = "/".join(NESTED_ODIN) + "/"
+    if not any(name.startswith(prefix) for name, _ in files):
+        return None
+    try:
+        from check_odin_test_forwarders import verify_sources
+        return len(verify_sources(dict(files)))
+    except (ImportError, ValueError) as exc:
+        raise QAFailure(f"Root Odin test forwarding could not be verified: {exc}") from exc
 
 
 def audit_source(work: Path) -> dict:
     files, digest = source_inputs()
+    forwarders = source_forwarder_count(files)
     draw_calls = set()
     for filename, raw in files:
         # Only references to the project's Raylib aliases count; discard comments,
@@ -3088,13 +3106,15 @@ def audit_source(work: Path) -> dict:
                 if ref not in DRAW_ALLOWED:
                     raise QAFailure(f"{filename}: unsupported Raylib drawing call {ref}")
                 draw_calls.add(ref)
-            if ref == "LoadImageFromScreen" and filename in {"test_game.odin", "photo.odin"}:
+            if ref == "LoadImageFromScreen" and filename in FRAME_READBACK_SOURCES:
                 continue  # Framebuffer readback for QA or F2 export, not a loaded artwork texture.
             if ref.startswith(("Load", "UpdateTexture", "GenTexture", "GenImage", "SetShader", "SetShapesTexture", "BeginShader", "BeginTexture")):
                 raise QAFailure(f"{filename}: {ref} violates geometry-only rendering")
     if not draw_calls:
         raise QAFailure("No geometry-only drawing calls found")
     data = {"source_files": len(files), "source_sha256": digest, "draw_calls": sorted(draw_calls)}
+    if forwarders is not None:
+        data["root_test_forwarders"] = forwarders
     (work / "geometry.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     return data
 

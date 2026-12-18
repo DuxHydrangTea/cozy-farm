@@ -12,6 +12,8 @@ import subprocess
 import sys
 
 from qa_json import load_json_object
+from source_layout import (SourceLayoutError, discover_odin_paths, is_odin_source,
+                           odin_manifest_paths, odin_source_digest, read_regular_project_file)
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPORT_RECEIPT = ".candidate-origin.json"
@@ -19,7 +21,6 @@ OID = re.compile(r"([0-9a-f]{40}|[0-9a-f]{64})")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 SOURCE_ROOT_NAMES = {".gitattributes", ".gitignore", "LICENSE", "README.md", "DEVELOPMENT.md"}
 FROZEN_FIXTURES = {f"tools/fixtures/qa-migration-v{v}.json" for v in range(1, 5)}
-ODIN_PATH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,95}\.odin")
 PYTHON_PATH = re.compile(r"tools/[A-Za-z0-9_][A-Za-z0-9_-]{0,95}\.py")
 
 
@@ -29,7 +30,7 @@ class ProvenanceError(ValueError):
 
 def source_allowed(name: str) -> bool:
     return (name in SOURCE_ROOT_NAMES or name in FROZEN_FIXTURES
-            or bool(ODIN_PATH.fullmatch(name) or PYTHON_PATH.fullmatch(name)))
+            or is_odin_source(name) or bool(PYTHON_PATH.fullmatch(name)))
 
 
 def object_id(value: str, label: str = "Commit") -> str:
@@ -66,11 +67,13 @@ def commit_entries(root: Path, commit: str) -> tuple[str, dict[str, tuple[str, s
     tree = object_id(_git(root, "rev-parse", f"{commit}^{{tree}}").decode().strip(), "Tree")
     entries = {}
     excluded = []
+    tree_paths = []
     for row in _git(root, "ls-tree", "-rz", "--full-tree", commit).split(b"\0"):
         if not row:
             continue
         metadata, name = row.split(b"\t", 1)
         path = name.decode("utf-8", errors="surrogateescape")
+        tree_paths.append(path)
         mode, kind, blob = metadata.decode("ascii").split()
         if not source_allowed(path):
             excluded.append(path)
@@ -78,8 +81,9 @@ def commit_entries(root: Path, commit: str) -> tuple[str, dict[str, tuple[str, s
         if kind != "blob" or mode not in {"100644", "100755"}:
             raise ProvenanceError(f"Candidate source is not a regular tracked file: {path}")
         entries[path] = (mode, object_id(blob, "Blob"))
-    if not entries or "README.md" not in entries or not any(ODIN_PATH.fullmatch(name) for name in entries):
+    if "README.md" not in entries:
         raise ProvenanceError("Expected a committed Cozy Farm source tree and README")
+    _odin_manifest(tree_paths)
     return tree, entries, sorted(excluded)
 
 
@@ -90,15 +94,25 @@ def blob_id(raw: bytes, commit: str) -> str:
     return digest.hexdigest()
 
 
+def _odin_manifest(names) -> list[str]:
+    try:
+        return odin_manifest_paths(names)
+    except SourceLayoutError as exc:
+        raise ProvenanceError(str(exc)) from exc
+
+
 def _source_bytes(root: Path, name: str) -> bytes:
-    path = root / name
-    if path.resolve() != path or path.is_symlink() or not path.is_file():
-        raise ProvenanceError(f"Candidate source is not a canonical regular file: {name}")
-    return path.read_bytes()
+    try:
+        return read_regular_project_file(root, name)
+    except SourceLayoutError as exc:
+        raise ProvenanceError(str(exc)) from exc
 
 
 def selected_source_names(root: Path) -> tuple[list[str], list[str]]:
-    names = {p.name for p in root.glob("*.odin")}
+    try:
+        names = set(discover_odin_paths(root))
+    except SourceLayoutError as exc:
+        raise ProvenanceError(str(exc)) from exc
     names.update(p.relative_to(root).as_posix() for p in (root / "tools").glob("*.py"))
     names.update(name for name in SOURCE_ROOT_NAMES | FROZEN_FIXTURES if (root / name).exists())
     return sorted(name for name in names if source_allowed(name)), sorted(name for name in names if not source_allowed(name))
@@ -139,6 +153,7 @@ def candidate_snapshot(root: Path) -> dict:
                                              or len(ref) != len(receipt_commit) or OID.fullmatch(ref) is None
                                              for name, ref in refs.items()):
             raise ProvenanceError("Candidate export receipt lists invalid source blobs")
+        _odin_manifest(refs)
         if commit is None:
             commit = receipt_commit
             report.update(git_commit=commit, git_tree=receipt_tree, origin="source-export-diagnostic")
@@ -221,7 +236,7 @@ def export_candidate(root: Path, commit: str, destination: Path) -> dict:
 
 
 def committed_input_hashes(root: Path, commit: str, entries: dict[str, tuple[str, str]]) -> dict:
-    source = hashlib.sha256()
+    source = []
     total = hashlib.sha256()
     readme = None
     for name, (_mode, ref) in sorted(entries.items()):
@@ -231,11 +246,11 @@ def committed_input_hashes(root: Path, commit: str, entries: dict[str, tuple[str
         digest = hashlib.sha256(data).digest()
         path = name.encode("ascii") + b"\0"
         total.update(path + digest)
-        if ODIN_PATH.fullmatch(name):
-            source.update(path + data + b"\0")
+        if is_odin_source(name):
+            source.append((name, data))
         if name == "README.md":
             readme = digest.hex()
-    return {"odin_source_sha256": source.hexdigest(), "candidate_sha256": total.hexdigest(), "readme_sha256": readme}
+    return {"odin_source_sha256": odin_source_digest(source), "candidate_sha256": total.hexdigest(), "readme_sha256": readme}
 
 
 def require_expected_candidate(root: Path, report: dict, expected: str) -> dict:

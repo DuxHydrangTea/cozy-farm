@@ -6,6 +6,28 @@ Bản Odin + raylib chạy trên Windows, không dùng file đồ họa ngoài. 
 
 Mốc đầu tiên: build khung đã đạt. Các phần cây trồng/vật nuôi và lưu/tải đã qua kiểm thử riêng. Chưa coi là baseline hoàn tất cho đến khi cùng một bản build qua tự kiểm thử, kiểm tra lưu qua hai tiến trình, và ảnh Farm/Town ở 720p/1080p.
 
+## Source layout and compatibility
+
+- `main.odin` is the root launcher. `odin_test_forwarders.odin` keeps root
+  Odin test discovery and names. Run the existing `odin build .`,
+  `odin run .`, and `odin test .` commands from the project root.
+- `src/cozy_farm/` contains the game implementation as one Odin package.
+  Keep new Odin source inside this package instead of creating parallel
+  implementation files at the root.
+- The Python QA and packaging entry points remain in `tools/`. Geometry
+  audit, workflow checkpoints and release provenance use the same sorted,
+  repo-relative Odin names and exact bytes. Legacy flat source remains valid;
+  a mixed layout or redirected source does not qualify.
+  Use `python tools/check_odin_test_forwarders.py` to verify the named
+  root test wrappers; the nested geometry-source gate runs the same check.
+- The four immutable migration specimens remain at their exact
+  `tools/fixtures/qa-migration-v[1-4].json` paths. Player progress, settings,
+  profiles, screenshots and build outputs are not source and do not move.
+  Keep new source/asset inclusion decisions explicit in the release audit. The root
+  `.gitignore` covers local generated files without changing any historically
+  tracked entry; fixture paths remain visible to Git and release validation.
+
+
 ## Vòng 01: danh sách 20 cải tiến
 
 Các mục dưới đây là kế hoạch, không phải kết quả đã xác nhận.

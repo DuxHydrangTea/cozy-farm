@@ -116,7 +116,7 @@ Khi cập nhật mã qua Git, để nguyên `cozy-save.json` dù tệp đã đư
 | Phân bón | Tăng tốc cây đang lớn; có từ chuồng và tổ ong |
 | Bánh mì, phô mai, bánh len | Bán hoặc giao cho NPC theo yêu cầu |
 
-Có **6 ô đất ban đầu**, mở rộng qua **4 cấp** đến **36 ô đất**; tổng sức chứa tối đa **20 vật nuôi**. Tỷ lệ bón phân và thời gian lớn nằm cạnh bảng cây trồng; `PRICE_SCALE` trong `config.odin` là hệ số giá chung.
+Có **6 ô đất ban đầu**, mở rộng qua **4 cấp** đến **36 ô đất**; tổng sức chứa tối đa **20 vật nuôi**. Tỷ lệ bón phân và thời gian lớn nằm cạnh bảng cây trồng; `PRICE_SCALE` trong `src/cozy_farm/config.odin` là hệ số giá chung.
 
 Một đường đi tham khảo: hạt lúa mì giá 5 xu và lúa mì ngày đầu bán 11 xu ở hệ số mặc định. Gieo đủ sáu ô; mỗi vụ tiếp theo dùng 30 xu mua lại giống và lời khoảng 36 xu nếu giá không đổi. Sáu vụ đủ để mua gà 240 xu và giữ ít nhất một lúa mì làm thức ăn. Riêng thời gian cây lớn cộng khoảng 8 phút 24 giây ban ngày; còn có đường đi, gieo, thu hoạch và qua đêm. Dâu mùa xuân hoặc giao hàng có thể giúp mua gà sớm hơn. Giá chợ dao động theo ngày và mùa.
 
@@ -167,10 +167,11 @@ Bản đóng gói thử trong `dist/` chứa đúng file chạy từ lượt tes
 
 ## Cấu trúc và hướng mở rộng
 
-- `main.odin`, `world.odin`: cửa sổ, input, camera, cổng và chọn đối tượng.
-- `config.odin`, `data.odin`, `state.odin`, `weather.odin`: quy tắc, bảng tên, tiến trình trong bộ nhớ và dự báo.
-- `farm.odin`, `animals.odin`, `shop.odin`: cây, vật nuôi, cửa hàng, chế biến và nâng cấp.
-- `npc.odin`, `render.odin`, `save.odin`: dân làng, hình ảnh và lưu JSON.
+- `main.odin` và `odin_test_forwarders.odin` ở thư mục gốc giữ các lệnh chạy, build và test hiện có. Chạy các lệnh từ thư mục gốc, không chuyển vào thư mục mã nguồn.
+- `src/cozy_farm/main.odin`, `world.odin`: cửa sổ, điều khiển, camera và di chuyển.
+- `src/cozy_farm/config.odin`, `data.odin`, `state.odin`, `weather.odin`: quy tắc, bảng dữ liệu, tiến trình và dự báo.
+- `src/cozy_farm/farm.odin`, `animals.odin`, `shop.odin`: trồng trọt, vật nuôi, giao dịch và nâng cấp.
+- `src/cozy_farm/npc.odin`, `render.odin`, `save.odin`: dân làng, hình ảnh và lưu JSON.
 - `tools/qa.py`, `tools/package.py`: chạy kiểm thử từ tiến trình bên ngoài và đóng gói đúng file chạy đã qua QA.
 
 Hướng mở rộng sau khi vòng chơi ổn định: thời tiết ảnh hưởng mùa vụ, đơn hàng theo tuần, ghim tuyến đi trên bản đồ, nhiều hồ sơ lưu và tùy chỉnh kích cỡ giao diện.

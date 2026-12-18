@@ -20,6 +20,8 @@ from qa_guard import (BUSY_EXIT, WORKER_CUTOFF_ENV, WORKER_CUTOFF_EXIT, Busy, Sc
                       child_records, repository, utc_now)
 
 from qa_json import load_json_object
+from release_provenance import FROZEN_FIXTURES, source_allowed
+from source_layout import read_odin_sources, read_regular_project_file
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "qa-results"
@@ -67,21 +69,22 @@ def confined(path: Path, root: Path) -> Path:
 
 
 def source_snapshot(root: Path) -> dict:
-    source = sorted(root.glob("*.odin"))
-    tool_files = sorted(f for f in (root / "tools").glob("*.py"))
-    fixtures = sorted((root / "tools" / "fixtures").rglob("*"))
-    files = source + [root / "README.md"] + tool_files + [file for file in fixtures if file.is_file()]
-    must(bool(source) and bool(tool_files), "Candidate must contain Odin source and QA tools")
-    all_bytes, odin = hashlib.sha256(), hashlib.sha256()
-    for file in files:
-        resolved = confined(file, root)
-        raw = resolved.read_bytes()
-        key = file.relative_to(root).as_posix().encode("utf-8")
-        all_bytes.update(key + b"\0" + hashlib.sha256(raw).digest() + b"\0")
-        if file in source:
-            odin.update(file.name.encode("utf-8") + b"\0" + raw + b"\0")
-    return {"snapshot_sha256": all_bytes.hexdigest(), "odin_source_sha256": odin.hexdigest(),
-            "candidate_file_count": len(files), "readme_sha256": sha((root / "README.md").read_bytes())}
+    source, odin_sha = read_odin_sources(root)
+    tool_candidates = [p.relative_to(root).as_posix() for p in (root / "tools").glob("*.py")]
+    tool_names = sorted(name for name in tool_candidates if source_allowed(name))
+    fixture_names = sorted(name for name in FROZEN_FIXTURES if (root / name).exists())
+    must(bool(tool_names), "Candidate must contain Odin source and QA tools")
+    # The original group ordering and raw fixture bytes stay stable. Do not
+    # recurse into a fixtures folder that might also contain unrelated data.
+    readme = read_regular_project_file(root, "README.md")
+    files = source + [("README.md", readme)] + [
+        (name, read_regular_project_file(root, name)) for name in tool_names + fixture_names
+    ]
+    all_bytes = hashlib.sha256()
+    for name, raw in files:
+        all_bytes.update(name.encode("utf-8") + b"\0" + hashlib.sha256(raw).digest() + b"\0")
+    return {"snapshot_sha256": all_bytes.hexdigest(), "odin_source_sha256": odin_sha,
+            "candidate_file_count": len(files), "readme_sha256": sha(readme)}
 
 
 def deadline_value(text: str | None) -> datetime | None:
