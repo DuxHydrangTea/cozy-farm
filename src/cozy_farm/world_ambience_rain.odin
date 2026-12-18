@@ -56,6 +56,7 @@ rain_impact_draw :: proc(sky:Weather,elapsed:f32,town,contrast:bool,view:Draw_Vi
 world_ambience_headless_test :: proc(t:^testing.T) {
     test_farm_gate_forecast_ambience(t)
     test_pond_firefly_ambience(t)
+    test_seasonal_flower_ambience(t)
     for weather_kind in Weather {
         for index in 0..<RAIN_IMPACT_LIMIT {
             a:=rain_impact_sample(weather_kind,0,false,index)

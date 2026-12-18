@@ -793,6 +793,7 @@ render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock
         art_farm_animals(g,elapsed,legacy_animals,view,clean)
         if !clean {art_ready_pens(g)}
     }
+    seasonal_flowers_draw(g.area,g.day,g.high_contrast,view)
     hover:Target
     foot:rl.Vector2
     reachable:bool
