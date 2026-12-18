@@ -24,7 +24,7 @@ character_atlas_read :: proc(path:string)->([]byte,bool) {
     return data,err==nil
 }
 
-character_atlas_open :: proc(atlas:^Character_Atlas,path:cstring,w,h:i32)->bool {
+character_atlas_open :: proc(atlas:^Character_Atlas,path:cstring,w,h:i32,clear:=rl.Color{})->bool {
     if atlas==nil || !rl.IsWindowReady() || path==nil || w<=0 || h<=0 {return false}
     character_atlas_close(atlas)
     bytes,ok:=character_atlas_read(string(path))
@@ -35,6 +35,7 @@ character_atlas_open :: proc(atlas:^Character_Atlas,path:cstring,w,h:i32)->bool 
     if data.data==nil {return false}
     defer rl.UnloadImage(data)
     if data.width!=w || data.height!=h {return false}
+    if clear.a!=0 {rl.ImageColorReplace(&data,clear,{0,0,0,0})}
     texture:=rl.LoadTextureFromImage(data)
     if texture.id==0 {return false}
     rl.SetTextureFilter(texture,.POINT)

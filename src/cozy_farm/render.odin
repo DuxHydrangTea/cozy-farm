@@ -384,7 +384,7 @@ art_locked :: proc(x, y: f32) {
     art_line(x+2,y-6,x+2,y-1,1.3,art_gold)
 }
 
-art_pen :: proc(x, y: f32, kind: Beast, unlocked: bool, t: f32, contrast:=false,vi:=false,clean:=false) {
+art_pen :: proc(x, y: f32, kind: Beast, unlocked: bool, t: f32, contrast:=false,vi:=false,clean:=false,view:Draw_View={}) {
     sign:Farm_World_Sign
     switch kind {
     case .Chicken: sign=.Hens
@@ -401,7 +401,7 @@ art_pen :: proc(x, y: f32, kind: Beast, unlocked: bool, t: f32, contrast:=false,
     art_fence(x-81,y+79,x-35,y+79)
     art_fence(x+35,y+79,x+81,y+79)
     if kind == .Duck {
-        art_pond(x,y+3,t)
+        if !terrain_pond_shore_draw({x,y+3},contrast,view) {art_pond(x,y+3,t)}
     } else {
         tint := art_clay
         if kind == .Cow { tint = art_umber }
@@ -481,7 +481,7 @@ art_farm_scene :: proc(g: ^Game, t: f32, view:Draw_View={},clean:=false) {
     for raw in 1..=4 {
         beast := Beast(raw)
         p := pen_pos(beast)
-        art_pen(p.x,p.y,beast,g.level>=beast_unlock(beast),t,g.high_contrast,g.vi_ui,clean)
+        art_pen(p.x,p.y,beast,g.level>=beast_unlock(beast),t,g.high_contrast,g.vi_ui,clean,view)
     }
     art_mill(BED_POS.x,BED_POS.y,art_clay,nil)
     farm_world_sign(.Farmhouse,BED_POS.x,BED_POS.y+5,g.vi_ui,g.high_contrast)
