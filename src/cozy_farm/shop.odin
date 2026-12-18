@@ -292,7 +292,7 @@ Trade_Menu :: struct {
     rows: [len(ITEM_NAMES)]Trade_Row,
     count: int,
 }
-Trade_Row_Kind :: enum { None, Item, Beast, Upgrade, Unlock_Preview, Recipe_Preview, Special, Alternate_Recipe, Courier_Deed }
+Trade_Row_Kind :: enum { None, Item, Beast, Upgrade, Unlock_Preview, Recipe_Preview, Special, Alternate_Recipe, Courier_Deed, Market_Supply }
 Trade_Row_Key :: struct { kind: Trade_Row_Kind, item: Item, beast: Beast, level: int }
 Trade_Receipt_Kind :: enum {None, Buy, Sell, Stock, Craft, Upgrade, Barter, Seed_Bundle, Buyback}
 Trade_Receipt :: struct {
@@ -672,6 +672,10 @@ trade_menu :: proc(g:^Game,want:=1,filter:=Trade_Market_Filter.All,surplus_only:
     case .Market:
         m.title="Harvest Exchange"; m.flavor="Nell: Today's prices are posted below."
         trade_sale_rows(g,&m,want,filter,surplus_only)
+        if filter==.All {
+            offer:=market_supply_offer(g)
+            if offer.item!=.None {trade_push(&m,market_supply_row(offer))}
+        }
     case .Tools:
         m.title="Land Office"; m.flavor="Ellis: A larger farm takes good work, not just coins."
         if g.level>=0 && g.level<len(TRADE_UPGRADES) {
@@ -778,7 +782,8 @@ trade_row_key :: proc(panel:Panel,menu:^Trade_Menu,index,level:int) -> Trade_Row
     case .Tools: return {kind=.Courier_Deed if row.item!=.None else (.Upgrade if index==0 else .Unlock_Preview),item=row.item,level=level}
     case .Recipes: return {kind=.Special if index==0 else .Recipe_Preview,item=row.item}
     case .Processor: return {kind=.Alternate_Recipe if row.variant!=.Standard else .Item,item=row.item}
-    case .Seeds,.Market: return {kind=.Item,item=row.item}
+    case .Market: return {kind=.Market_Supply if row.item==.None else .Item,item=row.item}
+    case .Seeds: return {kind=.Item,item=row.item}
     }
     return {}
 }
@@ -856,6 +861,12 @@ trade_activate_receipt :: proc(g:^Game,row:Trade_Row) -> Trade_Receipt {
         r.stock=beast_count(g,row.beast)
         r.blocked_species=missing
     case .Market:
+        if row.item==.None {
+            o:=market_supply_offer(g)
+            if row.count!=1 || !market_supply_buy(g) {return {}}
+            r.kind=.Buy;r.item=o.item;r.stock=g.inv[o.item];r.total=-o.price;r.unit=o.price
+            return r
+        }
         if !sell(g,row.item,row.count) { return {} }
         r.kind=.Sell
     case .Tools:
@@ -909,7 +920,7 @@ trade_dispatch :: proc(g:^Game,view:^Trade_View,menu:^Trade_Menu,shown,want:int,
     view.buyback.armed=false
     trade_focus_select(view,menu,target,g.level)
     row:=menu.rows[target]
-    if g.panel==.Market && view.surplus_only && row.count>market_surplus_count(g,row.item) {
+    if g.panel==.Market && view.surplus_only && row.item!=.None && row.count>market_surplus_count(g,row.item) {
         view.refusal=MARKET_SURPLUS_EMPTY
         return
     }
@@ -1023,7 +1034,7 @@ shop_update :: proc(g:^Game) -> (receipt:Trade_Receipt) {
     return trade_dispatch(g,&trade_view,&m,shown,want,click,enter_pressed,enter_down,mouse_row)
 }
 
-trade_draw_row :: proc(row:Trade_Row,r:rl.Rectangle,focused:bool,barter_vi:bool,wheat:int,bundle:Seed_Bundle_Offer,deed:Courier_Deed,vi:bool) {
+trade_draw_row :: proc(row:Trade_Row,r:rl.Rectangle,focused:bool,barter_vi:bool,wheat:int,bundle:Seed_Bundle_Offer,deed:Courier_Deed,supply:Market_Supply_Offer,vi:bool) {
     hot:=rl.CheckCollisionPointRec(rl.GetMousePosition(),r)
     color:=rl.Color{231,219,186,255}
     if (hot || focused) && row.reason=="" { color={227,207,151,255} }
@@ -1037,6 +1048,14 @@ trade_draw_row :: proc(row:Trade_Row,r:rl.Rectangle,focused:bool,barter_vi:bool,
             "Có thể dùng hàng định giao" if row.alert!=nil else "Gieo đúng mùa")
         field_draft_text(true,"",detail,rails.left,r.y+28,f32(rails.detail),14,TRADE_INK)
         action:=fmt.tprintf("Giữ %d",row.count) if row.reason=="" else trade_refusal_vi(row.reason)
+        field_draft_text(true,"",action,rails.right-f32(rails.action),r.y+7,f32(rails.action),14,TRADE_PINE)
+        return
+    }
+    if vi && supply.item!=.None {
+        title:=fmt.tprintf("Nguyên liệu hôm nay: %s",chest_vi_item(supply.item))
+        field_draft_text(true,"",title,rails.left,r.y+7,f32(rails.title),17,TRADE_INK)
+        field_draft_text(true,"","Mỗi ngày mua tối đa một món",rails.left,r.y+28,f32(rails.detail),14,TRADE_INK)
+        action:=fmt.tprintf("Mua 1 | %d xu",supply.price) if row.reason=="" else trade_refusal_vi(row.reason)
         field_draft_text(true,"",action,rails.right-f32(rails.action),r.y+7,f32(rails.action),14,TRADE_PINE)
         return
     }
@@ -1220,7 +1239,8 @@ shop_draw :: proc(g:^Game) {
         row.detail=trade_device_detail(row.detail,use_pad)
         trade_draw_row(row,trade_row_rect(r,i),focused,g.vi_ui && g.panel==.Seeds && row.item==.Wheat,g.inv[.Wheat],
             seed_bundle_offer(g) if g.vi_ui && g.panel==.Seeds && row.item==.None else Seed_Bundle_Offer{},
-            courier_deed_quote(g) if g.vi_ui && g.panel==.Tools && row.item!=.None else Courier_Deed{},g.vi_ui)
+            courier_deed_quote(g) if g.vi_ui && g.panel==.Tools && row.item!=.None else Courier_Deed{},
+            market_supply_offer(g) if g.vi_ui && g.panel==.Market && row.item==.None else Market_Supply_Offer{},g.vi_ui)
     }
     if m.count==0 {
         empty:cstring="No produce to sell. Harvest something first."
@@ -1743,6 +1763,7 @@ trade_tests :: proc() {
     test_market_buyback()
     test_courier_deed()
     test_paired_workshop()
+    test_market_supply()
     test_seed_barter()
     test_seed_bundle()
     trade_receipt_tests()

@@ -55,9 +55,9 @@ test_save_review_projection :: proc() {
     defer delete(current)
     test_require(status == .OK && save_review_project(&g) == wanted, "current projection counts mixed stocks, planted plots, housed animals and last order exactly")
     stamp := progress_stamp(current)
-    v5 := inspect_save_payload(current)
-    test_require(v5.health == .Valid_V5 && v5.detail == wanted && v5.signature == stamp && !v5.restorable,
-        "validated V5 probe shows all metrics from its original input and preserves stamp")
+    current_entry := inspect_save_payload(current)
+    test_require(current_entry.health == .Valid_V6 && current_entry.detail == wanted && current_entry.signature == stamp && !current_entry.restorable,
+        "validated V6 probe shows all metrics from its original input and preserves stamp")
 
     fresh := new_game()
     open := save_review_project(&fresh)
@@ -81,11 +81,11 @@ test_save_review_projection :: proc() {
         valid = true, day = 3, level = 2, coins = 81, planted = 1, animals = 1, bag_total = 9, claim_day = 3,
     }), "legacy probe keeps disk version and real metrics, with migrated empty chest")
 
-    pair := combine_save_health(v5, v4, stamp)
-    test_require(pair.primary == .Valid_V5 && pair.primary_detail == wanted && pair.backup == .Valid_V4 &&
+    pair := combine_save_health(current_entry, v4, stamp)
+    test_require(pair.primary == .Valid_V6 && pair.primary_detail == wanted && pair.backup == .Valid_V4 &&
         pair.backup_detail == v4.detail && pair.comparable && !pair.conflict && !pair.can_restore,
         "review separates current primary and older backup, preserving healthy-primary protection")
-    changed := combine_save_health(v4, v5, stamp)
+    changed := combine_save_health(v4, current_entry, stamp)
     test_require(changed.conflict && changed.comparable && changed.primary_detail == v4.detail &&
         changed.backup_detail == wanted && !changed.can_restore, "different raw bytes flag conflict without granting restore of a healthy primary")
 
@@ -95,7 +95,7 @@ test_save_review_projection :: proc() {
     malformed := inspect_save_payload(transmute([]byte)bad)
     test_require(malformed.health == .Malformed && malformed.restorable && malformed.detail == invalid,
         "well-formed JSON with a bad field never exposes partial decoded values")
-    later := "{\"version\":6,\"farm\":{\"day\":1,\"coins\":999}}"
+    later := "{\"version\":7,\"farm\":{\"day\":1,\"coins\":999}}"
     unsupported := inspect_save_payload(transmute([]byte)later)
     test_require(unsupported.health == .Unsupported && !unsupported.restorable && unsupported.detail == invalid,
         "unsupported version never exposes speculative counts or changes the restore policy")
@@ -117,6 +117,6 @@ test_save_review_projection :: proc() {
     defer delete(after)
     test_require(later_status == .OK && string(current) == string(after) && stamp == progress_stamp(current) &&
         g.save_profile == "projection-fixture" && g.save_token.digest == 200 && g.vi_ui,
-        "build and inspection leave V5 bytes and unrelated runtime fields untouched")
+        "build and inspection leave V6 bytes and unrelated runtime fields untouched")
     fmt.println("QA_TEST_PASS")
 }

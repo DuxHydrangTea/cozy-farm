@@ -170,16 +170,16 @@ test_save_health :: proc() {
     test_require(legacy_err == nil && os.write_entire_file(path, v1) == nil, "create isolated V1 health fixture")
     session := progress_stamp(v1)
     g := new_game()
-    test_require(save_game(&g, backup) == .OK, "create isolated V5 backup for health fixture")
+    test_require(save_game(&g, backup) == .OK, "create isolated V6 backup for health fixture")
     check = inspect_save_health(path, session)
-    test_require(check == {primary = .Valid_V1, backup = .Valid_V5, comparable = true, primary_detail=QA_LEGACY_HEALTH_DETAIL, backup_detail={valid=true,day=1,coins=24,bag_total=6}}, "health distinguishes valid V1 and V5, unchanged stamp")
+    test_require(check == {primary = .Valid_V1, backup = .Valid_V6, comparable = true, primary_detail=QA_LEGACY_HEALTH_DETAIL, backup_detail={valid=true,day=1,coins=24,bag_total=6}}, "health distinguishes valid V1 and V6, unchanged stamp")
     test_require(inspect_save_health(path, absent).conflict, "an external first save differs from known absence")
     test_require(read_same_save_health(path, v1), "inspecting V1 leaves the original bytes exactly unchanged")
 
     g.coins = 201
     test_require(save_game(&g, path) == .OK, "simulate a second window migrating the V1 file")
     check = inspect_save_health(path, session)
-    test_require(check == {primary = .Valid_V5, backup = .Valid_V1, comparable = true, conflict = true, primary_detail={valid=true,day=1,coins=201,bag_total=6}, backup_detail=QA_LEGACY_HEALTH_DETAIL}, "health reports a changed primary and readable rotated V1 backup")
+    test_require(check == {primary = .Valid_V6, backup = .Valid_V1, comparable = true, conflict = true, primary_detail={valid=true,day=1,coins=201,bag_total=6}, backup_detail=QA_LEGACY_HEALTH_DETAIL}, "health reports a changed primary and readable rotated V1 backup")
     test_require(read_same_save_health(backup, v1), "inspection leaves rotated V1 backup bytes unchanged")
     test_save_health_unreadable(path, session)
 }

@@ -2,7 +2,7 @@ package cozy_farm_runtime
 import rl "vendor:raylib"
 
 Game :: struct {
-    order_claim_day:int,
+    order_claim_day,market_supply_day:int,
     save_profile:string,
     bar_custom:bool,
     bar_layout:[9]Item,

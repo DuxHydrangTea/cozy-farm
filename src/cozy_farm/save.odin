@@ -9,13 +9,14 @@ import "core:strconv"
 
 Save_Status :: enum { OK, Missing, Invalid, Unsupported_Version, Protected, IO_Error, Busy }
 
-SAVE_VERSION :: 5
+SAVE_VERSION :: 6
 SAVE_MAX_BYTES :: 128 * 1024
 SAVE_MAX_DEPTH :: 16
 
 // Keep runtime UI state out of the persisted schema. Bump the version when changing the layout.
 Save_Data :: struct {
     order_claim_day: int,
+    market_supply_day: int,
     day, level, coins, slot: int,
     clock: f32,
     player: [2]f32,
@@ -59,7 +60,7 @@ export_save_snapshot :: proc(g: ^Game, primary_path: string, written: ^Progress_
 save_payload :: proc(g: ^Game) -> ([]byte, Save_Status) {
     if !save_validate(g) { return nil, .Invalid }
     snapshot := Save_Envelope{version = SAVE_VERSION, farm = {
-        day = g.day, level = g.level, coins = g.coins, slot = g.slot, order_claim_day = g.order_claim_day,
+        day = g.day, level = g.level, coins = g.coins, slot = g.slot, order_claim_day = g.order_claim_day, market_supply_day = g.market_supply_day,
         clock = g.clock, player = {g.player.x, g.player.y}, area = g.area, inv = g.inv, stash = g.stash,
         plots = g.plots, animals = g.animals, quests = g.quests,
     }}
@@ -88,6 +89,7 @@ save_apply :: proc(g: ^Game, payload: []byte) -> Save_Status {
     candidate := g^
     candidate.day, candidate.level, candidate.coins, candidate.slot = s.day, s.level, s.coins, s.slot
     candidate.order_claim_day = s.order_claim_day
+    candidate.market_supply_day = s.market_supply_day
     candidate.clock = s.clock
     candidate.player = {s.player[0], s.player[1]}
     candidate.area, candidate.inv, candidate.stash = s.area, s.inv, s.stash
@@ -356,6 +358,7 @@ save_decode :: proc(data: []byte, out: ^Save_Envelope) -> Save_Status {
     if version == 2 {return save_decode_v2(data,actual,out)}
     if version == 3 {return save_decode_v3(data,actual,out)}
     if version == 4 {return save_decode_v4(data,actual,out)}
+    if version == 5 {return save_decode_v5(data,actual,out)}
     if version != SAVE_VERSION { return .Unsupported_Version }
 
     schema, marshal_err := json.marshal(Save_Envelope{}, {spec = .JSON})
@@ -368,6 +371,7 @@ save_decode :: proc(data: []byte, out: ^Save_Envelope) -> Save_Status {
 
 save_validate :: proc(g: ^Game) -> bool {
     if g.order_claim_day < 0 || g.order_claim_day > g.day { return false }
+    if g.market_supply_day < 0 || g.market_supply_day > g.day { return false }
     if !playable_day(g.day) || g.level < 0 || g.level > 4 { return false }
     if g.coins < 0 || g.coins > 1_000_000_000 || g.slot < 0 || g.slot > 8 { return false }
     if !(g.clock >= 0 && g.clock <= DAY_LENGTH) { return false }

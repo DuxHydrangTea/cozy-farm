@@ -37,7 +37,7 @@ test_studio_weather_transient :: proc() {
     defer delete(before)
     test_require(encoded == .OK && accepted && weather(g.day) == .Flurries &&
         s.game.save_token.known && s.settings_token.known,
-        "studio weather fixture has real winter weather, active orders, both stamps and V5 bytes")
+        "studio weather fixture has real winter weather, active orders, both stamps and V6 bytes")
 
     studio_weather_cycle(&s, max(int))
     studio_weather_cycle(&s, min(int))
@@ -81,14 +81,14 @@ test_studio_weather_transient :: proc() {
     fresh := Session{game = new_game()}
     test_require(save_apply(&fresh.game, before) == .OK && !fresh.studio.active && fresh.studio.sky == .Live &&
         weather(fresh.game.day) == .Flurries && fresh.game.quests == g.quests && studio_weather_payload_same(&fresh.game, before),
-        "V5 replay derives gameplay weather from day and cannot replay a Studio preview")
+        "V6 replay derives gameplay weather from day and cannot replay a Studio preview")
 
-    injected, owned := strings.replace_all(string(before), "\"version\": 5",
-        "\"version\": 5, \"studio_weather\": \"Rain\"")
+    injected, owned := strings.replace_all(string(before), "\"version\": 6",
+        "\"version\": 6, \"studio_weather\": \"Rain\"")
     defer if owned { delete(injected) }
     test_require(owned && save_apply(&fresh.game, transmute([]byte)injected) == .Invalid &&
         weather(fresh.game.day) == .Flurries && studio_weather_payload_same(&fresh.game, before),
-        "strict V5 rejects a forged Studio weather key without changing the destination")
+        "strict V6 rejects a forged Studio weather key without changing the destination")
 }
 
 studio_weather_transient_equal :: proc(s, baseline: ^Session, expected: []byte) -> bool {

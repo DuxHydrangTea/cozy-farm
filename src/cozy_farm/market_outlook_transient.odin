@@ -48,7 +48,7 @@ test_market_outlook_transient :: proc() {
     market := trade_view
     before, status := save_payload(&s.game)
     defer delete(before)
-    test_require(status == .OK, "market outlook fixture serializes valid V5 progress before any preview command")
+    test_require(status == .OK, "market outlook fixture serializes valid V6 progress before any preview command")
 
     market_outlook_cycle(&s, 1)
     market_outlook_close(&s)
@@ -74,7 +74,7 @@ test_market_outlook_transient :: proc() {
         "opening an already visible outlook or cycling zero does not change the preview")
     market_outlook_cycle(&s, -1)
     test_require(s.outlook_item == first && market_outlook_transient_unchanged(&s, &reference, market, before),
-        "a reverse step returns to the starting item with identical economy, focus, and V5 bytes")
+        "a reverse step returns to the starting item with identical economy, focus, and V6 bytes")
 
     market_outlook_cycle(&s, 1)
     market_outlook_close(&s)
@@ -92,12 +92,12 @@ test_market_outlook_transient :: proc() {
     test_require(applied == .OK && reloaded.game.panel == .None && reloaded.outlook_item == .None &&
         reloaded.game.coins == g.coins && reloaded.game.inv == g.inv && reloaded.game.slot == g.slot &&
         market_outlook_transient_payload_equal(&reloaded.game, before),
-        "V5 replay preserves actual sale results but cannot restore the preview panel or selection")
-    forged, owned := strings.replace_all(string(before), "\"version\": 5", "\"version\": 5, \"outlook_item\": 18")
+        "V6 replay preserves actual sale results but cannot restore the preview panel or selection")
+    forged, owned := strings.replace_all(string(before), "\"version\": 6", "\"version\": 6, \"outlook_item\": 18")
     defer if owned { delete(forged) }
     test_require(owned && save_apply(&reloaded.game, transmute([]byte)forged) == .Invalid &&
         market_outlook_transient_payload_equal(&reloaded.game, before),
-        "strict V5 rejects an injected outlook field without changing the destination")
+        "strict V6 rejects an injected outlook field without changing the destination")
 }
 
 market_outlook_transient_unchanged :: proc(s, reference: ^Session, market: Trade_View, expected: []byte) -> bool {

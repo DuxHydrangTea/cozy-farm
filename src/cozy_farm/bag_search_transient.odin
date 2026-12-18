@@ -59,7 +59,7 @@ test_bag_search_transient :: proc() {
     bag_search_open(&s)
     test_require(s.game.panel == .Bag_Search && s.bag_focus == .Berry && s.bag_query.count == 0 &&
         s.bag_search_index == 0 && bag_search_transient_unchanged(&s, &original, market, payload),
-        "opening from Bag clears stale query/index without affecting focus, hotbar, chest or V5")
+        "opening from Bag clears stale query/index without affecting focus, hotbar, chest or V6")
 
     typed := bag_search_transient_type(&s, "MoOn pLuM sEeD")
     list := bag_search_list(&s.game, bag_search_value(&s.bag_query))
@@ -102,13 +102,13 @@ test_bag_search_transient :: proc() {
     test_require(save_apply(&fresh.game, payload) == .OK && fresh.bag_focus == .None && fresh.game.panel == .None &&
         fresh.bag_query.count == 0 && fresh.bag_search_index == 0 && fresh.game.stash == g.stash &&
         fresh.game.inv == g.inv && fresh.game.slot == g.slot && bag_search_payload_same(&fresh.game, payload),
-        "fresh V5 round-trip can restore stocks and equipped slot, but not a pending or applied search")
-    forged, owned := strings.replace_all(string(payload), "\"version\": 5",
-        "\"version\": 5, \"bag_query\": {\"count\": 3}, \"bag_search_index\": 0")
+        "fresh V6 round-trip can restore stocks and equipped slot, but not a pending or applied search")
+    forged, owned := strings.replace_all(string(payload), "\"version\": 6",
+        "\"version\": 6, \"bag_query\": {\"count\": 3}, \"bag_search_index\": 0")
     defer if owned { delete(forged) }
     test_require(owned && save_apply(&fresh.game, transmute([]byte)forged) == .Invalid &&
         bag_search_payload_same(&fresh.game, payload),
-        "strict V5 rejects a forged Bag search state without changing the destination")
+        "strict V6 rejects a forged Bag search state without changing the destination")
 }
 
 bag_search_transient_type :: proc(s: ^Session, input: string) -> bool {

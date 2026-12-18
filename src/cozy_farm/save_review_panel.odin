@@ -48,7 +48,7 @@ save_review_vi_copy :: proc(h: Save_Health_Summary, demo: bool) -> (top, bottom:
         case .Malformed: top = "Tệp chính không hợp lệ nên không hiện số liệu."
         case .Unsupported: top = "Phiên bản tệp chính chưa được hỗ trợ."
         case .Unavailable: top = "Không kiểm tra được tệp chính."
-        case .Valid_V1, .Valid_V2, .Valid_V3, .Valid_V4, .Valid_V5: top = ""
+        case .Valid_V1, .Valid_V2, .Valid_V3, .Valid_V4, .Valid_V5, .Valid_V6: top = ""
         }
     }
     if h.can_restore && save_health_usable(h.backup) && (h.primary == .Missing || h.primary == .Malformed) {
@@ -59,7 +59,7 @@ save_review_vi_copy :: proc(h: Save_Health_Summary, demo: bool) -> (top, bottom:
     case .Malformed: bottom = "Bản dự phòng không hợp lệ; không thể dùng để khôi phục."
     case .Unsupported: bottom = "Chưa hỗ trợ phiên bản của bản dự phòng."
     case .Unavailable: bottom = "Không kiểm tra được bản dự phòng."
-    case .Valid_V1, .Valid_V2, .Valid_V3, .Valid_V4, .Valid_V5:
+    case .Valid_V1, .Valid_V2, .Valid_V3, .Valid_V4, .Valid_V5, .Valid_V6:
         bottom = "Đọc được bản dự phòng, nhưng hiện chưa thể khôi phục."
     }
     return

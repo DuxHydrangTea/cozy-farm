@@ -62,7 +62,7 @@ test_render_parity_transient :: proc() {
     prefs := options_from_session(&s)
     test_require(status == .OK && assigned && accepted && receipt.kind == .Sell && s.journey.count == 2 &&
         visible && mark == pen_pos(.Cow) && s.game.save_token.bytes == len(payload),
-        "render parity fixture has an active quest, real sale and ledger, marked pen and fingerprinted V5")
+        "render parity fixture has an active quest, real sale and ledger, marked pen and fingerprinted V6")
 
     a := render_animal_places(&s.game, 0)
     b := render_animal_places(&s.game, 13.25)
@@ -93,7 +93,7 @@ test_render_parity_transient :: proc() {
     }
     test_require(all_stable && s.game.clock == original.game.clock && s.elapsed == original.elapsed &&
         weather(s.game.day) == actual_weather && s.game.save_token == progress_stamp(payload),
-        "successive position passes preserve exact V5, live game and elapsed clocks, weather and progress stamp")
+        "successive position passes preserve exact V6, live game and elapsed clocks, weather and progress stamp")
     test_require(marks_stable && trade_view == market && s.journey == original.journey &&
         s.settings_token == original.settings_token && options_from_session(&s) == prefs,
         "the render pass leaves marked pen, path cache, actual receipt, ledger and independent options untouched")
@@ -102,13 +102,13 @@ test_render_parity_transient :: proc() {
     test_require(save_apply(&fresh.game, payload) == .OK && fresh.game.animals == original.game.animals &&
         fresh.game.quests == original.game.quests && fresh.game.guide.pin == .None &&
         render_parity_payload_same(&fresh.game, payload),
-        "V5 reopens only actual livestock and quest progress, never viewport scratch or session markers")
-    forged, owned := strings.replace_all(string(payload), "\"version\": 5",
-        "\"version\": 5, \"render_animal_places\": [[0,0]]")
+        "V6 reopens only actual livestock and quest progress, never viewport scratch or session markers")
+    forged, owned := strings.replace_all(string(payload), "\"version\": 6",
+        "\"version\": 6, \"render_animal_places\": [[0,0]]")
     defer if owned { delete(forged) }
     test_require(owned && save_apply(&fresh.game, transmute([]byte)forged) == .Invalid &&
         render_parity_payload_same(&fresh.game, payload),
-        "strict V5 refuses injected animal render scratch without changing the opened progress")
+        "strict V6 refuses injected animal render scratch without changing the opened progress")
 }
 
 render_parity_payload_same :: proc(g: ^Game, expected: []byte) -> bool {

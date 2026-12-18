@@ -828,8 +828,8 @@ def persistence_case(executable: Path, work: Path, timeout: float) -> dict:
         farm = document.get("farm")
         if not isinstance(farm, dict) or (
             document.get("version"), farm.get("day"), farm.get("clock"), farm.get("coins")
-        ) != (5, 3, 512, 303):
-            raise QAFailure("Persistence did not round-trip the exact isolated V5 fixture")
+        ) != (6, 3, 512, 303) or farm.get("market_supply_day") != 0:
+            raise QAFailure("Persistence did not round-trip the exact isolated V6 fixture")
         if prior is not None and raw != prior:
             raise QAFailure("Fresh persistence reader changed the synthetic fixture bytes")
         prior = raw
@@ -1123,6 +1123,8 @@ def migrate_v2_case(executable: Path, work: Path, timeout: float, *, save_schema
         raise QAFailure("A V2 save must upgrade with an unclaimed courier day")
     if save_schema >= 5:
         verify_stash(farm, {})
+    if save_schema >= 6 and farm.get("market_supply_day") != 0:
+        raise QAFailure("A migrated V2 save must start with an unused supply day")
     goods = {"Berry_Tart": 7, "Sunflower_Crunch": 8, "Moon_Preserve": 9,
              "Moon_Plum": 3, "Egg": 11, "Wheat_Seed": 5}
     if any(farm.get("inv", {}).get(name) != value for name, value in goods.items()):
@@ -1237,6 +1239,8 @@ def profile_case(executable: Path, work: Path, name: str, timeout: float, *, sav
             raise QAFailure(f"Named progress state mismatch in {f.name}: {stamp}")
         if save_schema >= 5:
             verify_stash(farm, {})
+        if save_schema >= 6 and farm.get("market_supply_day") != 0:
+            raise QAFailure("A fresh profile must start with an unused supply day")
         return raw
 
     step("alpha-close", "--test-profile-close", "--profile=alpha", min_passes=5)
@@ -1406,6 +1410,10 @@ def migrate_v3_case(executable: Path, work: Path, timeout: float, *, save_schema
     if save_schema >= 5:
         verify_stash(upgraded_farm, {})
         upgraded_farm = {k: v for k, v in upgraded_farm.items() if k != "stash"}
+    if save_schema >= 6:
+        if upgraded_farm.get("market_supply_day") != 0:
+            raise QAFailure("A migrated V3 save must start with an unused supply day")
+        upgraded_farm = {k: v for k, v in upgraded_farm.items() if k != "market_supply_day"}
     if upgraded.get("version") != save_schema or type(claim) is not int or claim != 3 or upgraded_farm != dict(farm, order_claim_day=3):
         raise QAFailure(f"V{save_schema} transition did not preserve existing progress and add the expected claim")
     return dict(details, target_schema=save_schema, order_claim_day=3, v3_backup_byte_identical=True,
@@ -1561,26 +1569,27 @@ def migrate_v4_case(executable: Path, work: Path, timeout: float) -> dict:
         if not generated:
             generated = observed
         elif generated != observed:
-            raise QAFailure("Reloading V5 and named test profiles modified previously written bytes")
+            raise QAFailure("Reloading V6 and named test profiles modified previously written bytes")
     if {p.name for p in work.iterdir()} != {primary.name, backup.name, profiles.name, "write.log", "read.log"}:
         raise QAFailure("V4 migration created an unexpected primary or profile directory")
     if generated[backup] != fixture:
-        raise QAFailure("First explicit V5 save did not keep exact V4 bytes in its backup")
+        raise QAFailure("First explicit V6 save did not keep exact V4 bytes in its backup")
     result = json.loads(generated[primary])
     farm = result.get("farm", {})
     expected = dict(earlier, inv=dict(earlier["inv"], Egg=999))
     stash = verify_stash(farm, expected_stock)
-    if result.get("version") != 5 or {k: v for k, v in farm.items() if k != "stash"} != expected:
-        raise QAFailure("V5 upgrade failed to preserve all earlier fields apart from the selected QA bag fill")
+    if (result.get("version") != 6 or farm.get("market_supply_day") != 0 or
+            {k: v for k, v in farm.items() if k not in {"stash", "market_supply_day"}} != expected):
+        raise QAFailure("V6 upgrade failed to preserve all earlier fields apart from the selected QA bag fill")
     full_profile, empty_profile = (json.loads(generated[p]) for p in (full, empty))
-    if full_profile.get("version") != 5 or empty_profile.get("version") != 5 or full_profile.get("farm") != farm:
-        raise QAFailure("Profile-bound chest must reopen with its own V5 farm payload")
+    if full_profile.get("version") != 6 or empty_profile.get("version") != 6 or full_profile.get("farm") != farm:
+        raise QAFailure("Profile-bound chest must reopen with its own V6 farm payload")
     empty_stash = verify_stash(empty_profile.get("farm", {}), {})
     if stash == empty_stash:
         raise QAFailure("Named profile chest contents were not distinct")
-    return dict(details, target_schema=5, v4_backup_byte_identical=True, v4_fixture_sha256=CANONICAL_V4_SHA,
+    return dict(details, target_schema=6, v4_backup_byte_identical=True, v4_fixture_sha256=CANONICAL_V4_SHA,
                 v4_backup_sha256=hashlib.sha256(generated[backup]).hexdigest(),
-                v5_sha256=hashlib.sha256(generated[primary]).hexdigest(), order_claim_day=3,
+                v6_sha256=hashlib.sha256(generated[primary]).hexdigest(), order_claim_day=3,
                 verified_independent_max_stacks={"bag_eggs": 999, "chest_eggs": 999},
                 named_profile_chests_isolated=True,
                 named_full_profile_stash=expected_stock, named_empty_profile_stash_count=0,
@@ -1953,7 +1962,7 @@ def write_lease_case(executable: Path, work: Path, timeout: float) -> dict:
     old_prefs = prefs.read_bytes()
     prior_progress = json.loads(old_primary)
     prior_options = json.loads(old_prefs)
-    if (prior_progress.get("version") != 5 or prior_progress.get("farm", {}).get("coins") != 37 or
+    if (prior_progress.get("version") != 6 or prior_progress.get("farm", {}).get("coins") != 37 or
         prior_options.get("version") != 3 or prior_options.get("preferences", {}).get("vietnamese_ui") is not True):
         raise QAFailure("Unexpected identity for synthetic shared progress/options fixtures")
 
@@ -2394,9 +2403,9 @@ def exact_read_only_replay(executable: Path, work: Path, flag: str, count: int, 
 
 def save_review_projection_case(executable: Path, work: Path, timeout: float) -> dict:
     return exact_read_only_replay(executable, work, "--test-save-review-projection", 17, (
-        "validated V5 probe shows all metrics", "legacy probe keeps disk version",
+        "validated V6 probe shows all metrics", "legacy probe keeps disk version",
         "malformed-primary recovery policy", "cannot weaken unsupported-version protection",
-        "leave V5 bytes and unrelated runtime fields untouched"), timeout)
+        "leave V6 bytes and unrelated runtime fields untouched"), timeout)
 
 
 def save_review_replay(executable: Path, work: Path, timeout: float) -> dict:
@@ -2560,7 +2569,7 @@ def click_matrix_replay(executable: Path, work: Path, timeout: float) -> dict:
             "physical_mouse_verified": False, "unexpected_files_created": 0}
 
 
-OUTLOOK_PURE_LABELS = {'model': ['Market Outlook uses seven actual quotes across a season without mutating farm or stock', 'Market Outlook selects the first of tied real highest quotes', 'Market Outlook catalogs all normal sellable items including unowned and nonseasonal goods', 'Market Outlook rejects invalid item and date input without indexing or overflowing', 'Market Outlook follows a real keyed Market row and falls back on missing focus'], 'crop': ['market outlook keeps held spring harvest saleable during summer', 'market outlook follows the exact planting season boundary', 'market outlook reports planting upgrade without inventing a sale unlock', "market outlook does not confuse a winter price peak with wheat's sowing dates", 'market outlook crop note is limited to harvested crop outputs'], 'copy': ['Market Outlook caption reflects the earliest best quote and current bag without changing its view', 'Market Outlook caption gives no forecast for an empty, missing, or invalid view'], 'transient': ['market outlook fixture preserves an actual recent two-unit sale receipt', 'market outlook fixture serializes valid V5 progress before any preview command', 'outlook browsing and closing commands do nothing outside the outlook panel', 'opening outlook takes the market focus without changing receipt, slot, stamps, or save bytes', 'forward browsing changes only the outlook item, not the actual market or progress', 'opening an already visible outlook or cycling zero does not change the preview', 'a reverse step returns to the starting item with identical economy, focus, and V5 bytes', 'returning to Market leaves the preview runtime-only and preserves trade focus and receipt', 'reopening uses the still-focused sale row rather than the old preview', 'V5 replay preserves actual sale results but cannot restore the preview panel or selection', 'strict V5 rejects an injected outlook field without changing the destination']}
+OUTLOOK_PURE_LABELS = {'model': ['Market Outlook uses seven actual quotes across a season without mutating farm or stock', 'Market Outlook selects the first of tied real highest quotes', 'Market Outlook catalogs all normal sellable items including unowned and nonseasonal goods', 'Market Outlook rejects invalid item and date input without indexing or overflowing', 'Market Outlook follows a real keyed Market row and falls back on missing focus'], 'crop': ['market outlook keeps held spring harvest saleable during summer', 'market outlook follows the exact planting season boundary', 'market outlook reports planting upgrade without inventing a sale unlock', "market outlook does not confuse a winter price peak with wheat's sowing dates", 'market outlook crop note is limited to harvested crop outputs'], 'copy': ['Market Outlook caption reflects the earliest best quote and current bag without changing its view', 'Market Outlook caption gives no forecast for an empty, missing, or invalid view'], 'transient': ['market outlook fixture preserves an actual recent two-unit sale receipt', 'market outlook fixture serializes valid V6 progress before any preview command', 'outlook browsing and closing commands do nothing outside the outlook panel', 'opening outlook takes the market focus without changing receipt, slot, stamps, or save bytes', 'forward browsing changes only the outlook item, not the actual market or progress', 'opening an already visible outlook or cycling zero does not change the preview', 'a reverse step returns to the starting item with identical economy, focus, and V6 bytes', 'returning to Market leaves the preview runtime-only and preserves trade focus and receipt', 'reopening uses the still-focused sale row rather than the old preview', 'V6 replay preserves actual sale results but cannot restore the preview panel or selection', 'strict V6 rejects an injected outlook field without changing the destination']}
 
 
 def market_outlook_replay(executable: Path, work: Path, timeout: float) -> dict:
@@ -2596,15 +2605,15 @@ CHEST_REVIEW_CHECK_COUNTS = {'chest quest warning uses jointly deliverable count
  'chest impact text distinguishes NPC and Courier shortages and asks for the second confirm': 1,
  'chest impact caption fits the English and Vietnamese review line': 1,
  'chest warning badge accepts small control icons and refuses invalid geometry': 1,
- 'chest review fixture has real ready neighbor/Courier orders, a prior receipt, and V5 bytes': 1,
+ 'chest review fixture has real ready neighbor/Courier orders, a prior receipt, and V6 bytes': 1,
  'individual and joint risk warnings leave true surplus and withdrawal safe': 1,
  'first hazardous press arms exact item and quantity without touching saved progress or an old receipt': 1,
  'changing from Up to 5 to Max cannot approve the old review even when both losses look identical': 1,
  'an unchanged warning cannot reuse an approval from another bag revision or day': 1,
  'closing the chest makes its stale review ineligible and an invalid request discards it': 1,
  'reopening requires a new first review, with prior quest state and purse intact': 1,
- 'V5 round-trip while a review is armed cannot replay transient transfer permission': 1,
- 'invalid V5 with a forged review field cannot change a freshly loaded game': 1,
+ 'V6 round-trip while a review is armed cannot replay transient transfer permission': 1,
+ 'invalid V6 with a forged review field cannot change a freshly loaded game': 1,
  'the second exact request consumes the stage but is permission only, not a transfer or save': 1,
  'only the separate transfer changes saved bag/chest units and readiness, without canceling quests or paying rewards': 1,
  'Courier and two due NPCs co-fit both exact shared bag stock and exact shared reward space': 1,
@@ -2627,13 +2636,13 @@ STUDIO_WEATHER_CHECK_COUNTS = {'studio live weather keeps the calendar and norma
  'Studio weather guard preserves the actual Market quote and every day of Outlook': 1,
  'Studio weather guard leaves a real active festival and a ready Courier offer exact': 1,
  'Studio weather guard does not advance the farm day, run time, or change stocks and save state': 1,
- 'studio weather fixture has real winter weather, active orders, both stamps and V5 bytes': 1,
+ 'studio weather fixture has real winter weather, active orders, both stamps and V6 bytes': 1,
  'weather cycling completely ignores inactive Studio, even with the largest signed deltas': 1,
  "all five Studio selections wrap in order and never change the game's actual winter sky or progress": 1,
  'zero and full-range signed inputs leave cycling bounded to a single wrap step': 1,
  'out-of-range transient weather modes cannot change camera, settings, save stamps, or gameplay': 1,
- 'V5 replay derives gameplay weather from day and cannot replay a Studio preview': 1,
- 'strict V5 rejects a forged Studio weather key without changing the destination': 1,
+ 'V6 replay derives gameplay weather from day and cannot replay a Studio preview': 1,
+ 'strict V6 rejects a forged Studio weather key without changing the destination': 1,
  'Studio weather labels fit four viewports and stay off without a preview label': 1}
 
 BAG_SEARCH_CHECK_COUNTS = {'bag search folds Vietnamese tone, vowel shape, Đ and repeated separators': 1,
@@ -2652,14 +2661,14 @@ BAG_SEARCH_CHECK_COUNTS = {'bag search folds Vietnamese tone, vowel shape, Đ an
  'Bag search copy fits two bounded lines at the shared 16-pixel size': 1,
  'Bag search fixture has an actual prior receipt, independent chest goods and a distinguishable equipped tool': 1,
  'search open, apply and close do not repurpose an unrelated panel or stale query': 1,
- 'opening from Bag clears stale query/index without affecting focus, hotbar, chest or V5': 1,
+ 'opening from Bag clears stale query/index without affecting focus, hotbar, chest or V6': 1,
  'typed mixed-case search finds stocked seed and opening twice does not erase the query': 1,
  'stale out-of-range search entries cannot equip, select a fallback, or close instead of applying': 1,
  'applying a hit highlights it in Bag and clears search without equipping its bound hotbar slot': 1,
  'a chest-only result cannot change Bag focus or access chest stock through search': 1,
  'canceling back to Bag preserves the previous highlight, receipt, options, and both stamps': 1,
- 'fresh V5 round-trip can restore stocks and equipped slot, but not a pending or applied search': 1,
- 'strict V5 rejects a forged Bag search state without changing the destination': 1,
+ 'fresh V6 round-trip can restore stocks and equipped slot, but not a pending or applied search': 1,
+ 'strict V6 rejects a forged Bag search state without changing the destination': 1,
  'Bag Finder query, seven real hit rows, choose button and help fit the 960x600 frame': 1,
  'Bag page caption clears Find and item rows; Finder close target clears the query': 1}
 
@@ -2684,8 +2693,8 @@ VI_GUIDE_LARGE_CHECK_COUNTS = {'vi wrap prefers NFC Vietnamese word boundaries':
  'large text navigation clamps at both real chunk boundaries, never moving to another tab': 1,
  'changing to a different topic resets only the large reader sub-page': 1,
  'compact mode starts at sub-page zero, ignores paging and keeps the chosen topic': 1,
- 'fresh V5 restores progress and quest records, but not reader size, topic, or sub-page': 1,
- 'strict V5 rejects a forged large-reader field, atomically preserving progress': 1,
+ 'fresh V6 restores progress and quest records, but not reader size, topic, or sub-page': 1,
+ 'strict V6 rejects a forged large-reader field, atomically preserving progress': 1,
  'actual large-guide capture fixture has two physical pages without truncation': 1}
 
 RENDER_PARITY_CHECK_COUNTS = {'render-animal-places/mixed species and empty gaps exactly match each legacy slot': 1,
@@ -2693,13 +2702,13 @@ RENDER_PARITY_CHECK_COUNTS = {'render-animal-places/mixed species and empty gaps
  'render-animal-places/elapsed positions are fresh and neither Game nor prior samples change': 1,
  'render-animal-places/full herd matches exactly at dawn, dusk and shelter across all feeds and phases': 1,
  'render-animal-places/defensive legacy fallback for an invalid kind and empty result for nil': 1,
- 'render parity fixture has an active quest, real sale and ledger, marked pen and fingerprinted V5': 1,
+ 'render parity fixture has an active quest, real sale and ledger, marked pen and fingerprinted V6': 1,
  'distinct render phases actually animate populated animal scratch rather than checking an empty farm': 1,
  'night preview scratch for a different Game does not mutate that copy or pollute the next live frame': 1,
- 'successive position passes preserve exact V5, live game and elapsed clocks, weather and progress stamp': 1,
+ 'successive position passes preserve exact V6, live game and elapsed clocks, weather and progress stamp': 1,
  'the render pass leaves marked pen, path cache, actual receipt, ledger and independent options untouched': 1,
- 'V5 reopens only actual livestock and quest progress, never viewport scratch or session markers': 1,
- 'strict V5 refuses injected animal render scratch without changing the opened progress': 1}
+ 'V6 reopens only actual livestock and quest progress, never viewport scratch or session markers': 1,
+ 'strict V6 refuses injected animal render scratch without changing the opened progress': 1}
 
 READ_DISMISS_CHECK_COUNTS = {'read-only modal X has an in-panel 34 by 32 hit at the minimum viewport': 1,
  'common read-only X does not intercept the world or established interactive panels': 1,
@@ -2716,7 +2725,7 @@ READ_DISMISS_CHECK_COUNTS = {'read-only modal X has an in-panel 34 by 32 hit at 
  'read-panel/market X restores the exact sale selection with no transaction, clock, journal or stamp change': 1,
  'read-panel/market repeating the X position in ordinary Market or world never dispatches another action': 1,
  'read-panel/vi-guide large-text toggle and label clear both title and X': 1,
- 'read-panel/save fixture has current V5 progress, cached comparison metrics, and a real prior sale': 1,
+ 'read-panel/save fixture has current V6 progress, cached comparison metrics, and a real prior sale': 1,
  'read-panel/save summary and comparison X match their distinct integer-centered positions on an odd viewport': 1,
  "read-panel/save hovering X, clicking comparison's X, or clicking inside summary content is inert": 1,
  "read-panel/save summary's X returns to world once without reading, writing or altering progress and receipts": 1,
@@ -2739,15 +2748,15 @@ JOURNAL_SUMMARY_CHECK_COUNTS = {'daybook/day totals ignore other days/kinds/tab 
  'Daybook summary captions fit the 760 px line at 16 in both languages': 1,
  'journal summary geometry never clips 10-digit signed values on its four cards': 1,
  'the two longest Vietnamese cooked-item names fit beside their signed Daybook delta': 1,
- 'Daybook fixture uses a wrapped recent journal, real sale receipt, and valid V5 bytes': 1,
+ 'Daybook fixture uses a wrapped recent journal, real sale receipt, and valid V6 bytes': 1,
  'daily summary commands are inert outside the Daybook and its summary': 1,
  'opening the Daybook summary selects Today without refreshing or changing the old ledger view': 1,
  'Today includes the retained real sale even with a Quest filter and identifies the bounded session history': 1,
  'Yesterday skips the overwritten coin sentinel and shows exact retained flows without changing ledger or save': 1,
  'switching dates is reversible and closing restores the original Daybook filter and scroll position': 1,
  'day one cannot browse yesterday or fabricate earlier journal activity': 1,
- "fresh V5 restores sale proceeds and actual progress but not a visit's journal or selection": 1,
- 'strict V5 rejects forged journal UI state without changing the destination': 1,
+ "fresh V6 restores sale proceeds and actual progress but not a visit's journal or selection": 1,
+ 'strict V6 rejects forged journal UI state without changing the destination': 1,
  'Daybook Chest records neither opening, an unavailable amount nor the risk review': 1,
  'Daybook Chest confirmed deposit logs one exact bag outflow and no coin change': 1,
  'Daybook Chest withdrawal logs one opposite flow without duplicating or losing the deposit': 1,
@@ -2767,7 +2776,7 @@ START_LOCALE_CHECK_COUNTS = {'localized practice heading and Demo disclaimer fit
  'opening inclusive switches from countdown to exact time remaining': 1,
  'last open tick displays one game minute': 1,
  "closing winter previews the spring fair but keeps today's real market quote": 1,
- 'Vietnamese status columns show the exact source version': 5,
+ 'Vietnamese status columns show the exact source version': 6,
  'Vietnamese summary distinguishes missing, malformed, unsupported and unavailable saves': 1,
  'detected changes are relative to the session and recovery only starts after closing summary': 1,
  'unknown session stamp cannot make a change claim or remove independently available recovery': 1,
@@ -3663,7 +3672,7 @@ QA_ROUND_HELP = {
     17: "Require seasonal festivals, all timing boundaries and read-only replay",
     18: "Require courier orders, native handoff and V1/V2/V3 to V4",
     19: "Require walking route solver, save isolation and visible route toggle",
-    20: "Require farmhouse chest, isolated profile reload, and V1-V4 to V5",
+    20: "Require farmhouse chest, isolated profile reload, and V1-V4 to V6",
     21: "Require exact Focus Assist selection, V5 non-mutation and marker movement",
     22: "Require exact native and independent scenery pixel parity",
     23: "Require read-only Animal Care status, feed/collection preview and V5 transience",
@@ -3847,7 +3856,7 @@ def focused_save_case(exe: Path, work: Path, name: str, timeout: float) -> dict:
         return write_lease_case(exe, work, timeout)
     if name in ("profile-paths", "profile-isolation"):
         return profile_case(exe, work, "profile-path-validation" if name == "profile-paths" else "named-profile-isolation",
-                            timeout, save_schema=5)
+                            timeout, save_schema=6)
     flag = {"save-backup": "--test-save-backup", "save-export": "--test-save-export",
             "save-settings": "--test-settings"}[name]
     output, elapsed = run_logged([str(exe), flag], work, work / "runtime.log", timeout)
@@ -4186,7 +4195,7 @@ def main() -> int:
     (run / "tested-readme.md").write_bytes(readme)
     summary = {"timestamp_utc": timestamp, "started_at_utc": utc_now(), "cases": {},
                "readme_sha256": hashlib.sha256(readme).hexdigest(), "extended": args.extended,
-               **round_evidence(required_round), "expected_progress_schema": 5 if args.round20 else (4 if args.round18 else (3 if args.round12 else 2)),
+               **round_evidence(required_round), "expected_progress_schema": 6 if args.round20 else (4 if args.round18 else (3 if args.round12 else 2)),
                "expected_options_schema": 3 if args.round24 else (2 if args.round13 else (1 if args.round11 else None)),
                "graphics_requested": not args.skip_visual, "workflow_snapshot_sha256": snapshot,
                "thresholds": {"average_fps_min": args.min_fps, "frame_p95_ms_max": args.max_p95_ms,
@@ -4383,7 +4392,7 @@ def main() -> int:
         for name in ("save-recovery", "save-path-guards") if args.skip_visual else ("save-recovery", "save-path-guards", "save-recovery-ui"):
             ok = output_case(summary, name, run / name,
                              lambda work, case=name: round5_save_case(executable, work, case, args.timeout)) and ok
-        save_schema = 5 if args.round20 else (4 if args.round18 else (3 if args.round12 else 2))
+        save_schema = 6 if args.round20 else (4 if args.round18 else (3 if args.round12 else 2))
         if args.round4:
             def migration_case(work: Path) -> dict:
                 path = work / "qa-migration-v1.json"
@@ -4423,6 +4432,8 @@ def main() -> int:
                     details["order_claim_day"] = claim
                 if save_schema >= 5:
                     verify_stash(actual, {})
+                if save_schema >= 6 and actual.get("market_supply_day") != 0:
+                    raise QAFailure("A migrated V1 save must start with an unused supply day")
                 if any(actual.get("inv", {}).get(name) != count for name, count in expected.items()):
                     raise QAFailure(f"V{save_schema} inventory differs from the migrated fixture expectations")
                 details.update(v1_backup_byte_identical=True, v1_fixture_sha256=hashlib.sha256(fixture).hexdigest(),
@@ -4446,7 +4457,7 @@ def main() -> int:
                                    lambda work: migrate_v3_case(executable, work, args.timeout, save_schema=save_schema))
             ok = migrated and ok
         if args.round20:
-            name = "save-migration-v4-v5"
+            name = f"save-migration-v4-v{save_schema}"
             migrated = output_case(summary, name, run / name, lambda work: migrate_v4_case(executable, work, args.timeout))
             ok = migrated and ok
         if args.round5:

@@ -38,7 +38,7 @@ test_read_panel_save :: proc() {
         settings_token = {known = true, present = true, bytes = 319, digest = 406},
         settings_state = .Protected, settings_saved = true, reduced_motion = true, overview = true,
         save_health = {
-            primary = .Valid_V5, backup = .Valid_V4, comparable = true, conflict = true,
+            primary = .Valid_V6, backup = .Valid_V4, comparable = true, conflict = true,
             primary_detail = {valid = true, day = 11, level = 4, coins = 310, planted = 8,
                               animals = 2, bag_total = 31, chest_total = 16, claim_day = 9},
             backup_detail = {valid = true, day = 10, level = 2, coins = 275, planted = 3,
@@ -50,7 +50,7 @@ test_read_panel_save :: proc() {
     defer delete(before)
     test_require(status == .OK && assigned && receipt.kind == .Sell && receipt.count == 2 &&
         base.save_health.primary_detail.day > base.save_health.backup_detail.day,
-        "read-panel/save fixture has current V5 progress, cached comparison metrics, and a real prior sale")
+        "read-panel/save fixture has current V6 progress, cached comparison metrics, and a real prior sale")
 
     w,h := i32(1365),i32(767)
     summary, has_summary := read_panel_dismiss_rect(.Save_Health, false, w, h)
