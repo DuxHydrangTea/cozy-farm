@@ -5,21 +5,17 @@ import "core:fmt"
 Artisan_Spread :: struct {valid:bool, batches,raw,prepared,delta:int}
 
 // Gross value gained by processing the shown batch, not a prediction of profit.
-artisan_spread :: proc(g:^Game, output:Item, n:int)->(s:Artisan_Spread) {
+artisan_spread :: proc(g:^Game,output:Item,n:int,variant:=Trade_Recipe_Variant.Standard)->(s:Artisan_Spread) {
     if g==nil || !playable_day(g.day) || n<1 || n>TRADE_BATCH {return}
-    for recipe in TRADE_RECIPES {
-        if recipe.output!=output {continue}
-        s.batches=n
-        s.prepared=market_quote(output,g.day)*n
-        for material in recipe.materials {
-            if material.item!=.None {
-                s.raw+=market_quote(material.item,g.day)*material.count*n
-            }
-        }
-        s.valid=s.raw>0 && s.prepared>0
-        s.delta=s.prepared-s.raw
-        return
+    recipe,found:=trade_recipe_definition(output,variant)
+    if !found {return}
+    s.batches=n
+    s.prepared=market_quote(output,g.day)*n
+    for material in recipe.materials {
+        if material.item!=.None {s.raw+=market_quote(material.item,g.day)*material.count*n}
     }
+    s.valid=s.raw>0 && s.prepared>0
+    s.delta=s.prepared-s.raw
     return
 }
 

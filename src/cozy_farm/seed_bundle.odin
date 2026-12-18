@@ -40,7 +40,7 @@ seed_bundle_row :: proc(g:^Game)->Trade_Row {
     o:=seed_bundle_offer(g)
     detail:=fmt.ctprintf("%d wheat seed + %d %s",SEED_BUNDLE_WHEAT,SEED_BUNDLE_SEASON,item_name(o.seasonal))
     action:=fmt.ctprintf("Buy basket | %d g",o.price)
-    return {"Seasonal seed basket",detail,.None,.None,o.reason,action,1,nil}
+    return {"Seasonal seed basket",detail,.None,.None,o.reason,action,1,nil,.Standard}
 }
 
 test_seed_bundle :: proc() {

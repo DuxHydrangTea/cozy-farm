@@ -25,7 +25,7 @@ seed_barter :: proc(g:^Game)->bool {
 
 seed_barter_row :: proc(g:^Game)->Trade_Row {
     return {"Wheat seed exchange",fmt.ctprintf("2 wheat -> 1 wheat seed | Bag wheat: %d",g.inv[.Wheat]),
-        .Wheat,.None,seed_barter_reason(g),"Exchange",1,nil}
+        .Wheat,.None,seed_barter_reason(g),"Exchange",1,nil,.Standard}
 }
 
 seed_barter_detail_vi :: proc(wheat:int)->string {

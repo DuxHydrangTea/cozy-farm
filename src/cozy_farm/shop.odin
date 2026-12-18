@@ -265,18 +265,15 @@ recipe_reason :: proc(g:^Game, recipe:Trade_Recipe, n:int) -> string {
     return material_reason(g,recipe.materials,n)
 }
 
-craft :: proc(g:^Game, output:Item, n:=1) -> bool {
-    for recipe in TRADE_RECIPES {
-        if recipe.output!=output { continue }
-        reason := recipe_reason(g,recipe,n)
-        if reason!="" { tell(g,reason); return false }
-        if !give(g,output,n) { return false }
-        trade_consume(g,recipe.materials,n)
-        tell(g,"Your batch is ready.")
-        return true
-    }
-    tell(g,"That recipe is not in the cookbook.")
-    return false
+craft :: proc(g:^Game, output:Item, n:=1,variant:=Trade_Recipe_Variant.Standard) -> bool {
+    recipe,found:=trade_recipe_definition(output,variant)
+    if !found {tell(g,"That recipe is not in the cookbook.");return false}
+    reason:=recipe_reason(g,recipe,n)
+    if reason!="" {tell(g,reason);return false}
+    if !give(g,output,n) {return false}
+    trade_consume(g,recipe.materials,n)
+    tell(g,"Your batch is ready.")
+    return true
 }
 
 Trade_Row :: struct {
@@ -287,13 +284,14 @@ Trade_Row :: struct {
     action: cstring,
     count: int,
     alert: cstring,
+    variant: Trade_Recipe_Variant,
 }
 Trade_Menu :: struct {
     title, flavor: cstring,
     rows: [len(ITEM_NAMES)]Trade_Row,
     count: int,
 }
-Trade_Row_Kind :: enum { None, Item, Beast, Upgrade, Unlock_Preview, Recipe_Preview, Special }
+Trade_Row_Kind :: enum { None, Item, Beast, Upgrade, Unlock_Preview, Recipe_Preview, Special, Alternate_Recipe }
 Trade_Row_Key :: struct { kind: Trade_Row_Kind, item: Item, beast: Beast, level: int }
 Trade_Receipt_Kind :: enum {None, Buy, Sell, Stock, Craft, Upgrade, Barter, Seed_Bundle}
 Trade_Receipt :: struct {
@@ -440,7 +438,7 @@ trade_seed_rows :: proc(g:^Game, m:^Trade_Menu,want:int) {
         crop:=seed_crop(i)
         batch:=trade_seed_offer_hint(g,crop,limits)
         detail:=fmt.ctprintf("%d g each  |  Bag: %d  |  %s Lv.%d  |  %s",seed_price(i),g.inv[i],trade_seed_window(crop),crop_unlock(crop),batch)
-        trade_push(m,{trade_item_caption(g,i),detail,i,.None,seed_reason(g,i,n),action,n,nil})
+        trade_push(m,{trade_item_caption(g,i),detail,i,.None,seed_reason(g,i,n),action,n,nil,.Standard})
     }
 }
 
@@ -460,7 +458,7 @@ trade_animal_rows :: proc(g:^Game, m:^Trade_Menu) {
                 action=fmt.ctprintf("Buy  |  %d g  |  Low seed budget",price)
             }
         }
-        trade_push(m,{beast_name(b),detail,.None,b,reason,action,1,nil})
+        trade_push(m,{beast_name(b),detail,.None,b,reason,action,1,nil,.Standard})
     }
 }
 
@@ -586,7 +584,7 @@ trade_sale_rows :: proc(g:^Game, m:^Trade_Menu,want:int,filter:=Trade_Market_Fil
             detail=fmt.ctprintf("%s  |  %s  |  %s%s  |  %s",quote_label,stock,trend,peak,trade_batch_hint(limits,"stock","coin pouch"))
         }
         if surplus_only {detail=fmt.ctprintf("Spare %d | %s",limits.supply,detail)}
-        trade_push(m,{trade_item_caption(g,i),detail,i,.None,reason,action,n,nil})
+        trade_push(m,{trade_item_caption(g,i),detail,i,.None,reason,action,n,nil,.Standard})
     }
 }
 
@@ -615,26 +613,30 @@ trade_missing_label :: proc(g:^Game, materials:[3]Trade_Material,n:int) -> cstri
     return nil
 }
 
-trade_recipe_rows :: proc(g:^Game, m:^Trade_Menu,want:int) {
-    for r in TRADE_RECIPES {
-        n:=1
-        limits:=trade_craft_limits(g,r)
-        if g.panel == .Processor { n=trade_batch_count(limits,want) }
-        reason:=recipe_reason(g,r,n)
-        if g.panel == .Recipes {
-            reason="Workshop only"
-            if g.level<r.level { reason="Upgrade your farm first" }
-        }
-        title:=fmt.ctprintf("%s   |   Level %d",trade_item_caption(g,r.output),r.level)
-        action:=fmt.ctprintf("Craft %d",n)
-        alert:cstring
-        if reason=="Missing materials" { alert=trade_missing_label(g,r.materials,n) }
-        detail:=trade_ingredients(g,r.materials,n)
-        if g.panel==.Processor && g.level>=r.level {
-            detail=fmt.ctprintf("%s  |  %s",detail,trade_batch_hint(limits,"ingredients","bag room"))
-        }
-        trade_push(m,{title,detail,r.output,.None,reason,action,n,alert})
+trade_recipe_row :: proc(g:^Game,m:^Trade_Menu,want:int,r:Trade_Recipe,variant:Trade_Recipe_Variant) {
+    n:=1
+    limits:=trade_craft_limits(g,r)
+    if g.panel==.Processor {n=trade_batch_count(limits,want)}
+    reason:=recipe_reason(g,r,n)
+    if g.panel==.Recipes {
+        reason="Workshop only"
+        if g.level<r.level {reason="Upgrade your farm first"}
     }
+    title:=fmt.ctprintf("%s   |   Level %d",trade_item_caption(g,r.output),r.level)
+    if variant==.Egg_Free {title="Cheese without eggs | Level 2"}
+    action:=fmt.ctprintf("Craft %d",n)
+    alert:cstring
+    if reason=="Missing materials" {alert=trade_missing_label(g,r.materials,n)}
+    detail:=trade_ingredients(g,r.materials,n)
+    if g.panel==.Processor && g.level>=r.level {
+        detail=fmt.ctprintf("%s  |  %s",detail,trade_batch_hint(limits,"ingredients","bag room"))
+    }
+    trade_push(m,{title,detail,r.output,.None,reason,action,n,alert,variant})
+}
+
+trade_recipe_rows :: proc(g:^Game,m:^Trade_Menu,want:int) {
+    for recipe in TRADE_RECIPES {trade_recipe_row(g,m,want,recipe,.Standard)}
+    if g.panel==.Processor {trade_recipe_row(g,m,want,EGG_FREE_CHEESE,.Egg_Free)}
 }
 
 trade_special_row :: proc(g:^Game,m:^Trade_Menu,want:int) {
@@ -649,7 +651,7 @@ trade_special_row :: proc(g:^Game,m:^Trade_Menu,want:int) {
     alert:cstring
     if reason=="" { action=fmt.ctprintf("Sell %d  |  +%d g",n,quote*n) }
     if g.inv[item]<=0 { alert="Bring one prepared dish" }
-    trade_push(m,{title,detail,item,.None,reason,action,n,alert})
+    trade_push(m,{title,detail,item,.None,reason,action,n,alert,.Standard})
 }
 
 trade_menu :: proc(g:^Game,want:=1,filter:=Trade_Market_Filter.All,surplus_only:=false) -> Trade_Menu {
@@ -670,10 +672,10 @@ trade_menu :: proc(g:^Game,want:=1,filter:=Trade_Market_Filter.All,surplus_only:
         m.title="Land Office"; m.flavor="Ellis: A larger farm takes good work, not just coins."
         if g.level>=0 && g.level<len(TRADE_UPGRADES) {
             u:=TRADE_UPGRADES[g.level]
-            trade_push(&m,{fmt.ctprintf("%s    (%d g)",u.title,scaled_trade_price(u.coins)),trade_ingredients(g,u.materials),.None,.None,upgrade_reason(g),"Upgrade",1,nil})
+            trade_push(&m,{fmt.ctprintf("%s    (%d g)",u.title,scaled_trade_price(u.coins)),trade_ingredients(g,u.materials),.None,.None,upgrade_reason(g),"Upgrade",1,nil,.Standard})
             unlocked:=trade_upgrade_unlocks(g.level+1)
             trade_push(&m,{fmt.ctprintf("Level %d unlocks | %d plots",unlocked.level,unlocked.plots),
-                trade_unlock_names(unlocked),.None,.None,"Preview",nil,1,nil})
+                trade_unlock_names(unlocked),.None,.None,"Preview",nil,1,nil,.Standard})
         }
     case .Recipes, .Processor:
         m.title="Farm Workshop"; m.flavor="Make goods here and sell them at the Harvest Exchange."
@@ -769,7 +771,8 @@ trade_row_key :: proc(panel:Panel,menu:^Trade_Menu,index,level:int) -> Trade_Row
     case .Animals: return {kind=.Beast,beast=row.beast}
     case .Tools: return {kind=.Upgrade if index==0 else .Unlock_Preview,level=level}
     case .Recipes: return {kind=.Special if index==0 else .Recipe_Preview,item=row.item}
-    case .Seeds,.Market,.Processor: return {kind=.Item,item=row.item}
+    case .Processor: return {kind=.Alternate_Recipe if row.variant!=.Standard else .Item,item=row.item}
+    case .Seeds,.Market: return {kind=.Item,item=row.item}
     }
     return {}
 }
@@ -855,7 +858,7 @@ trade_activate_receipt :: proc(g:^Game,row:Trade_Row) -> Trade_Receipt {
         r.stock=plot_capacity(g.level)
         r.level=g.level
     case .Processor:
-        if !craft(g,row.item,row.count) { return {} }
+        if !craft(g,row.item,row.count,row.variant) { return {} }
         r.kind=.Craft
     case .Recipes:
         if !sell_special(g,row.item,row.count) { return {} }
@@ -985,13 +988,21 @@ shop_update :: proc(g:^Game) -> (receipt:Trade_Receipt) {
     return trade_dispatch(g,&trade_view,&m,shown,want,click,enter_pressed,enter_down,mouse_row)
 }
 
-trade_draw_row :: proc(row:Trade_Row,r:rl.Rectangle,focused:bool,barter_vi:bool,wheat:int,bundle:Seed_Bundle_Offer) {
+trade_draw_row :: proc(row:Trade_Row,r:rl.Rectangle,focused:bool,barter_vi:bool,wheat:int,bundle:Seed_Bundle_Offer,vi:bool) {
     hot:=rl.CheckCollisionPointRec(rl.GetMousePosition(),r)
     color:=rl.Color{231,219,186,255}
     if (hot || focused) && row.reason=="" { color={227,207,151,255} }
     if focused { rl.DrawRectangleRounded({r.x-2,r.y-2,r.width+4,r.height+4},0.2,7,TRADE_PINE) }
     rl.DrawRectangleRounded(r,0.2,7,color)
     rails:=trade_copy_rails(r)
+    if vi && row.variant==.Egg_Free {
+        field_draft_text(true,"","Phô mai không trứng | Cấp 2",rails.left,r.y+7,f32(rails.title),17,TRADE_INK)
+        detail:=fmt.tprintf("%d sữa cho %d mẻ",row.count*2,row.count)
+        field_draft_text(true,"",detail,rails.left,r.y+28,f32(rails.detail),14,TRADE_INK)
+        action:=fmt.tprintf("Làm %d",row.count) if row.reason=="" else trade_refusal_vi(row.reason)
+        field_draft_text(true,"",action,rails.right-f32(rails.action),r.y+7,f32(rails.action),14,TRADE_PINE)
+        return
+    }
     if bundle.seasonal!=.None {
         field_draft_text(true,"","Giỏ hạt theo mùa",rails.left,r.y+7,f32(rails.title),17,TRADE_INK)
         detail:=fmt.tprintf("3 hạt lúa mì + 2 %s",chest_vi_item(bundle.seasonal))
@@ -1140,7 +1151,7 @@ shop_draw :: proc(g:^Game) {
         row:=m.rows[i+offset]
         row.detail=trade_device_detail(row.detail,use_pad)
         trade_draw_row(row,trade_row_rect(r,i),focused,g.vi_ui && g.panel==.Seeds && row.item==.Wheat,g.inv[.Wheat],
-            seed_bundle_offer(g) if g.vi_ui && g.panel==.Seeds && row.item==.None else Seed_Bundle_Offer{})
+            seed_bundle_offer(g) if g.vi_ui && g.panel==.Seeds && row.item==.None else Seed_Bundle_Offer{},g.vi_ui)
     }
     if m.count==0 {
         empty:cstring="No produce to sell. Harvest something first."
@@ -1207,7 +1218,7 @@ shop_draw :: proc(g:^Game) {
     if g.panel==.Processor && tip!=nil {
         row:=trade_preview_row(&view,&m,r,shown,offset,rl.GetMousePosition(),use_pad,g.panel)
         if row!=nil {
-            compare:=artisan_spread_copy(artisan_spread(g,row.item,row.count),g.vi_ui)
+            compare:=artisan_spread_copy(artisan_spread(g,row.item,row.count,row.variant),g.vi_ui)
             if compare!="" {
                 field_draft_text(g.vi_ui,compare,compare,r.x+24,r.y+r.height-53,r.width-48,14,TRADE_INK)
                 tip=nil
@@ -1657,6 +1668,7 @@ trade_tests :: proc() {
     trade_advice_tests()
     test_courier_sale_reserve()
     test_artisan_spread()
+    test_egg_free_cheese()
     test_livestock_payback()
     test_market_surplus_mode()
     test_seed_barter()
