@@ -122,7 +122,7 @@ test_vi_guide_ui :: proc(o:Options) {
     qa_press_key(&s,.ESCAPE)
     test_require(s.game.panel==.Pause && s.game.clock==old.clock,"Escape returns to Pause with frozen time")
     qa_press_key(&s,.ESCAPE)
-    test_require(s.game.panel==.None,"another Escape resumes without saving")
+    test_require(s.game.panel==.None,"Second Escape returns to world without saving")
     fmt.println("QA_TEST_PASS")
 }
 
