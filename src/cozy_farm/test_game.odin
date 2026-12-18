@@ -98,6 +98,7 @@ test_game :: proc() {
     test_town_lantern_art()
     test_festival_bunting_art()
     test_town_picnic_preview()
+    test_town_bench_festival_wait()
     test_town_bulletin_art()
     test_town_bench()
     test_neighbor_evening_route()

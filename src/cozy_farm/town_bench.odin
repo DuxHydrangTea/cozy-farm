@@ -49,15 +49,23 @@ town_bench_open_input :: proc(s:^Session,changed:bool)->bool {
     return town_bench_open(s,true)
 }
 
-town_bench_duration :: proc(g:^Game)->f32 {
-    if !town_bench_near(g) || g.day>=LAST_PLAYABLE_DAY || !(g.clock>=0 && g.clock<DUSK) {return 0}
+Town_Bench_Wait :: struct {seconds:f64,opens:bool}
+
+town_bench_wait :: proc(g:^Game)->Town_Bench_Wait {
+    if !town_bench_near(g) || g.day>=LAST_PLAYABLE_DAY || !(g.clock>=0 && g.clock<DUSK) {return {}}
     exact:=timing_exact(&g.timing.clock,g.clock)
+    to_open:=f64(FESTIVAL_OPEN)-exact
+    if festival_phase(g)==.Before_Open && to_open>0 && to_open<=f64(TOWN_BENCH_SKIP) && FESTIVAL_OPEN<=DUSK {
+        return {to_open,true}
+    }
     left:=clamp(f64(DUSK)-exact,0,f64(TOWN_BENCH_SKIP))
     delta:=f32(left)
     // Round toward zero at a fractional daylight cutoff, never past dusk.
     if f64(delta)>left && delta>0 {delta=transmute(f32)(transmute(u32)delta-1)}
-    return delta
+    return {seconds=f64(delta)}
 }
+
+town_bench_duration :: proc(g:^Game)->f32 {return f32(town_bench_wait(g).seconds)}
 
 Town_Bench_Action :: enum {None,Wait,Exit}
 
@@ -69,15 +77,17 @@ town_bench_apply :: proc(s:^Session,key,pad,click,bail:bool)->bool {
         s.town_bench_pointer=0
         return true
     }
-    if int(key)+int(pad)+int(click)!=1 {return false}
-    delta:=town_bench_duration(g)
-    if delta<=0 {return false}
+    if int(key)+int(pad)+int(click)!=1 || s.fade>0 || s.studio.active || s.focus_active ||
+        s.window_pause.blocked {return false}
+    wait:=town_bench_wait(g)
+    if wait.seconds<=0 {return false}
     g.panel=.None
     s.town_bench_pointer=0
-    world_step(g,delta)
+    world_step_precise(g,wait.seconds)
     favor_track_sync(g)
     s.walk_pin=.None
-    tell(g,"Bạn đã nghỉ một lát ở ghế." if g.vi_ui else "You took a short break on the bench.")
+    if wait.opens {tell(g,"Hội đã mở ở quảng trường." if g.vi_ui else "The fair has opened in the plaza.")}
+    else {tell(g,"Bạn đã nghỉ một lát ở ghế." if g.vi_ui else "You took a short break on the bench.")}
     return true
 }
 
@@ -135,9 +145,9 @@ town_bench_offer_draw :: proc(s:^Session) {
 }
 
 town_bench_clock_copy :: proc(g:^Game)->(en:cstring,vi:string) {
-    delta:=town_bench_duration(g)
-    if delta<=0 {return}
-    to:=f32(timing_exact(&g.timing.clock,g.clock)+f64(delta))
+    wait:=town_bench_wait(g)
+    if wait.seconds<=0 {return}
+    to:=f32(timing_exact(&g.timing.clock,g.clock)+wait.seconds)
     from,until:=festival_vi_minute(g.clock),festival_vi_minute(to)
     return fmt.ctprintf("Clock: %02d:%02d to %02d:%02d",from/60,from%60,until/60,until%60),
         fmt.tprintf("Giờ: %02d:%02d đến %02d:%02d",from/60,from%60,until/60,until%60)
@@ -153,10 +163,15 @@ town_bench_panel_draw :: proc(s:^Session) {
     rl.DrawRectangleRounded(r,0.12,7,paper)
     locale_ui_text(g.vi_ui,"Plaza bench","Ghế nghỉ cạnh quảng trường",x+26,y+25,23,ink)
     _=town_picnic_badge(r,g.high_contrast)
-    delta:=town_bench_duration(g)
-    if delta>0 {
-        locale_ui_text(g.vi_ui,fmt.ctprintf("Rest for %.1f simulation seconds?",delta),
-            fmt.tprintf("Nghỉ %.1f giây mô phỏng?",delta),x+26,y+68,18,ink)
+    wait:=town_bench_wait(g)
+    if wait.seconds>0 {
+        if wait.opens {
+            locale_ui_text(g.vi_ui,"Wait here until the fair opens?",
+                "Chờ ở đây đến lúc mở hội?",x+26,y+68,18,ink)
+        } else {
+            locale_ui_text(g.vi_ui,fmt.ctprintf("Rest for %.1f simulation seconds?",wait.seconds),
+                fmt.tprintf("Nghỉ %.1f giây mô phỏng?",wait.seconds),x+26,y+68,18,ink)
+        }
         locale_ui_text(g.vi_ui,"Time advances, but never past dusk.",
             "Thời gian trôi nhưng không qua chạng vạng.",x+26,y+103,15,ink)
         en,vi:=town_bench_clock_copy(g)
@@ -166,7 +181,8 @@ town_bench_panel_draw :: proc(s:^Session) {
             "Không chờ lúc chạng vạng hoặc ngày cuối.",x+26,y+78,16,ink)
     }
     map_button(g,town_bench_action_rect(r,false),"Leave","Rời ghế")
-    map_button(g,town_bench_action_rect(r,true),"Enter / A: Wait","Enter / A: Chờ",delta>0)
+    map_button(g,town_bench_action_rect(r,true),"Enter / A: Wait for fair" if wait.opens else "Enter / A: Wait",
+        "Enter / A: Chờ mở hội" if wait.opens else "Enter / A: Chờ",wait.seconds>0)
     read_panel_dismiss_art(read_panel_close_rect(r),rl.GetMousePosition(),g.high_contrast)
 }
 
