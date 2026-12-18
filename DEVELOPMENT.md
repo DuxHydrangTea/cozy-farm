@@ -42,7 +42,7 @@ Both character sets use 64×64 cells: the six frames in each idle row (south, ea
 north), followed by the corresponding six-frame walk rows. West mirrors
 east. Optional art does not change movement, collision or saves. The original
 geometry remains the fallback wherever a required sheet is missing, invalid,
-or cannot be loaded. Strawberries use four anchored 16 x 32 growth frames in
+or cannot be loaded. Strawberries and sunflowers use separate 16 x 32 growth rows in
 the local `assets/Crops/Crops_2.png`. Wheat, melon and pumpkin use distinct growth rows in
 `assets/Crops/Crops.png`. Leave these sheets separately optional, like the
 other art. Use `--qa-crop-assets` with a Farm capture to verify the private
