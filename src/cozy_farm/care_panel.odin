@@ -103,14 +103,16 @@ care_draw :: proc(s:^Session) {
     beast:=Beast(idx+1);status:=care_summary(g,beast)
     rl.DrawRectangleRounded({r.x+26,r.y+297,776,143},0.13,8,BAG_SOFT)
     locale_ui_text(g.vi_ui,care_location_line(beast),care_location_line_vi(beast),x+44,y+306,17,BAG_INK)
-    locale_ui_text(g.vi_ui,care_date_line(g,status),care_date_line_vi(status,g.day==LAST_PLAYABLE_DAY),x+44,y+334,15,BAG_DEEP)
-    locale_ui_text(g.vi_ui,care_feed_line(g,beast),care_feed_line_vi(g,beast),x+44,y+360,15,BAG_DEEP)
+    locale_ui_text(g.vi_ui,care_date_line(g,status),care_date_line_vi(status,g.day==LAST_PLAYABLE_DAY),x+44,y+330,15,BAG_DEEP)
+    locale_ui_text(g.vi_ui,care_feed_line(g,beast),care_feed_line_vi(g,beast),x+44,y+350,15,BAG_DEEP)
+    favorite:=care_favorite_feed_copy(care_favorite_feed(g,beast),g.vi_ui)
+    if favorite!="" {field_draft_text(g.vi_ui,favorite,favorite,f32(x+44),f32(y+369),735,14,BAG_INK)}
     batch:=care_batch_disposition(g,beast,selected_item(g))
     feed:=care_batch_disposition_copy(batch,g.vi_ui)
-    if len(feed)>0 {field_draft_text(g.vi_ui,feed,feed,f32(x+44),f32(y+385),735,14,BAG_DEEP)}
+    if len(feed)>0 {field_draft_text(g.vi_ui,feed,feed,f32(x+44),f32(y+387),735,14,BAG_DEEP)}
     warning:=delivery_change_copy(batch.delivery,g.vi_ui)
     if warning!="" {field_draft_text(g.vi_ui,warning,warning,f32(x+44),f32(y+404),735,13,BAG_INK)}
-    locale_ui_text(g.vi_ui,care_collection_line(g,beast),care_collection_line_vi(g,beast),x+44,y+411,15,BAG_DEEP)
+    locale_ui_text(g.vi_ui,care_collection_line(g,beast),care_collection_line_vi(g,beast),x+44,y+421,15,BAG_DEEP)
     if g.vi_ui {
         pad:=pad_hint_ready()
         vi_draw(CARE_PAD_VI_SCOPE if pad else CARE_VI_SCOPE,x+29,y+441,12,BAG_INK)
