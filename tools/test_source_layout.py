@@ -154,7 +154,8 @@ class SourcePaths(unittest.TestCase):
                         qa.audit_source(out)
 
     def test_character_texture_waiver_is_exact_by_module_and_call(self):
-        names = ("DrawTexturePro", "LoadImage", "LoadTextureFromImage", "SetTextureFilter", "UnloadTexture")
+        names = ("DrawTexturePro", "ImageColorReplace", "LoadImageFromMemory", "LoadTextureFromImage",
+                 "SetTextureFilter", "UnloadImage", "UnloadTexture")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             populate(root, NESTED)
@@ -163,7 +164,7 @@ class SourcePaths(unittest.TestCase):
             art = "src/cozy_farm/character_sprite.odin"
             world = "src/cozy_farm/world.odin"
             geometry = NESTED[world] + b"\nrl.DrawText()\n"
-            allowed = "".join(f"rl.{name}()\n" for name in names).encode()
+            allowed = (Path(__file__).resolve().parents[1] / art).read_bytes()
             populate(root, {world: geometry, art: allowed})
             checker = SimpleNamespace(verify_sources=lambda _source: ["fixture"])
             with patch.object(qa, "ROOT", root), patch.dict(sys.modules, {"check_odin_test_forwarders": checker}):
@@ -176,13 +177,13 @@ class SourcePaths(unittest.TestCase):
                         with self.assertRaisesRegex(qa.QAFailure, "world.odin"):
                             qa.audit_source(out)
                 populate(root, {world: geometry})
-                for name in ("LoadImageFromScreen", "DrawTextureEx", "LoadTexture", "LoadImageFromMemory", "UpdateTexture"):
+                for name in ("LoadImageFromScreen", "DrawTextureEx", "LoadTexture", "LoadImage", "LoadImageFromMemory", "UpdateTexture"):
                     with self.subTest(filename=art, name=name):
                         populate(root, {art: allowed + f"rl.{name}()\n".encode()})
                         with self.assertRaisesRegex(qa.QAFailure, "character_sprite.odin"):
                             qa.audit_source(out)
             with patch.object(qa, "source_inputs", return_value=([("character_sprite.odin", b"rl.DrawTexturePro()")], "ignored")):
-                with self.assertRaisesRegex(qa.QAFailure, "restricted"):
+                with self.assertRaisesRegex(qa.QAFailure, "reviewed"):
                     qa.audit_source(out)
 
     def test_nested_forwarders_verify_exact_audited_bytes_and_flat_stays_compatible(self):

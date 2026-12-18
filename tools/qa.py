@@ -26,6 +26,7 @@ sys.dont_write_bytecode = True
 from qa_guard import (QA_LOG_LIMIT, LogBudgetExceeded, atomic_json, cap_log_evidence,
                       guarded, qa_results_directory, run_tracked_to_log, tracked_child)
 from qa_json import load_json_bound
+import qa_asset_gate
 from release_provenance import candidate_snapshot
 from source_layout import NESTED_ODIN, SourceLayoutError, read_odin_sources
 from playtest_report import (
@@ -3177,12 +3178,7 @@ FRAME_READBACK_SOURCES = frozenset({
 })
 
 
-# Keep the existing geometry policy everywhere except the exact optional
-# character renderer. This does not allow a second file with the same basename.
 CHARACTER_TEXTURE_SOURCE = "src/cozy_farm/character_sprite.odin"
-CHARACTER_TEXTURE_REFS = frozenset({
-    "DrawTexturePro", "LoadImage", "LoadTextureFromImage", "SetTextureFilter", "UnloadTexture",
-})
 
 
 def source_forwarder_count(files: list[tuple[str, bytes]]) -> int | None:
@@ -3196,44 +3192,62 @@ def source_forwarder_count(files: list[tuple[str, bytes]]) -> int | None:
         raise QAFailure(f"Root Odin test forwarding could not be verified: {exc}") from exc
 
 
-def audit_source(work: Path) -> dict:
-    files, digest = source_inputs()
-    forwarders = source_forwarder_count(files)
+def audited_geometry(files: list[tuple[str, bytes]]) -> tuple[dict, set[str]]:
     draw_calls = set()
     character_texture_refs = set()
+    reviewed_runtime_modules = 0
+    local_pngs = set()
     for filename, raw in files:
-        # Only references to the project's Raylib aliases count; discard comments,
-        # ordinary strings, and rune literals before applying the symbol allowlist.
-        code = re.sub(
-            r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'
-            r"'(?:\\.|[^'\\])*'",
-            "",
-            raw.decode("utf-8-sig"),
-            flags=re.DOTALL,
-        )
-        for ref in RAYLIB_REF.findall(code):
-            if ref in CHARACTER_TEXTURE_REFS:
+        try:
+            checked = qa_asset_gate.check_source(filename, raw)
+        except qa_asset_gate.AssetGateError as exc:
+            raise QAFailure(str(exc)) from exc
+        local_pngs.update(checked.local_pngs)
+        if checked.reviewed_refs:
+            reviewed_runtime_modules += 1
+        for ref in RAYLIB_REF.findall(checked.code):
+            if ref in checked.reviewed_refs:
                 if filename == CHARACTER_TEXTURE_SOURCE:
                     character_texture_refs.add(ref)
-                    continue
-                raise QAFailure(f"{filename}: {ref} is restricted to {CHARACTER_TEXTURE_SOURCE}")
+                continue
             if ref.startswith("Draw"):
                 if ref not in DRAW_ALLOWED:
                     raise QAFailure(f"{filename}: unsupported Raylib drawing call {ref}")
                 draw_calls.add(ref)
             if ref == "LoadImageFromScreen" and filename in FRAME_READBACK_SOURCES:
-                continue  # Framebuffer readback for QA or F2 export, not a loaded artwork texture.
+                continue  # Framebuffer readback for QA or F2 export, not an artwork texture.
             if ref.startswith(("Load", "UpdateTexture", "GenTexture", "GenImage", "SetShader", "SetShapesTexture", "BeginShader", "BeginTexture")):
                 raise QAFailure(f"{filename}: {ref} violates geometry-only rendering")
     if not draw_calls:
         raise QAFailure("No geometry-only drawing calls found")
-    data = {"source_files": len(files), "source_sha256": digest, "draw_calls": sorted(draw_calls)}
-    if forwarders is not None:
-        data["root_test_forwarders"] = forwarders
+    data = {"draw_calls": sorted(draw_calls), "reviewed_runtime_modules": reviewed_runtime_modules}
     if character_texture_refs:
         data["character_texture_refs"] = sorted(character_texture_refs)
+    return data, local_pngs
+
+
+def audit_source(work: Path) -> dict:
+    files, digest = source_inputs()
+    forwarders = source_forwarder_count(files)
+    data, _ = audited_geometry(files)
+    try:
+        inventory = qa_asset_gate.tracked_source_inventory(ROOT)
+    except (ValueError, OSError) as exc:
+        raise QAFailure(str(exc)) from exc
+    data.update({"source_files": len(files), "source_sha256": digest, **inventory})
+    if forwarders is not None:
+        data["root_test_forwarders"] = forwarders
     (work / "geometry.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     return data
+
+
+def checked_executable_payload(executable: Path, local_pngs: set[str]) -> dict:
+    try:
+        known = qa_asset_gate.read_known_local_sheets(ROOT, local_pngs)
+        return qa_asset_gate.scan_executable_payload(
+            executable, known, require_pe=sys.platform == "win32" or executable.suffix.casefold() == ".exe")
+    except (ValueError, OSError) as exc:
+        raise QAFailure(str(exc)) from exc
 
 
 def negative_case(work: Path) -> dict:
@@ -3738,15 +3752,32 @@ def verify_executable_digest(executable: Path, expected: str) -> dict:
 
 def compile_candidate(run: Path, override: Path | None, timeout: float) -> tuple[Path, dict]:
     executable = run / ("cozy_farm.exe" if sys.platform == "win32" else "cozy_farm")
+    inputs, source_hash = source_inputs()
+    _, local_pngs = audited_geometry(inputs)
+    stage = run / "source-build"
+    try:
+        qa_asset_gate.tracked_source_inventory(ROOT)
+        qa_asset_gate.stage_odin_source(stage, inputs)
+    except (ValueError, OSError) as exc:
+        raise QAFailure(str(exc)) from exc
     compiler = compiler_for(override)
     details, _ = run_logged([str(compiler), "version"], run, run / "compiler.log", timeout)
     version = next((line.strip() for line in details.splitlines() if line.strip()), "")
     if not version:
         raise QAFailure("Odin did not report a compiler version (see compiler.log)")
-    run_logged([str(compiler), "build", ".", f"-out:{executable}", "-o:speed"], ROOT, run / "build.log", timeout)
+    command = [str(compiler), "build", ".", f"-out:{executable}", "-o:speed"]
+    if sys.platform == "win32":
+        command.append("-thread-count:2")
+    run_logged(command, stage, run / "build.log", timeout)
     if not executable.is_file():
         raise QAFailure("Compiler completed without generating the requested executable")
-    return executable, {"compiler_path": str(compiler), "compiler_version": version, "compiler_log": "compiler.log"}
+    try:
+        qa_asset_gate.verify_exact_source_stage(stage, inputs)
+    except (ValueError, OSError) as exc:
+        raise QAFailure(f"The asset-free compiler source stage changed during build: {exc}") from exc
+    payload = checked_executable_payload(executable, local_pngs)
+    return executable, {"compiler_path": str(compiler), "compiler_version": version, "compiler_log": "compiler.log",
+                        "asset_free_stage_source_sha256": source_hash, "asset_payload": payload}
 
 
 def build_only(run: Path, args: argparse.Namespace) -> int:
@@ -3756,9 +3787,13 @@ def build_only(run: Path, args: argparse.Namespace) -> int:
         executable, compiler = compile_candidate(run, args.odin, args.timeout)
         if source_inputs()[1] != before:
             raise QAFailure("Odin sources changed during this build; rerun after the workspace is stable")
+        inspected_sha = executable_digest(executable)
+        if ("asset_payload" in compiler and
+            compiler["asset_payload"]["inspected_executable_sha256"] != inspected_sha):
+            raise QAFailure("Executable changed after its asset-payload scan")
         summary["cases"]["build"] = {
             "status": "pass", "built_now": True, "executable": executable.name,
-            "executable_sha256": executable_digest(executable), "compiled_source_sha256": before, **compiler,
+            "executable_sha256": inspected_sha, "compiled_source_sha256": before, **compiler,
         }
         summary["status"] = "pass"
         print(f"QA_EXECUTABLE={executable}", flush=True)
@@ -4179,15 +4214,23 @@ def main() -> int:
     phase_started_at, phase_started = build_started_at, build_started
     try:
         compiler_info = {}
+        if not geometry_ok:
+            raise QAFailure("Source geometry/asset gate did not pass; refusing to run a candidate")
         if not args.exe:
             executable, compiler_info = compile_candidate(run, args.odin, args.timeout)
             if geometry_ok and source_inputs()[1] != summary["cases"]["geometry-source"]["source_sha256"]:
                 raise QAFailure("Odin sources changed during this build; rerun after the workspace is stable")
         if not executable.is_file():
             raise QAFailure(f"Game executable not found: {executable}")
+        if args.exe:
+            _, local_pngs = audited_geometry(source_inputs()[0])
+            compiler_info["asset_payload"] = checked_executable_payload(executable, local_pngs)
+        inspected_sha = executable_digest(executable)
+        if compiler_info.get("asset_payload", {}).get("inspected_executable_sha256") != inspected_sha:
+            raise QAFailure("Executable changed after its asset-payload scan")
         summary["cases"]["build"] = {
             "status": "pass", "built_now": not bool(args.exe),
-            "executable_sha256": executable_digest(executable), **compiler_info,
+            "executable_sha256": inspected_sha, **compiler_info,
             "started_at_utc": build_started_at, "case_seconds": round(time.perf_counter() - build_started, 3),
             "build_log": "build.log" if not args.exe else None,
             "compiled_source_sha256": summary["cases"]["geometry-source"].get("source_sha256") if not args.exe else None,
