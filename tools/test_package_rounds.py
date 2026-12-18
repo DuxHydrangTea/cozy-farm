@@ -124,6 +124,26 @@ class ProgressSchemaCompatibility(unittest.TestCase):
                 for source in range(1, 5):
                     self.report["cases"].pop(f"save-migration-v{source}-v{schema}")
 
+    def test_vietnamese_start_requires_one_extra_status_check_for_v6(self):
+        cases = {"start-vietnamese-headless": {
+            "label_multiset_matches": True, "native_window": False, "unexpected_files_created": 0,
+        }}
+        for key in ("start-vietnamese-panels-1280x720", "start-vietnamese-panels-960x600"):
+            cases[key] = {"images": ["qa-vi-lesson.png", "qa-vi-order.png", "qa-vi-festival.png",
+                                      "qa-vi-health.png", "qa-vi-picker.png"]}
+        headless = cases["start-vietnamese-headless"]
+        for schema, pass_count in ((5, 27), (6, 28)):
+            with self.subTest(schema=schema):
+                headless["reported_passes"] = pass_count
+                release.verify_start_locale_evidence({"round42": True}, cases, schema)
+                headless["reported_passes"] = 55 - pass_count
+                with self.assertRaisesRegex(release.PackagingError, "R42 requires"):
+                    release.verify_start_locale_evidence({"round42": True}, cases, schema)
+        headless["reported_passes"] = 28
+        cases["start-vietnamese-panels-960x600"]["images"].pop()
+        with self.assertRaisesRegex(release.PackagingError, "R42 requires"):
+            release.verify_start_locale_evidence({"round42": True}, cases, 6)
+
     def test_unsupported_and_malformed_report_schema(self):
         self.set_version(6)
         for invalid in (4, 7, "6", 6.0, True, None):

@@ -382,6 +382,19 @@ def strict_release_candidate(report: dict, expected: str, binary_sha: str,
             "source_origin": evidence["origin"], "candidate_sha256": evidence["candidate_sha256"]}
 
 
+def verify_start_locale_evidence(report: dict, cases: dict, progress_schema: int) -> None:
+    locale = cases.get("start-vietnamese-headless", {})
+    # The localized status test checks every supported on-disk version.
+    expected_passes = 28 if progress_schema == 6 else 27
+    require(report.get("round42") is True and locale.get("reported_passes") == expected_passes and
+            locale.get("label_multiset_matches") is True and locale.get("native_window") is False and
+            locale.get("unexpected_files_created") == 0 and
+            all(set(cases.get(key, {}).get("images", {})) ==
+                {"qa-vi-lesson.png", "qa-vi-order.png", "qa-vi-festival.png", "qa-vi-health.png", "qa-vi-picker.png"}
+                for key in R42_CASES[1:]),
+            "R42 requires exact Vietnamese start rules and all ten independently verified frames")
+
+
 def load_inputs(report_path: Path, *, require_extended: bool, required_round: int) -> tuple[dict, bytes, bytes, str]:
     report_path = report_path.resolve()
     results_dir = qa_results_directory(ROOT)
@@ -639,13 +652,7 @@ def load_inputs(report_path: Path, *, require_extended: bool, required_round: in
                 "R41 requires idle pacing rules without weakening either actual 60 Hz benchmark")
         required += R41_CASES
     if required_round >= 42:
-        locale = cases.get("start-vietnamese-headless", {})
-        require(report.get("round42") is True and locale.get("reported_passes") == 27 and
-                locale.get("label_multiset_matches") is True and locale.get("native_window") is False and
-                locale.get("unexpected_files_created") == 0 and
-                all(set(cases.get(key, {}).get("images", {})) == {"qa-vi-lesson.png", "qa-vi-order.png",
-                    "qa-vi-festival.png", "qa-vi-health.png", "qa-vi-picker.png"} for key in R42_CASES[1:]),
-                "R42 requires exact Vietnamese start rules and all ten independently verified frames")
+        verify_start_locale_evidence(report, cases, progress_schema)
         required += R42_CASES
     if required_round >= 43:
         extra = cases.get("panel-pins-headless", {})
