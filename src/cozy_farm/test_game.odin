@@ -110,6 +110,7 @@ test_game :: proc() {
     test_cycle_resources()
     test_farm_companion_plant()
     test_farm_harvest_filter()
+    test_workshop_seed_keep()
     test_quests()
     trade_tests()
     test_full_progression()
