@@ -1867,13 +1867,17 @@ def practice_case(executable: Path, work: Path, name: str, timeout: float) -> di
                        "F8 blocks backup access", "F9 blocks progress load", "exit does not save",
                        "loading preferences is skipped in practice", "preference Save action remains disabled",
                        "switch is available for this visit without persisting")
-        count = len(PASS_LINE.findall(output))
-        if (count < 48 or not PASS_MARKER.search(output) or any(output.count(line) != 4 for line in must_repeat) or
+        labels = PASS_LINE.findall(output)
+        count = len(labels)
+        occurrences = [sum(marker in label for label in labels) for marker in must_repeat]
+        lessons_checked = occurrences[0]
+        if (count < 59 or not PASS_MARKER.search(output) or lessons_checked != 5 or
+            any(hits != lessons_checked for hits in occurrences) or
             "switching lessons drops previous profile, progress/settings tokens" not in output or
             {p.name for p in work.iterdir()} != {log.name, *PRACTICE_SAFETY_FIXTURES} or
             any((work / f).read_bytes() != b for f, b in PRACTICE_SAFETY_FIXTURES.items())):
-            raise QAFailure("Four practice modes did not guard all actions and preserve exact synthetic progress/backup/options")
-        return {"reported_passes": count, "elapsed_seconds": round(elapsed, 3), "lessons_checked": 4,
+            raise QAFailure("Five practice modes did not guard all actions and preserve exact synthetic progress/backup/options")
+        return {"reported_passes": count, "elapsed_seconds": round(elapsed, 3), "lessons_checked": lessons_checked,
                 "fixture_bytes_unchanged": True, "save_files_created": 0, "preferences_created": 0,
                 "fixture_sha256": {p: hashlib.sha256(z).hexdigest() for p, z in PRACTICE_SAFETY_FIXTURES.items()}}
     output, elapsed = run_logged([str(executable), "--test-practice", "--width=960", "--height=600"], work, log, timeout)
@@ -2742,7 +2746,7 @@ JOURNAL_SUMMARY_CHECK_COUNTS = {'daybook/day totals ignore other days/kinds/tab 
  'Daybook Chest unsuccessful repeat creates no row or progress change': 1}
 
 START_LOCALE_CHECK_COUNTS = {'localized practice heading and Demo disclaimer fit with full glyph support': 1,
- 'localized practice all four lesson rows fit and use Demo fixtures': 1,
+ 'localized practice all five lesson rows fit and use Demo fixtures': 1,
  'localized practice directs waiting for the nearly ripe crop instead of promising an instant harvest': 1,
  'localized practice footer fits, names genuine controls, and limits reset to Demo': 1,
  'Vietnamese Courier review/confirmation preserve exact offer data and do not deliver': 1,

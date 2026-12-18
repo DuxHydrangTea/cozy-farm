@@ -52,7 +52,7 @@ test_panel_pin_transient :: proc() {
     }
 
     s.game.panel = .Orders
-    original := s
+    original := panel_pin_notice_fixture(&s)
     order_route := panel_pin_route(&s)
     wrote_pin := panel_pin_apply(&s)
     target, _, visible := quest_waypoint_target(&s.game)
@@ -62,7 +62,7 @@ test_panel_pin_transient :: proc() {
 
     s.game.panel = .Pantry
     s.walk_line = false
-    original = s
+    original = panel_pin_notice_fixture(&s)
     pantry_route := panel_pin_route(&s)
     wrote_pin = panel_pin_apply(&s)
     target,_,visible = quest_waypoint_target(&s.game)
@@ -71,7 +71,7 @@ test_panel_pin_transient :: proc() {
         "Pantry pins the Workshop without crafting, spending, or turning on the walking line")
 
     s.game.panel = .Calendar
-    original = s
+    original = panel_pin_notice_fixture(&s)
     field := panel_pin_route(&s)
     wrote_pin = panel_pin_apply(&s)
     target,_,visible = quest_waypoint_target(&s.game)
@@ -79,7 +79,7 @@ test_panel_pin_transient :: proc() {
         panel_pin_only_runtime(&s, &original, field, bytes),
         "Calendar pins the most advanced selected crop, with the first plot winning a tie")
     s.calendar_index = int(Crop.Moon_Plum)-1
-    original = s
+    original = panel_pin_notice_fixture(&s)
     fallback := panel_pin_route(&s)
     wrote_pin = panel_pin_apply(&s)
     test_require(wrote_pin && fallback.pin == .Field && fallback.plot == -1 &&
@@ -87,7 +87,7 @@ test_panel_pin_transient :: proc() {
         "Calendar with no selected crop planted pins only the general field")
 
     s.game.panel = .Animal_Care
-    original = s
+    original = panel_pin_notice_fixture(&s)
     sheep := panel_pin_route(&s)
     wrote_pin = panel_pin_apply(&s)
     target,_,visible = quest_waypoint_target(&s.game)
@@ -95,7 +95,7 @@ test_panel_pin_transient :: proc() {
         panel_pin_only_runtime(&s, &original, sheep, bytes),
         "Care pins the selected Sheep enclosure without collecting its ready product")
     care_select(&s, 1)
-    original = s
+    original = panel_pin_notice_fixture(&s)
     bees := panel_pin_route(&s)
     wrote_pin = panel_pin_apply(&s)
     target,_,visible = quest_waypoint_target(&s.game)
@@ -117,13 +117,34 @@ test_panel_pin_transient :: proc() {
         "strict V5 rejects an injected guide field without changing loaded quest state")
 }
 
+panel_pin_notice_fixture :: proc(s: ^Session) -> Session {
+    // Separate consecutive pin notices so each action must append rather than
+    // deduplicate, and exercise retaining older entries even as the ring wraps.
+    recent_notice_record(&s.game, "QA: previous map feedback")
+    return s^
+}
+
 panel_pin_only_runtime :: proc(s, original: ^Session, target: Quest_Milestone_Route, bytes: []byte) -> bool {
     wanted := original.game.guide
     wanted.pin, wanted.focus, wanted.keyboard, wanted.roadmap_pin = target.pin, target.pin, false, target
+    notice := map_travel_notice(.Pin_Updated, original.game.vi_ui, pad_hint_ready())
     if s.game.guide != wanted || s.walk_pin != .None || s.walk_path.found || s.walk_path.count != 0 ||
-        s.game.notice == "" || s.game.notice_t <= 0 || !panel_pin_matches(&s.game, target) {
+        s.game.notice != notice || s.game.notice_t <= 0 || !panel_pin_matches(&s.game, target) {
         return false
     }
+    // Check the exact one-entry append before normalizing its session history.
+    prior := original.game.recent_notices
+    history := s.game.recent_notices
+    text := hud_notice_trim(notice)
+    expected := prior.entries[prior.head]
+    expected.long_input = {}
+    expected.count = copy(expected.text[:], transmute([]u8)text)
+    if history.count != min(prior.count+1, len(prior.entries)) ||
+        history.head != (prior.head+1)%len(prior.entries) || history.entries[prior.head] != expected {
+        return false
+    }
+    history.count, history.head, history.entries[prior.head] = prior.count, prior.head, prior.entries[prior.head]
+    if history != prior do return false
     // An explicit pin gives transient feedback and invalidates only the stale
     // route cache. It must leave the walking preference (and all other state)
     // exactly as it was, so any new path is computed later by the normal loop.
@@ -131,6 +152,7 @@ panel_pin_only_runtime :: proc(s, original: ^Session, target: Quest_Milestone_Ro
     stable.game.guide = original.game.guide
     stable.game.notice = original.game.notice
     stable.game.notice_t = original.game.notice_t
+    stable.game.recent_notices = history
     stable.walk_path = original.walk_path
     stable.walk_pin = original.walk_pin
     return stable == original^ && s.game.quests == original.game.quests &&
