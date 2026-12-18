@@ -67,7 +67,12 @@ panel_pin_draw :: proc(s:^Session,panel:rl.Rectangle) {
     b:=panel_pin_rect(panel,panel_pin_reserve_close(s.game.panel))
     active:=panel_pin_matches(&s.game,route)
     ink:=BAG_DEEP if active else BAG_CREAM
-    rl.DrawRectangleRounded(b,0.35,7,BAG_SOFT if active else BAG_DEEP)
+    fill:=BAG_SOFT if active else BAG_DEEP
+    if s.game.panel==.Orders && s.game.high_contrast {
+        ink=SCENERY_HC_INK if active else SCENERY_HC_WHITE
+        fill=SCENERY_HC_WHITE if active else SCENERY_HC_INK
+    }
+    rl.DrawRectangleRounded(b,0.35,7,fill)
     panel_pin_mark(b.x+17,b.y+16,19,active,s.game.high_contrast)
     en:cstring="P: Pin on Map"
     if active {en="Pinned"}

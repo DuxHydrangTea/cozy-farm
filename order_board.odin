@@ -5,7 +5,7 @@ import "core:strings"
 import rl "vendor:raylib"
 
 order_rect :: proc()->rl.Rectangle {
-    return {f32(rl.GetScreenWidth()-790)*0.5,f32(rl.GetScreenHeight()-440)*0.5,790,440}
+    return {f32(rl.GetScreenWidth()-790)*0.5,f32(rl.GetScreenHeight()-504)*0.5,790,504}
 }
 order_button :: proc(r:rl.Rectangle)->rl.Rectangle {
     return {r.x+35,r.y+331,366,46}
@@ -64,9 +64,7 @@ order_vi_copy :: proc(g:^Game,offer:Order_Offer,recipient:cstring,armed:bool)->O
     }
     #partial switch offer.status {
     case .Claimed: copy.condition="Đã giao hôm nay. Ngày mai hãy xem lại bảng."
-    case .Missing_Stock: copy.condition=fmt.tprintf("Trong túi: %d/%d. Đồ trong rương không tính.",offer.stock,offer.amount)
-    case .Pouch_Full: copy.condition="Túi tiền không đủ chỗ nhận khoản thưởng này."
-    case .Ready: copy.condition=fmt.tprintf("Trong túi: %d/%d. Giao đủ hàng mới nhận thưởng.",offer.stock,offer.amount)
+    case .Missing_Stock,.Pouch_Full,.Ready: copy.condition=courier_conditions(g,offer,courier_plan(g,offer),true)
     }
     if near {copy.location="Bạn đang ở cạnh quầy Harvest Market trong thị trấn."}
     if enabled {copy.action="Enter / A lần nữa: xác nhận giao" if armed else "Enter / A: xem lại đơn"}
@@ -86,63 +84,77 @@ order_vi_caption :: proc(text:string,x,y,size,width:i32,ink:rl.Color) {
     vi_draw(text,x,y-(fit*39+99)/100-2,fit,ink)
 }
 
+order_palette :: proc(contrast:bool)->(paper,ink,deep,soft:rl.Color) {
+    if contrast {return SCENERY_HC_WHITE,SCENERY_HC_INK,SCENERY_HC_INK,rl.Color{222,227,222,255}}
+    return BAG_CREAM,BAG_INK,BAG_DEEP,BAG_SOFT
+}
+
 order_draw_vi :: proc(s:^Session,r:rl.Rectangle,offer:Order_Offer,recipient:cstring) {
     g:=&s.game
+    paper,ink,deep,soft:=order_palette(g.high_contrast)
     x,y:=i32(r.x),i32(r.y)
     copy:=order_vi_copy(g,offer,recipient,s.order_armed)
-    order_vi_caption(copy.heading,x+113,y+35,26,630,BAG_CREAM)
-    order_vi_caption(copy.subtitle,x+114,y+72,18,630,BAG_CREAM)
-    order_vi_caption(copy.goods,x+35,y+133,24,704,BAG_INK)
-    order_vi_caption(copy.recipient,x+36,y+169,18,698,BAG_DEEP)
-    order_vi_caption(copy.note,x+36,y+197,17,698,BAG_INK)
-    rl.DrawRectangleRounded({r.x+32,r.y+233,722,76},0.13,10,BAG_SOFT)
-    order_vi_caption(copy.condition,x+50,y+248,17,683,BAG_INK)
-    order_vi_caption(copy.location,x+50,y+277,17,683,BAG_DEEP)
+    order_vi_caption(copy.heading,x+113,y+35,26,630,paper)
+    order_vi_caption(copy.subtitle,x+114,y+72,18,630,paper)
+    order_vi_caption(copy.goods,x+35,y+133,24,704,ink)
+    order_vi_caption(copy.recipient,x+36,y+169,18,698,deep)
+    order_vi_caption(copy.note,x+36,y+197,17,698,ink)
+    rl.DrawRectangleRounded({r.x+32,r.y+233,722,76},0.13,10,soft)
+    order_vi_caption(copy.condition,x+50,y+248,17,683,ink)
+    order_vi_caption(copy.location,x+50,y+277,17,683,deep)
     enabled:=offer.status==.Ready && order_at_market(g)
-    rl.DrawRectangleRounded(order_button(r),0.25,8,BAG_DEEP if enabled else BAG_SOFT)
-    order_vi_caption(copy.action,x+51,y+345,17,333,BAG_CREAM if enabled else BAG_INK)
-    order_vi_caption(copy.footer,x+36,y+402,17,716,BAG_DEEP)
+    rl.DrawRectangleRounded(order_button(r),0.25,8,deep if enabled else soft)
+    order_vi_caption(copy.action,x+51,y+345,17,333,paper if enabled else ink)
+    value,tomorrow:=courier_planning_copy(g,offer,true)
+    order_vi_caption(value,x+36,y+395,16,716,ink)
+    order_vi_caption(tomorrow,x+36,y+423,16,716,deep)
+    order_vi_caption(copy.footer,x+36,y+470,16,716,deep)
 }
 
 order_draw :: proc(s:^Session) {
     g:=&s.game
+    paper,ink,deep,soft:=order_palette(g.high_contrast)
     r:=order_rect()
     x,y:=i32(r.x),i32(r.y)
     offer:=order_offer(g)
     recipient,note:=order_lore(g)
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{22,30,23,172})
-    rl.DrawRectangleRounded(r,0.055,12,BAG_CREAM)
-    rl.DrawRectangleRounded({r.x+23,r.y+21,744,87},0.19,12,BAG_DEEP)
+    rl.DrawRectangleRounded(r,0.055,12,paper)
+    rl.DrawRectangleRounded({r.x+23,r.y+21,744,87},0.19,12,deep)
     order_draw_stamp(r.x+66,r.y+64,52,offer.status==.Claimed,g.high_contrast)
     panel_pin_draw(s,r)
     if g.vi_ui {order_draw_vi(s,r,offer,recipient);return}
-    rl.DrawText("COURIER ORDERS",x+113,y+35,26,BAG_CREAM)
-    rl.DrawText("One optional paid delivery per day",x+114,y+72,18,BAG_CREAM)
+    rl.DrawText("COURIER ORDERS",x+113,y+35,26,paper)
+    rl.DrawText("One optional paid delivery per day",x+114,y+72,18,paper)
     title:cstring="No order available for this farm today"
     if offer.item!=.None {title=fmt.ctprintf("%d x %s  |  %d coins total",offer.amount,item_name(offer.item),offer.reward)}
-    rl.DrawText(title,x+35,y+133,24,BAG_INK)
-    if recipient!=nil && len(recipient)>0 {rl.DrawText(fmt.ctprintf("To: %s",recipient),x+36,y+169,18,BAG_DEEP)}
-    rl.DrawText(note,x+36,y+197,17,BAG_INK)
-    rl.DrawRectangleRounded({r.x+32,r.y+233,722,76},0.13,10,BAG_SOFT)
+    rl.DrawText(title,x+35,y+133,24,ink)
+    if recipient!=nil && len(recipient)>0 {rl.DrawText(fmt.ctprintf("To: %s",recipient),x+36,y+169,18,deep)}
+    rl.DrawText(note,x+36,y+197,17,ink)
+    rl.DrawRectangleRounded({r.x+32,r.y+233,722,76},0.13,10,soft)
     condition:cstring="Requests start on day 2; unavailable items do not cost you anything."
     if offer.required_level>g.level {condition=fmt.ctprintf("Today's crop becomes available at farm level %d.",offer.required_level)}
     #partial switch offer.status {
     case .Claimed: condition="Delivered for today. Next request arrives tomorrow."
-    case .Missing_Stock: condition=fmt.ctprintf("In bag: %d / %d. Keep growing or harvesting.",offer.stock,offer.amount)
-    case .Pouch_Full: condition="Coin pouch is too full for this payout."
-    case .Ready: condition="Ready. The full payout and all goods move together."
+    case .Missing_Stock,.Pouch_Full,.Ready:
+        condition=fmt.ctprintf("%s",courier_conditions(g,offer,courier_plan(g,offer),false))
     }
-    rl.DrawText(condition,x+50,y+248,17,BAG_INK)
+    rl.DrawText(condition,x+50,y+248,17,ink)
     location_hint:cstring="Turn in by the Harvest Market counter in Town."
     if order_at_market(g) {location_hint="You are at the Harvest Market counter."}
-    rl.DrawText(location_hint,x+50,y+277,17,BAG_DEEP)
+    rl.DrawText(location_hint,x+50,y+277,17,deep)
     enabled:=offer.status==.Ready && order_at_market(g)
-    rl.DrawRectangleRounded(order_button(r),0.25,8,BAG_DEEP if enabled else BAG_SOFT)
+    rl.DrawRectangleRounded(order_button(r),0.25,8,deep if enabled else soft)
     call:cstring="Enter / A: review hand-in"
     if s.order_armed {call="Enter / A again: confirm delivery"}
     if !enabled {call="Hand-in unavailable here or now"}
-    rl.DrawText(call,x+51,y+345,17,BAG_CREAM if enabled else BAG_INK)
-    rl.DrawText("G or Esc/B: close  |  F5 saves  |  LB+Y from world opens",x+36,y+402,17,BAG_DEEP)
+    rl.DrawText(call,x+51,y+345,17,paper if enabled else ink)
+    value,tomorrow:=courier_planning_copy(g,offer,false)
+    rl.DrawText(fmt.ctprintf("%s",value),x+36,y+395,16,ink)
+    rl.DrawText(fmt.ctprintf("%s",tomorrow),x+36,y+423,16,deep)
+    footer:cstring="G or Esc/B: close  |  F5 saves  |  LB+Y from world opens"
+    if g.demo_mode {footer="G or Esc/B: close  |  Demo: no saving  |  LB+Y from world opens"}
+    rl.DrawText(footer,x+36,y+467,16,deep)
 }
 
 order_vi_copy_fits :: proc(copy:Order_VI_Copy)->bool {
@@ -232,8 +244,10 @@ capture_orders :: proc(o:Options) {
     s.game.panel=.Orders
     qa_render_panel(&s,"qa-orders-ready.png")
     s.order_armed=true
+    s.game.high_contrast=true;s.game.demo_mode=true;s.game.vi_ui=true
     qa_render_panel(&s,"qa-orders-confirm.png")
     s.order_armed=false
+    s.game.high_contrast=false;s.game.demo_mode=false;s.game.vi_ui=false
     s.game.order_claim_day=g.day
     qa_render_panel(&s,"qa-orders-claimed.png")
 }

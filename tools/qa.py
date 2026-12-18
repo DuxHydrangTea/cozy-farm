@@ -2250,9 +2250,9 @@ OUTLOOK_PURE_LABELS = {'model': ['Market Outlook uses seven actual quotes across
 
 
 def market_outlook_replay(executable: Path, work: Path, timeout: float) -> dict:
-    return exact_read_only_replay(executable, work, "--test-market-outlook", 6, (
+    return exact_read_only_replay(executable, work, "--test-market-outlook", 7, (
         "Tab from Market opens the sell quote outlook", "outlook includes today and six dates across seasons",
-        "Right changes item without selecting a sale", "confirm in outlook cannot sell or advance time",
+        "Right changes item without selecting a sale", "Mouse wheel browses quotes without placing a sale", "confirm in outlook cannot sell or advance time",
         "Escape returns to ordinary Market without transacting", "viewing scheduled quotes does not create progress"),
         timeout, native=True)
 
@@ -2319,6 +2319,7 @@ BAG_SEARCH_CHECK_COUNTS = {'bag search folds Vietnamese tone, vowel shape, Đ an
  'bag search handles all-separator and invalid field state safely': 1,
  'Bag search empty and whitespace list all stocked bag goods in stable item order, never Hands': 1,
  'Bag search matches English and accented or unaccented Vietnamese in either UI language': 1,
+ 'Finder ranks exact names first and matches reordered English or Vietnamese tokens within one good': 1,
  'Bag search supports partial terms, but unowned, unmatched, and chest-only goods remain hidden': 1,
  'Bag search never equips, transfers, spends, or saves goods': 1,
  'Bag search explains bilingual accent-insensitive names and excludes chest stock': 1,
@@ -2541,8 +2542,8 @@ def studio_weather_captures(executable: Path, work: Path, expected: tuple[int, i
 
 
 def bag_search_replay(executable: Path, work: Path, timeout: float) -> dict:
-    return exact_read_only_replay(executable, work, "--test-bag-search", 7,
-                                  ('F opens Finder in Bag and excludes chest-only stock', 'Vietnamese unaccented input matches exact wheat seed', 'Enter highlights item in Bag without equipping', 'no result cannot replace Bag focus', 'cancel returns exact Bag and chest stock', 'Bag Finder pointer opens and cancels empty results', 'search never creates progress'), timeout, native=True)
+    return exact_read_only_replay(executable, work, "--test-bag-search", 9,
+                                  ('F opens Finder in Bag and excludes chest-only stock', 'Vietnamese unaccented input matches exact wheat seed', 'Enter highlights item in Bag without equipping', 'no result cannot replace Bag focus', 'cancel returns exact Bag and chest stock', 'Bag Finder pointer opens and cancels empty results', 'Bag Finder jumps to first, last and adjacent result pages', 'Ctrl+Backspace and pointer clear', 'search never creates progress'), timeout, native=True)
 
 
 def vi_guide_large_replay(executable: Path, work: Path, timeout: float) -> dict:

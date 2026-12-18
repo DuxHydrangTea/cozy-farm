@@ -31,8 +31,9 @@ market_outlook_arrow :: proc(r:rl.Rectangle,right:bool)->rl.Rectangle {
     return {r.x+(719 if right else 29),r.y+74,51,36}
 }
 market_outlook_update :: proc(s:^Session) {
-    if ui_left() || ui_up() {market_outlook_cycle(s,-1)}
-    if ui_right() || ui_down() {market_outlook_cycle(s,1)}
+    wheel:=rl.GetMouseWheelMove()
+    if ui_left() || ui_up() || wheel>0 {market_outlook_cycle(s,-1)}
+    else if ui_right() || ui_down() || wheel<0 {market_outlook_cycle(s,1)}
     if rl.IsMouseButtonPressed(.LEFT) {
         r:=market_outlook_rect();p:=rl.GetMousePosition()
         if rl.CheckCollisionPointRec(p,market_outlook_arrow(r,false)) {market_outlook_cycle(s,-1)}
@@ -42,7 +43,7 @@ market_outlook_update :: proc(s:^Session) {
 MARKET_OUTLOOK_VI_TITLE :: "GIÁ BÁN Ở CHỢ"
 MARKET_OUTLOOK_VI_SUBTITLE :: "Giá trong 7 ngày, kể cả hôm nay"
 MARKET_OUTLOOK_VI_SCOPE :: "Chỉ xem giá. Bán tại chợ; giá này không áp dụng cho đơn giao hàng."
-MARKET_OUTLOOK_VI_CONTROLS :: "Mũi tên/D-pad hoặc nhấp: đổi mặt hàng. Tab/RB hay Esc/B: về chợ."
+MARKET_OUTLOOK_VI_CONTROLS :: "Mũi tên/D-pad, lăn chuột hoặc nhấp: đổi món. Tab/RB hay Esc/B: về chợ."
 
 market_outlook_item_vi :: proc(item:Item) -> string {
     #partial switch item {
@@ -132,14 +133,15 @@ market_outlook_draw :: proc(s:^Session) {
     g:=&s.game
     v:=market_outlook(g,s.outlook_item)
     r:=market_outlook_rect();x,y:=i32(r.x),i32(r.y)
+    timing,lot:=market_lot_copy(market_lot_preview(g,&v),g.vi_ui)
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{22,30,23,170})
     rl.DrawRectangleRounded(r,0.052,10,BAG_CREAM)
     if g.vi_ui {
         vi_draw(MARKET_OUTLOOK_VI_TITLE,x+26,y+11,24,BAG_INK)
-        vi_draw(MARKET_OUTLOOK_VI_SUBTITLE,x+27,y+46,15,BAG_DEEP)
+        vi_draw(timing,x+27,y+46,15,BAG_DEEP)
     } else {
         rl.DrawText("HARVEST MARKET OUTLOOK",x+26,y+19,26,BAG_INK)
-        rl.DrawText("Scheduled sell quotes, seven dates from today",x+27,y+52,17,BAG_DEEP)
+        rl.DrawText(fmt.ctprintf("%s",timing),x+27,y+52,17,BAG_DEEP)
     }
     for i in 0..<2 {
         b:=market_outlook_arrow(r,i==1)
@@ -148,7 +150,8 @@ market_outlook_draw :: proc(s:^Session) {
     }
     if g.vi_ui {
         vi_draw(market_outlook_title_vi(&v),x+101,y+75,20,BAG_INK)
-        market_outlook_plot({r.x+26,r.y+124,747,165},&v,g.high_contrast,true)
+        market_outlook_plot({r.x+26,r.y+120,747,139},&v,g.high_contrast,true)
+        vi_draw(lot,x+29,y+264,order_vi_layout_size(lot,15,742),BAG_INK)
         first,second:=market_outlook_caption_vi(&v)
         vi_draw(first,x+29,y+294,16,BAG_INK)
         vi_draw(second,x+29,y+325,15,BAG_DEEP)
@@ -159,13 +162,14 @@ market_outlook_draw :: proc(s:^Session) {
     }
     title:=fmt.ctprintf("%s  |  In bag: %d",item_name(v.item),v.bag)
     rl.DrawText(title,x+101,y+80,22,BAG_INK)
-    market_outlook_plot({r.x+26,r.y+124,747,165},&v,g.high_contrast)
+    market_outlook_plot({r.x+26,r.y+120,747,139},&v,g.high_contrast)
+    rl.DrawText(fmt.ctprintf("%s",lot),x+29,y+273,15,BAG_INK)
     first,second:=market_outlook_caption(&v)
     rl.DrawText(first,x+29,y+304,17,BAG_INK)
     rl.DrawText(second,x+29,y+335,16,BAG_DEEP)
     hint:=market_outlook_crop_hint(g,v.item)
     if hint!=nil {rl.DrawText(hint,x+29,y+360,15,BAG_DEEP)}
-    rl.DrawText("Arrows / D-pad / clicks: item  |  Tab / RB or Esc/B: back to Market",x+28,y+395,16,BAG_INK)
+    rl.DrawText("Arrows / D-pad / wheel / clicks: item  |  Tab / RB or Esc/B: back to Market",x+28,y+395,16,BAG_INK)
 }
 
 test_market_outlook_ui :: proc(o:Options) {
@@ -181,6 +185,12 @@ test_market_outlook_ui :: proc(o:Options) {
     test_require(view.count==7 && view.days[0].day==7 && view.days[6].day==13,"outlook includes today and six dates across seasons")
     qa_press_key(&s,.RIGHT)
     test_require(s.outlook_item!=view.item,"Right changes item without selecting a sale")
+    // Raylib 5 automation event 8 is INPUT_MOUSE_WHEEL_MOTION (x,y).
+    after_right:=s.outlook_item
+    rl.PlayAutomationEvent({type=8,params={0,1,0,0}})
+    qa_tick(&s,0.017)
+    test_require(s.outlook_item==view.item && s.outlook_item!=after_right &&
+        s.game.coins==g.coins && s.game.inv==g.inv,"Mouse wheel browses quotes without placing a sale")
     qa_press_key(&s,.ENTER)
     test_require(s.game.panel==.Market_Outlook && s.game.coins==g.coins && s.game.inv==g.inv && s.game.clock==g.clock,
         "confirm in outlook cannot sell or advance time")

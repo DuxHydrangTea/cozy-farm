@@ -18,6 +18,13 @@ bag_search_back_rect :: proc(r:rl.Rectangle)->rl.Rectangle {
 bag_search_entry_rect :: proc(r:rl.Rectangle)->rl.Rectangle {
     return {r.x+26,r.y+88,728,37}
 }
+bag_search_clear_rect :: proc(r:rl.Rectangle)->rl.Rectangle {
+    return {r.x+665,r.y+91,84,31}
+}
+bag_search_reset_query :: proc(s:^Session) {
+    s.bag_query={}
+    s.bag_search_index=0
+}
 bag_search_start :: proc(index,count:int)->int {
     return clamp(index-5,0,max(0,count-7))
 }
@@ -47,14 +54,23 @@ bag_search_update :: proc(s:^Session) {
         if bag_search_push(&s.bag_query,i32(c)) {s.bag_search_index=0}
         c=rl.GetCharPressed()
     }
-    if rl.IsKeyPressed(.BACKSPACE) && bag_search_pop(&s.bag_query) {s.bag_search_index=0}
+    if rl.IsKeyPressed(.BACKSPACE) {
+        if rl.IsKeyDown(.LEFT_CONTROL) || rl.IsKeyDown(.RIGHT_CONTROL) {bag_search_reset_query(s)}
+        else if bag_search_pop(&s.bag_query) {s.bag_search_index=0}
+    }
     list:=bag_search_list(&s.game,bag_search_value(&s.bag_query))
     s.bag_search_index=clamp(s.bag_search_index,0,max(0,list.count-1))
     if ui_up() || rl.GetMouseWheelMove()>0 {s.bag_search_index=max(0,s.bag_search_index-1)}
     if ui_down() || rl.GetMouseWheelMove()<0 {s.bag_search_index=min(max(0,list.count-1),s.bag_search_index+1)}
+    last:=max(0,list.count-1)
+    if rl.IsKeyPressed(.HOME) {s.bag_search_index=0}
+    if rl.IsKeyPressed(.END) {s.bag_search_index=last}
+    if rl.IsKeyPressed(.PAGE_UP) {s.bag_search_index=max(0,s.bag_search_index-7)}
+    if rl.IsKeyPressed(.PAGE_DOWN) {s.bag_search_index=min(last,s.bag_search_index+7)}
     if rl.IsMouseButtonPressed(.LEFT) {
         r:=bag_search_rect();p:=rl.GetMousePosition()
         if rl.CheckCollisionPointRec(p,bag_search_back_rect(r)) {bag_search_close(s);return}
+        if rl.CheckCollisionPointRec(p,bag_search_clear_rect(r)) {bag_search_reset_query(s);return}
         from:=bag_search_start(s.bag_search_index,list.count)
         for i in 0..<min(7,list.count-from) {
             if rl.CheckCollisionPointRec(p,bag_search_row(r,i)) {s.bag_search_index=from+i;return}
@@ -100,6 +116,28 @@ test_bag_search_ui :: proc(o:Options) {
         s.bag_focus==.Wheat_Seed && s.game.slot==g.slot && s.game.tool_pin==g.tool_pin &&
         s.game.inv==g.inv && s.game.stash==g.stash,
         "Bag Finder pointer opens and cancels empty results without changing Bag focus or equipment")
+    for item in Item {if item!=.None {s.game.inv[item]=1}}
+    original:=s.game
+    bag_search_open(&s)
+    last:=bag_search_list(&s.game,"").count-1
+    qa_press_key(&s,.END);at_end:=s.bag_search_index==last
+    qa_press_key(&s,.PAGE_UP);back_seven:=s.bag_search_index==last-7
+    qa_press_key(&s,.HOME);at_home:=s.bag_search_index==0
+    qa_press_key(&s,.PAGE_DOWN)
+    test_require(at_end && back_seven && at_home && s.bag_search_index==7,
+        "Bag Finder jumps to first, last and adjacent result pages")
+    s.bag_query=bag_search_normalize("a query")
+    rl.PlayAutomationEvent({type=QA_KEY_DOWN,params={i32(rl.KeyboardKey.LEFT_CONTROL),0,0,0}})
+    qa_press_key(&s,.BACKSPACE)
+    rl.PlayAutomationEvent({type=QA_KEY_UP,params={i32(rl.KeyboardKey.LEFT_CONTROL),0,0,0}})
+    cleared:=s.bag_query.count==0
+    s.bag_query=bag_search_normalize("another query")
+    clear:=bag_search_clear_rect(bag_search_rect())
+    qa_click_screen(&s,{clear.x+clear.width/2,clear.y+clear.height/2})
+    test_require(cleared && s.bag_query.count==0 && s.bag_search_index==0 &&
+        s.game.panel==.Bag_Search && s.game.inv==original.inv && s.game.stash==original.stash &&
+        s.game.slot==original.slot && s.game.tool_pin==original.tool_pin,
+        "Ctrl+Backspace and pointer clear keep the Finder open and leave equipment untouched")
     test_require(profile_entry_status(SAVE_FILE,false)==.Missing,"search never creates progress")
     fmt.println("QA_TEST_PASS")
 }

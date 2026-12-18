@@ -7,23 +7,42 @@ Bag_Search_List :: struct {
     count:int,
 }
 
-bag_search_item_matches :: proc(item:Item,needle:string)->bool {
+// All tokens must occur in one localized name; no heap allocations per item.
+bag_search_tokens_match :: proc(name,query:string)->bool {
+    start:=0
+    for i in 0..=len(query) {
+        if i!=len(query) && query[i]!=' ' {continue}
+        if i>start && !strings.contains(name,query[start:i]) {return false}
+        start=i+1
+    }
+    return true
+}
+bag_search_rank :: proc(item:Item,needle:string)->int {
+    if needle=="" {return 1}
     english:=bag_search_normalize(string(item_name(item)))
-    if strings.contains(bag_search_value(&english),needle) {return true}
     vietnamese:=bag_search_normalize(chest_vi_item(item))
-    return strings.contains(bag_search_value(&vietnamese),needle)
+    en,vi:=bag_search_value(&english),bag_search_value(&vietnamese)
+    if needle==en || needle==vi {return 0}
+    if bag_search_tokens_match(en,needle) || bag_search_tokens_match(vi,needle) {return 1}
+    return -1
 }
 
-// A search narrows the current bag; the Chest, equipped slot, and UI language
-// are never inputs to membership. Enum order is the same on every refresh.
+// Exact names first; within each group preserve the stable inventory order.
 bag_search_list :: proc(g:^Game,query:string)->Bag_Search_List {
-    result:Bag_Search_List
+    result,partial:Bag_Search_List
     if g==nil {return result}
     normalized:=bag_search_normalize(query)
     needle:=bag_search_value(&normalized)
     for item in Item {
         if item==.None || g.inv[item]<=0 {continue}
-        if len(needle)>0 && !bag_search_item_matches(item,needle) {continue}
+        rank:=bag_search_rank(item,needle)
+        if rank<0 {continue}
+        dst:=&partial
+        if rank==0 {dst=&result}
+        dst.items[dst.count]=item
+        dst.count+=1
+    }
+    for item in partial.items[:partial.count] {
         result.items[result.count]=item
         result.count+=1
     }
@@ -50,10 +69,17 @@ test_bag_search_model :: proc() {
     vietnamese:=bag_search_list(&g,"LÚA MÌ")
     no_accents:=bag_search_list(&g,"lua mi")
     g.vi_ui=true
-    test_require(english.count==2 && english.items[0]==.Wheat_Seed && english.items[1]==.Wheat &&
+    test_require(english.count==2 && english.items[0]==.Wheat && english.items[1]==.Wheat_Seed &&
         vietnamese==english && no_accents==english && bag_search_list(&g,"Wheat")==english &&
         bag_search_list(&g,"lúa mì")==english,
         "Bag search matches English and accented or unaccented Vietnamese in either UI language")
+
+    shuffled:=bag_search_list(&g,"seed wheat")
+    reversed_vi:=bag_search_list(&g,"mì hạt")
+    test_require(shuffled.count==1 && shuffled.items[0]==.Wheat_Seed &&
+        reversed_vi==shuffled && bag_search_list(&g,"wheat cheese").count==0 &&
+        bag_search_list(&g,"chEEse")==bag_search_list(&g,"phô mai"),
+        "Finder ranks exact names first and matches reordered English or Vietnamese tokens within one good")
 
     preserve:=bag_search_list(&g,"mứt mận")
     test_require(preserve.count==1 && preserve.items[0]==.Moon_Preserve &&

@@ -29,7 +29,7 @@ market_outlook_best_mark :: proc(cx,y:f32, ink:rl.Color,vi:=false) {
 }
 
 // Seven equally wide cards; bars on a single zero-based gold/unit scale.
-// The earliest best quote gets a diamond and text, independent of color.
+// Every best quote gets a diamond and text; the first also gets the selected card style.
 market_outlook_plot :: proc(r:rl.Rectangle, v:^Market_Outlook_View, contrast:=false,vi:=false) {
     if v==nil || v.count<=0 || v.count>len(v.days) ||
        !draw_view_finite(r.x) || !draw_view_finite(r.y) ||
@@ -76,10 +76,14 @@ market_outlook_plot :: proc(r:rl.Rectangle, v:^Market_Outlook_View, contrast:=fa
             art_round(x,top,card_w,bottom-top,0.14,fill)
         }
         if vi {
-            market_outlook_vi_fit_text(fmt.tprintf("Ngày %d",entry.day),fmt.tprintf("%d",entry.day),cx,top+7,card_w-12,14,ink)
+            date:=fmt.tprintf("Ngày %d",entry.day)
+            if i==0 {date="HÔM NAY"}
+            market_outlook_vi_fit_text(date,fmt.tprintf("%d",entry.day),cx,top+7,card_w-12,14,ink)
             market_outlook_vi_fit_text(fmt.tprintf("%d vàng",entry.unit),fmt.tprintf("%d",entry.unit),cx,top+27,card_w-12,19,ink)
         } else {
-            market_outlook_fit_text(fmt.ctprintf("DAY %d",entry.day),cx,top+11,card_w-12,14,ink)
+            date:=fmt.ctprintf("DAY %d",entry.day)
+            if i==0 {date="TODAY"}
+            market_outlook_fit_text(date,cx,top+11,card_w-12,14,ink)
             market_outlook_fit_text(fmt.ctprintf("%d g",entry.unit),cx,top+31,card_w-12,22,ink)
         }
 
@@ -90,7 +94,7 @@ market_outlook_plot :: proc(r:rl.Rectangle, v:^Market_Outlook_View, contrast:=fa
             art_round(cx-bar_w/2,baseline-bar_h,bar_w,bar_h,0.22,accent)
         }
         art_line(cx-bar_w/2-4,baseline,cx+bar_w/2+4,baseline,1.5,ink)
-        if chosen {
+        if market_lot_best_quote(entry.unit,max_price) {
             market_outlook_best_mark(cx,bottom-21,ink,vi)
         } else if entry.peak {
             if vi {market_outlook_vi_fit_text("ĐÚNG MÙA","MÙA",cx,bottom-24,card_w-12,12,ink)}

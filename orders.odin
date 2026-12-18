@@ -24,13 +24,15 @@ order_base_unit :: proc(item:Item) -> int {
     return 0
 }
 
+order_amount_for :: proc(day:int,item:Item)->int {return 2+(day+int(item))%3}
+
 order_offer :: proc(g:^Game) -> Order_Offer {
     if g.day<ORDER_OPEN_DAY { return {} }
     item:=order_farm_choice(g)
     required:=crop_unlock(order_farm_crop_for_day(g.day))
     base:=order_base_unit(item)
     if base<=0 || !has(g,item,0) { return {required_level=required} }
-    amount:=2+(g.day+int(item))%3
+    amount:=order_amount_for(g.day,item)
     total:=base*amount
     reward:=(total*ORDER_BONUS_NUMERATOR+ORDER_BONUS_DENOMINATOR-1)/ORDER_BONUS_DENOMINATOR
     o:=Order_Offer{item=item,amount=amount,base_unit=base,reward=reward,stock=g.inv[item],required_level=required}
@@ -150,5 +152,6 @@ test_orders_delivery :: proc() {
 test_orders :: proc() {
     test_orders_calendar()
     test_orders_delivery()
+    test_courier_planning()
 }
 

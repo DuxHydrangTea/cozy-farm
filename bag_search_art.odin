@@ -26,7 +26,7 @@ bag_search_art_query :: proc(r:rl.Rectangle,query:string,vi,contrast:bool) {
     } else {
         label:=fmt.ctprintf("%s",query)
         size:i32=17
-        max_width:=i32(r.width)-57
+        max_width:=i32(r.width)-253
         for size>12 && rl.MeasureText(label,size)>max_width {size-=1}
         if rl.MeasureText(label,size)<=max_width {art_text(label,r.x+40,r.y+10,size,ink)}
     }
@@ -88,6 +88,14 @@ bag_search_draw :: proc(s:^Session) {
     rl.DrawText("X",i32(back.x)+12,i32(back.y)+7,18,paper)
     bag_search_art_query(bag_search_entry_rect(r),query,g.vi_ui,g.high_contrast)
 
+    clear:=bag_search_clear_rect(r)
+    rl.DrawRectangleRounded(clear,0.25,8,ink)
+    locale_ui_text(g.vi_ui,"Clear","Xóa",i32(clear.x)+16,i32(clear.y)+(2 if g.vi_ui else 7),16,paper)
+    used:=s.bag_query.count
+    full:=used==len(s.bag_query.buf)
+    limit_en:=fmt.ctprintf("%d/32%s",used," FULL" if full else "")
+    limit_vi:=fmt.tprintf("%d/32%s",used," ĐẦY" if full else "")
+    locale_ui_text(g.vi_ui,limit_en,limit_vi,x+568,y+(94 if g.vi_ui else 99),14,ink)
     end:=min(from+7,n)
     if n>0 {
         hits:=fmt.ctprintf("Items %d-%d of %d",from+1,end,n)
@@ -98,14 +106,20 @@ bag_search_draw :: proc(s:^Session) {
             bag_search_art_row(bag_search_row(r,i-from),g,list.items[i],i==focus)
         }
     } else {
+        empty:=bag_search_list(g,"").count==0
         if g.vi_ui {
-            nx:=x+(i32(r.width)-vi_width(BAG_SEARCH_ART_EMPTY_VI,18))/2
-            vi_draw(BAG_SEARCH_ART_EMPTY_VI,nx,y+224,18,subtle)
+            msg:="Túi đang trống." if empty else BAG_SEARCH_ART_EMPTY_VI
+            nx:=x+(i32(r.width)-vi_width(msg,18))/2
+            vi_draw(msg,nx,y+224,18,subtle)
         } else {
-            art_center("No matching items.",r.x+r.width/2,r.y+228,20,subtle)
+            art_center("Your bag is empty." if empty else "No matching items.",r.x+r.width/2,r.y+228,20,subtle)
         }
     }
 
+    locale_ui_text(g.vi_ui,"Home/End: first/last   PgUp/PgDn: 7 rows","Home/End: đầu/cuối   PgUp/PgDn: 7 dòng",
+        x+26,y+(379 if g.vi_ui else 386),14,subtle)
+    locale_ui_text(g.vi_ui,"Ctrl+Backspace: clear search","Ctrl+Backspace: xóa ô tìm",
+        x+26,y+(400 if g.vi_ui else 407),14,subtle)
     bag_search_art_choose(bag_search_choose_rect(r),n>0,g.vi_ui,g.high_contrast)
     first,second:=bag_search_help(g.vi_ui)
     if g.vi_ui {

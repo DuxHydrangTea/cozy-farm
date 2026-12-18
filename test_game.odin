@@ -11,6 +11,7 @@ test_require :: proc(ok:bool,label:string) {
 }
 test_game :: proc() {
     test_market_outlook_model()
+    test_market_lot()
     test_market_outlook_crop()
     test_market_outlook_copy()
     test_market_outlook_transient()

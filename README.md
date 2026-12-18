@@ -64,6 +64,12 @@ Từ ngày 2, nhấn `G` để xem đơn giao hàng trong ngày. Đơn không b�
 
 Nhấn `U` để xem lịch lễ hội và gợi ý theo mùa. Bảng này chỉ để xem, không mua bán. Gần rương ở nông trại, nhấn `B` để cất riêng hàng muốn giữ. Chợ, đơn giao hàng và xưởng chỉ dùng đồ trong túi; nếu đã cất rương thì nhớ lấy ra trước.
 
+### Tìm đồ, chuẩn bị đơn và so giá
+
+- **Trong túi (I → F):** gõ tên Anh hoặc Việt không cần dấu. Ví dụ, `seed wheat` hoặc `mi hat` tìm hạt lúa mì; tên khớp hoàn toàn đứng trước tên có chứa từ đó. **Home / End** tới đầu/cuối, **Page Up / Page Down** nhảy 7 kết quả, **Ctrl + Backspace** hoặc nút **Xóa** xóa ô tìm (tối đa 32 ký tự đã chuẩn hóa). **Enter** chỉ đưa con trỏ về món trong túi, không trang bị hay lấy từ rương.
+- **Đơn giao (G):** khi thiếu hàng, bảng ghi cần thêm bao nhiêu và có thể lấy mấy món từ rương. Khi đủ hàng, xem số hàng và xu còn lại sau giao. So phần thưởng với giá chợ cho *cùng số lượng*, xem trước mặt hàng, số lượng và cấp mở của đơn ngày mai. Xem trước không nhận đơn và không di chuyển đồ.
+- **Bảng giá (Tab tại Harvest Market):** lăn chuột để đổi mặt hàng. Dòng **Lô** dùng toàn bộ số món đó trong túi, không tính đồ cất rương. Ví dụ, 6 món tăng 2 xu/món thì lô tăng 12 xu nếu chờ. Giá dự báo không phải lệnh bán: cảnh báo túi xu tính cả lô, và game không tự bán khi đến ngày.
+
 ### Điều khiển và tìm đường
 
 - **Bảng điều khiển:** Nhấn **F** hoặc **RB + B** khi đang chơi. **F1** hoặc **Start** mở Cẩm nang; **V** mở hướng dẫn nhập môn tiếng Việt. **Esc** hoặc nút **B** trên tay cầm đóng bảng đang mở. Ở cạnh nhà nông trại, **LB + B** mở rương, không phải bảng điều khiển.
