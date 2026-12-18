@@ -271,7 +271,8 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
     if panel_pin_handle(s) {return}
     if rl.IsKeyPressed(.F2) {s.photo_requested=true;fresh_photo=true}
     fullscreen:=false
-    zoom_toggle:=rl.IsKeyPressed(.Z) || pad_press(.RIGHT_THUMB)
+    normal_map:=g.panel==.Map && !g.guide.show_help && !g.guide.show_roadmap
+    zoom_toggle:=rl.IsKeyPressed(.Z) || (!normal_map && pad_press(.RIGHT_THUMB))
     if rl.IsKeyPressed(.F11) {
         fullscreen=capture_window_toggle(s)
         if fullscreen {
@@ -390,6 +391,7 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
     confirmation:=prepare_farm_pointer(s,geometry_changed)
     move_player(g,dt)
     world_step(g,dt)
+    town_stroll_tick(g)
     route_refresh(s,dt)
     update_hotbar(g)
     if try_interaction(s,geometry_changed,confirmation) {begin_area_transition(s)}
