@@ -81,6 +81,51 @@ hud_hotbar_caption_limit :: proc(left:f32,custom,pinned:bool)->f32 {
     return left+183
 }
 
+hud_hotbar_name_vi :: proc(item:Item)->string {
+    return "Tay không" if item==.None else chest_vi_item(item)
+}
+
+hud_hotbar_vi_size :: proc(label:string,available:i32,normal,floor:i32)->i32 {
+    size:=normal
+    for size>floor && vi_width(label,size)>available {size-=1}
+    return size
+}
+
+hud_hotbar_ink_palette :: proc(high_contrast:bool)->(name,count:rl.Color) {
+    if high_contrast {return SCENERY_HC_WHITE,SCENERY_HC_WHITE}
+    return art_cream,art_gold
+}
+
+hud_hotbar_hint_vi :: proc(short,pad:bool)->string {
+    if short {return "Y Túi X Bản đồ" if pad else "I Túi M Bản đồ"}
+    return "Y Túi  X Bản đồ  LB/RB: chọn" if pad else "I Túi  M Bản đồ  Cuộn: chọn"
+}
+
+// root-odin-test: hotbar_localized_compact_test
+hotbar_localized_compact_test :: proc(t:^testing.T) {
+    testing.expect(t,hud_hotbar_name_vi(.None)=="Tay không" &&
+        hud_hotbar_name_vi(.Fertilizer)=="Phân bón" && hud_hotbar_name_vi(.Wheat_Seed)=="Hạt lúa mì")
+    for item in Item {
+        if item!=.None && !hotbar_eligible(item) {continue}
+        label:=hud_hotbar_name_vi(item)
+        rail:=i32(hud_hotbar_caption_limit(0,false,false)-15)-56
+        size:=hud_hotbar_vi_size(label,rail,18,10)
+        testing.expect(t,vi_supported(label) && vi_width(label,size)<=rail,
+            "every compact Vietnamese tool name fits beside a wide stock count")
+    }
+    pads:=[2]bool{false,true}
+    for pad in pads {
+        compact,full:=hud_hotbar_hint_vi(true,pad),hud_hotbar_hint_vi(false,pad)
+        testing.expect(t,vi_width(compact,hud_hotbar_vi_size(compact,129,14,11))<=129 &&
+            vi_width(full,hud_hotbar_vi_size(full,261,14,11))<=261,
+            "Vietnamese keyboard and gamepad hints fit both toolbar variants")
+    }
+    name,count:=hud_hotbar_ink_palette(true)
+    testing.expect(t,window_pause_text_contrast(name,SCENERY_HC_INK)>=7 &&
+        window_pause_text_contrast(count,SCENERY_HC_INK)>=7,
+        "high contrast remains readable for labels and quantities")
+}
+
 hud_hotbar_ink_caption :: proc(g:^Game,root_x,item_x,y:f32,item:Item,preview,pinned:bool) {
     label:=item_name(item)
     count:[20]u8
@@ -90,10 +135,18 @@ hud_hotbar_ink_caption :: proc(g:^Game,root_x,item_x,y:f32,item:Item,preview,pin
         reserve=rl.MeasureText(cstring(&count[0]),15)+8
     }
     limit:=i32(hud_hotbar_caption_limit(root_x,g.bar_custom,pinned)-item_x)-reserve
+    name_ink,count_ink:=hud_hotbar_ink_palette(g.high_contrast)
+    if g.vi_ui {
+        vi_label:=hud_hotbar_name_vi(item)
+        size:=hud_hotbar_vi_size(vi_label,limit,18,10)
+        vi_draw(vi_label,i32(item_x),i32(y)+52+(18-size)/2,size,name_ink)
+        if reserve>0 {art_text(cstring(&count[0]),item_x+8+f32(vi_width(vi_label,size)),y+57,15,count_ink)}
+        return
+    }
     size:=hud_width_for(label,limit,18,11)
-    art_text(label,item_x,y+56+f32(18-size)*0.35,size,art_cream)
+    art_text(label,item_x,y+56+f32(18-size)*0.35,size,name_ink)
     if reserve>0 {
-        art_text(cstring(&count[0]),item_x+8+f32(rl.MeasureText(label,size)),y+57,15,art_gold)
+        art_text(cstring(&count[0]),item_x+8+f32(rl.MeasureText(label,size)),y+57,15,count_ink)
     }
 }
 
