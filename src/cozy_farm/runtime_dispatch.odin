@@ -42,6 +42,7 @@ perform_area_transition :: proc(s:^Session) {
     s.walk_pin=.None
     clear_presented_world(s)
     log_change(s,before,.Travel)
+    town_welcome_arrival(s,before.area,pad_hint_ready())
     s.camera=fit_camera(g.player,g.player,1,s.overview,s.reduced_motion)
     s.swapped=true
 }
