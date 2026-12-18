@@ -141,6 +141,35 @@ test_item_icon_ui :: proc(o:Options) {
     test_require(market_supply_offer(&supplies.game).item==.Milk && supplies.game.market_supply_day==0 &&
         supplies.game.inv==supply_game.inv && supplies.game.coins==supply_game.coins,
         "drawing a Market supply row does not buy the item or consume the daily stamp")
+    chest_scene:=Session{game=g,camera=fit_camera(g.player,g.player,1)}
+    chest_scene.game.panel=.Chest;chest_scene.game.player=FARM_CHEST_POS
+    chest_scene.game.vi_ui=true;chest_scene.game.high_contrast=true
+    chest_scene.game.inv={};chest_scene.game.stash={};chest_scene.chest_source_only=true
+    chest_scene.game.stash[.Egg]=999
+    chest_scene.chest_deposit=false
+    qa_render_panel(&chest_scene,"qa-item-icons-transfer-preview.png")
+    stocked:=chest_items(&chest_scene)
+    selected:=chest_item_at(&stocked,0)
+    all_fit:=true
+    for item in Item {
+        if !storage_valid_item(item) {continue}
+        vn:=chest_preview_label(item,true)
+        en:=fmt.ctprintf("%s",chest_preview_label(item,false))
+        all_fit=all_fit && vi_supported(vn) && vi_width(vn,chest_vi_fit_size(vn,19,250))<=250 &&
+            trade_fitted_size(en,250,19)>0
+    }
+    chest_scene.game.stash[.Milk]=3
+    short_list:=chest_items(&chest_scene)
+    chest_scene.chest_index=chest_index_for_item(&short_list,.Milk,0)
+    short:=chest_item_at(&short_list,chest_scene.chest_index)
+    qa_render_panel(&chest_scene,"qa-item-icons-transfer-preview-short.png")
+    chest_scene.chest_deposit=true
+    empty:=chest_items(&chest_scene)
+    test_require(all_fit && selected==.Egg && chest_preview_label(selected,true)=="Xem chuyển: Trứng gà" &&
+        short==.Milk && chest_preview_label(short,true)=="Xem chuyển: Sữa" &&
+        chest_preview_label(chest_item_at(&empty,0),true)=="XEM TRƯỚC KHI CHUYỂN" &&
+        chest_scene.game.stash[.Egg]==999 && chest_scene.game.inv[.Egg]==0,
+        "Chest preview identifies the actual source-only row, fits all items, and falls back when empty")
     test_require(qa_window_is_hidden(),"optional item-art QA remained hidden")
     fmt.println("QA_TEST_PASS")
 }
