@@ -16,12 +16,17 @@ order_update :: proc(s:^Session) {
     r:=order_rect()
     click:=frame_mouse_pressed(.LEFT)
     pointer:=rl.GetMousePosition()
-    if ui_left() || ui_right() || (click && rl.CheckCollisionPointRec(pointer,order_switch_rect(r))) {
-        order_select_other(s)
+    left,right:=ui_left(),ui_right()
+    switch_click:=click && rl.CheckCollisionPointRec(pointer,order_switch_rect(r))
+    if left || right || switch_click {
+        delta:=int(right)-int(left)
+        if switch_click {delta=1}
+        if delta!=0 {order_step_selection(s,delta)}
         return
     }
     hit:=click && rl.CheckCollisionPointRec(pointer,order_button(r))
     if !ui_accept() && !hit {return}
+    if s.order_specialty {specialty_accept(s);return}
     if s.order_breakfast {breakfast_accept(s);return}
     offer:=order_offer(g)
     if offer.status!=.Ready || !order_at_market(g) {s.order_armed=false;return}
@@ -136,6 +141,7 @@ order_draw :: proc(s:^Session) {
     order_draw_stamp(r.x+66,r.y+64,52,g.order_claim_day>=g.day,g.high_contrast)
     panel_pin_draw(s,r)
     order_draw_switch(s,r,paper,deep)
+    if s.order_specialty {order_draw_specialty(s,r,specialty_parcel(g),paper,ink,deep,soft);return}
     if s.order_breakfast {order_draw_breakfast(s,r,breakfast_parcel(g),paper,ink,deep,soft);return}
     if g.vi_ui {order_draw_vi(s,r,offer,recipient);return}
     rl.DrawText("COURIER ORDERS",x+113,y+35,26,paper)
@@ -255,6 +261,7 @@ test_orders_ui :: proc(o:Options) {
     qa_press_key(&s,.ESCAPE)
     test_require(s.game.panel==.None,"Escape closes order board")
     test_breakfast_ui()
+    test_specialty_ui()
     fmt.println("QA_TEST_PASS")
 }
 
