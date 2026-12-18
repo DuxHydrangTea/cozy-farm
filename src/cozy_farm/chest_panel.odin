@@ -232,6 +232,30 @@ chest_update :: proc(s:^Session) {
     }
 }
 
+chest_preview_label :: proc(item:Item,vi:bool)->string {
+    if !storage_valid_item(item) {
+        return "XEM TRƯỚC KHI CHUYỂN" if vi else "TRANSFER PREVIEW"
+    }
+    return fmt.tprintf("Xem chuyển: %s",chest_vi_item(item)) if vi else
+        fmt.tprintf("Preview: %s",item_name(item))
+}
+
+chest_draw_preview_title :: proc(item:Item,vi:bool,x,y:i32) {
+    width:i32=250
+    label:=chest_preview_label(item,vi)
+    if vi {
+        size:=chest_vi_fit_size(label,19,width)
+        shift:=item_icon_caption_offset(item,f32(x),f32(y)-1,vi_width(label,size),width)
+        chest_locale_caption(true,nil,label,x+i32(shift),y,size,width-i32(shift),BAG_INK)
+    } else {
+        english:=fmt.ctprintf("%s",label)
+        size:=trade_fitted_size(english,width,19)
+        if size<=0 {return}
+        shift:=item_icon_caption_offset(item,f32(x),f32(y),rl.MeasureText(english,size),width)
+        rl.DrawText(english,x+i32(shift),y,size,BAG_INK)
+    }
+}
+
 chest_draw :: proc(s:^Session) {
     g:=&s.game
     vi:=g.vi_ui
@@ -272,7 +296,8 @@ chest_draw :: proc(s:^Session) {
         rl.DrawText(fmt.ctprintf("%d",g.stash[item]),x+435,i32(row.y)+7,17,ink)
     }
     rl.DrawRectangleRounded({r.x+515,r.y+126,280,238},0.075,11,BAG_SOFT)
-    chest_locale_caption(vi,"TRANSFER PREVIEW","XEM TRƯỚC KHI CHUYỂN",x+530,y+145,19,250,BAG_INK)
+    selected:=chest_item_at(&list,idx)
+    chest_draw_preview_title(selected,vi,x+530,y+145)
     rl.DrawRectangleRounded(chest_direction_rect(r,true),0.25,8,BAG_DEEP if s.chest_deposit else BAG_CREAM)
     rl.DrawRectangleRounded(chest_direction_rect(r,false),0.25,8,BAG_CREAM if s.chest_deposit else BAG_DEEP)
     chest_locale_caption(vi,"Left: Store","Trái: Cất",x+540,y+178,16,103,BAG_CREAM if s.chest_deposit else BAG_INK)
@@ -288,7 +313,6 @@ chest_draw :: proc(s:^Session) {
     qty:=chest_qty_copy(s,vi)
     chest_locale_caption(vi,fmt.ctprintf("%s  |  Q / LB",qty),fmt.tprintf("%s  |  Q / LB",qty),
         x+571,y+248,15,171,BAG_INK)
-    selected:=chest_item_at(&list,idx)
     plan:=storage_projection(g,selected,chest_wanted(s),s.chest_deposit)
     amount:=plan.amount
     if amount>0 {
