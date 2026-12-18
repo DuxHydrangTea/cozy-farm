@@ -629,21 +629,12 @@ quest_actor :: proc(at: rl.Vector2, tint: rl.Color, bob: f32) {
 }
 
 quest_marker :: proc(g: ^Game, at: rl.Vector2, npc: int) {
-    ready, offered := false, false
-    for q in g.quests.records[npc] {
-        if quest_delivery_status(g,q)==.Ready do ready = true
-        if quest_offer_deadline(g,q)>0 do offered = true
-    }
-    color := Q_CREAM
-    letter: cstring = "..."
-    if ready {
-        color, letter = Q_GREEN, "!"
-    } else if offered {
-        color, letter = Q_GOLD, "?"
-    }
+    kind:=neighbor_marker(g,npc)
+    color,ink,letter:=neighbor_marker_style(kind,g.high_contrast)
     rl.DrawCircle(c.int(at.x), c.int(at.y-46), 10, Q_DARK)
     rl.DrawCircle(c.int(at.x), c.int(at.y-46), 8, color)
-    quest_text(letter, at.x-f32(rl.MeasureText(letter, 13))/2, at.y-52, 13, Q_INK)
+    if kind==.Urgent {neighbor_urgent_clock_draw(at.x,at.y-46,ink)}
+    else {quest_text(letter, at.x-f32(rl.MeasureText(letter, 13))/2, at.y-52, 13, ink)}
 }
 
 npc_world_draw :: proc(g: ^Game, elapsed: f32,view:Draw_View={}) {
@@ -666,7 +657,7 @@ npc_world_draw :: proc(g: ^Game, elapsed: f32,view:Draw_View={}) {
                 quest_actor(p,person.tint,-2-2*math.sin(elapsed*8+f32(i)))
             }
         }
-        quest_marker(g, p, i)
+        if neighbor_marker_visible(p,view) {quest_marker(g,p,i)}
         if npc_nearest(g) == i {
             w := f32(rl.MeasureText(person.name, 16))
             rl.DrawRectangleRounded({p.x-w/2-7, p.y+14, w+14, 22}, 0.75, 4, Q_DARK)
