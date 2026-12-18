@@ -80,4 +80,7 @@ capture_walk_route :: proc(o:Options) {
     qa_render_panel(&s,"qa-route-farm.png")
     s.walk_line=false
     qa_render_panel(&s,"qa-route-disabled.png")
+    s.game.day=3;s.game.player={780,390}
+    s.camera=fit_camera(s.game.player,s.game.player,1,true)
+    qa_render_panel(&s,"qa-route-rain-road.png")
 }

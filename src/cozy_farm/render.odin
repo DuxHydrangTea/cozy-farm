@@ -365,9 +365,11 @@ art_air :: proc(w, h: f32, t: f32, seed: int,view:Draw_View={}) {
 }
 
 art_farm_paths :: proc(view:Draw_View={}) {
-    art_track(127,363,1380,53,view)
+    main:=RAIN_FARM_MAIN_ROAD
+    art_track(main.x,main.y,main.width,main.height,view)
     art_track(211,296,78,107,view)
-    art_track(1359,378,106,231,view)
+    gate:=RAIN_FARM_GATE_ROAD
+    art_track(gate.x,gate.y,gate.width,gate.height,view)
     art_track(267,394,52,420,view)
     art_track(289,744,1090,59,view)
     art_track(930,409,48,346,view)
@@ -498,7 +500,8 @@ art_farm_scene :: proc(g: ^Game, t: f32, view:Draw_View={},clean:=false) {
 
 art_town_avenue :: proc(view:Draw_View={}) {
     art_round(106,463,1394,95,0.25,{164,144,108,255})
-    art_round(108,467,1390,87,0.25,{211,193,152,255})
+    main:=RAIN_TOWN_MAIN_ROAD
+    art_round(main.x,main.y,main.width,main.height,0.25,{211,193,152,255})
     for row in 0..<4 {
         for col in 0..<37 {
             offset := f32(row%2)*17

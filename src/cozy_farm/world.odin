@@ -104,7 +104,7 @@ player_move_vector :: proc(keyboard,pad:rl.Vector2)->rl.Vector2 {
 player_move_step :: proc(g:^Game,motion:rl.Vector2,dt,speed:f32) {
     if motion=={} {return}
     old:=g.player
-    slide_footstep(g,motion*(speed*dt))
+    slide_footstep(g,motion*(rain_road_walking_speed(g,speed)*dt))
     moved:=g.player-old
     g.is_walking=distance_sq(g.player,old)>0.001
     if !g.is_walking {return}
