@@ -5,7 +5,7 @@ import "core:os"
 import "core:testing"
 import rl "vendor:raylib"
 
-Farm_Structure_Art :: enum {House}
+Farm_Structure_Art :: enum {House,Workshop}
 Farm_Structure_Sprite :: struct {
     path:cstring,
     width,height:i32,
@@ -17,6 +17,8 @@ Farm_Structure_Sprite :: struct {
 @(rodata) FARM_STRUCTURE_ART := [Farm_Structure_Art]Farm_Structure_Sprite{
     .House={"assets/Buildings/Buildings/Houses/Wood/House_1_Wood_Base_Red.png",96,128,
         {13,1,70,114},{35,113},1.1,-8},
+    .Workshop={"assets/Buildings/Buildings/Unique_Buildings/Blacksmith_House/Blacksmith_House_Red.png",160,128,
+        {13,1,137,121},{68.5,120},0.60,-8},
 }
 @(private) farm_structure_atlases:[Farm_Structure_Art]Character_Atlas
 
@@ -64,6 +66,7 @@ farm_structure_frame_valid :: proc(s:Farm_Structure_Sprite)->bool {
 // root-odin-test: farm_structure_art_headless_test
 farm_structure_art_headless_test :: proc(t:^testing.T) {
     for meta in FARM_STRUCTURE_ART {testing.expect(t,farm_structure_frame_valid(meta))}
+    test_farm_workshop_sprite_access(t)
     p:=BED_POS
     r:=farm_structure_bounds(.House,p)
     testing.expect(t,r.x>=p.x-40 && r.x+r.width<=p.x+40 &&
@@ -81,4 +84,19 @@ farm_structure_art_headless_test :: proc(t:^testing.T) {
     g.clock=DUSK
     _=interact(&g,{kind=.Bed})
     testing.expect(t,g.panel==.Sleep_Check || g.day==2)
+}
+
+test_farm_workshop_sprite_access :: proc(t:^testing.T) {
+    p:=PROCESS_POS
+    rect:=farm_structure_bounds(.Workshop,p)
+    testing.expect(t,rect.x>=p.x-42 && rect.x+rect.width<=p.x+42 &&
+        rect.y+rect.height<p.y && !farm_structure_draw(.Workshop,p,true,{}))
+    g:=new_game()
+    g.demo_mode=true
+    g.player=p+{0,36}
+    route:=walk_route_find(.Farm,FARM_START,p)
+    testing.expect(t,route.found && target_at(&g,g.player).kind==.Process &&
+        world_blocks(.Farm,g.player,p+{0,-25}))
+    _=interact(&g,{kind=.Process})
+    testing.expect(t,g.panel==.Processor && g.player==p+{0,36})
 }
