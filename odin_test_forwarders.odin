@@ -119,6 +119,9 @@ pantry_workshop_limit_copy_test :: proc(t:^testing.T) {game.pantry_workshop_limi
 pause_guide_return_test :: proc(t:^testing.T) {game.pause_guide_return_test(t)}
 
 @(test)
+pause_window_refusal_spec_test :: proc(t:^testing.T) {game.pause_window_refusal_spec_test(t)}
+
+@(test)
 photo_overlay_locale_weather_fit_test :: proc(t:^testing.T) {game.photo_overlay_locale_weather_fit_test(t)}
 
 @(test)
