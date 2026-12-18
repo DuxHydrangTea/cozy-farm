@@ -72,7 +72,8 @@ options_status_text :: proc(s:^Session)->cstring {
         if options_changed(s) {return "Changes apply now but are not saved for next time."}
         return "Preferences apply now. Save explicitly to keep them for next time."
     case .Invalid,.Protected,.Unsupported_Version,.IO_Error:
-        return "Existing options could not be changed. Original file was preserved."
+        en,_:=options_file_status_copy(s.settings_state)
+        return en
     }
     return ""
 }
