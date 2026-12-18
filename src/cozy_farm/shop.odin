@@ -1037,6 +1037,7 @@ shop_update :: proc(g:^Game) -> (receipt:Trade_Receipt) {
 trade_row_icon_item :: proc(panel:Panel,item:Item)->Item {
     if panel==.Seeds && seed_crop(item)!=.None {return item}
     if panel==.Market && market_outlook_sellable(item) {return item}
+    if panel==.Processor && item==.Cheese {return item}
     return .None
 }
 
@@ -1090,9 +1091,17 @@ trade_draw_row :: proc(row:Trade_Row,r:rl.Rectangle,focused:bool,barter_vi:bool,
         return
     }
     if vi && row.variant==.Egg_Free {
-        field_draft_text(true,"","Phô mai không trứng | Cấp 2",rails.left,r.y+7,f32(rails.title),17,TRADE_INK)
+        cheese_title:="Phô mai không trứng | Cấp 2"
         detail:=fmt.tprintf("%d sữa cho %d mẻ",row.count*2,row.count)
-        field_draft_text(true,"",detail,rails.left,r.y+28,f32(rails.detail),14,TRADE_INK)
+        room:=min(rails.title-vi_width(cheese_title,17),rails.detail-vi_width(detail,14))
+        shift:=item_icon_caption_offset(icon,rails.left,r.y+12,0,room)
+        // The localized output name can fill the title rail. In that case
+        // the row's otherwise empty lower-right corner is the output badge.
+        if shift==0 && rails.detail-vi_width(detail,14)>=i32(ITEM_ICON_TEXT_GAP) {
+            _=item_icon_draw(icon,rails.right-ITEM_ICON_SIDE,r.y+28)
+        }
+        field_draft_text(true,"",cheese_title,rails.left+shift,r.y+7,f32(rails.title)-shift,17,TRADE_INK)
+        field_draft_text(true,"",detail,rails.left+shift,r.y+28,f32(rails.detail)-shift,14,TRADE_INK)
         action:=fmt.tprintf("Làm %d",row.count) if row.reason=="" else trade_refusal_vi(row.reason)
         field_draft_text(true,"",action,rails.right-f32(rails.action),r.y+7,f32(rails.action),14,TRADE_PINE)
         return

@@ -115,7 +115,9 @@ pantry_draw_ingredient :: proc(x,y:i32,m:Pantry_Ingredient,vi,pad:bool) {
     if m.item==.None {return}
     copy:=pantry_ingredient_copy(m,vi,pad)
     label:=chest_vi_item(m.item) if vi else string(item_name(m.item))
-    field_draft_text(vi,label,label,f32(x),f32(y),157,15,BAG_DEEP)
+    width:=vi_width(label,15) if vi else rl.MeasureText(fmt.ctprintf("%s",label),15)
+    shift:=item_icon_caption_offset(m.item,f32(x),f32(y+3),width,157)
+    field_draft_text(vi,label,label,f32(x)+shift,f32(y),157-shift,15,BAG_DEEP)
     parts:=[6]cstring{copy.need,copy.chest,copy.source,copy.progress,copy.eta_day,copy.eta}
     px:=[6]f32{168,168,415,415,624,624}
     py:=[6]f32{0,15,0,15,0,15}
@@ -147,7 +149,9 @@ pantry_panel_draw :: proc(s:^Session) {
         forecast:=pantry_plan(&s.game,recipe.output,batches,pick)
         if pick {plan=forecast}
         rl.DrawRectangleRounded(row,0.27,7,BAG_DEEP if pick else BAG_SOFT)
-        _=art_artisan_icon(recipe.output,row.x+20,row.y+12,ink)
+        if !item_icon_draw(recipe.output,row.x+12,row.y+4) {
+            _=art_artisan_icon(recipe.output,row.x+20,row.y+12,ink)
+        }
         field_draft_text(vi,string(item_name(recipe.output)),chest_vi_item(recipe.output),row.x+42,row.y+5,214,16,ink)
         field_draft_text(vi,fmt.tprintf("Level %d",forecast.unlock_level),fmt.tprintf("Cấp %d",forecast.unlock_level),row.x+269,row.y+5,113,14,ink)
         field_draft_text(vi,string(pantry_status_label(forecast.status)),pantry_vi_status(forecast.status),row.x+390,row.y+5,172,14,ink)

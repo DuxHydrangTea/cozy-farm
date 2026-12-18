@@ -140,7 +140,9 @@ paired_workshop_draw :: proc(g:^Game,p:^Paired_Workshop,r:rl.Rectangle,use_pad:b
             rl.DrawRectangleRounded({row.x-2,row.y-2,row.width+4,row.height+4},0.22,6,BAG_DEEP)
         }
         rl.DrawRectangleRounded(row,0.22,6,fill)
-        _=art_artisan_icon(recipe.output,row.x+17,row.y+15,BAG_INK)
+        if !item_icon_draw(recipe.output,row.x+9,row.y+7) {
+            _=art_artisan_icon(recipe.output,row.x+17,row.y+15,BAG_INK)
+        }
         field_draft_text(g.vi_ui,string(item_name(recipe.output)),chest_vi_item(recipe.output),
             row.x+42,row.y+9,342,17,BAG_INK)
         en,vi:="Choose","Chọn"
