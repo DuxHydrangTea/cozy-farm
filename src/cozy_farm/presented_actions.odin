@@ -41,6 +41,8 @@ Farm_Pointer_Intent :: struct {
     item:Item,
     plot:Farm_Plot_Action, tiles:[5]int, tile_count:int,
     pen:Pen_Batch,
+    topup:bool,
+    topup_index:int,
 }
 
 farm_pointer_intent :: proc(g:^Game,t:Target)->(plan:Farm_Pointer_Intent) {
@@ -70,6 +72,9 @@ farm_pointer_intent :: proc(g:^Game,t:Target)->(plan:Farm_Pointer_Intent) {
             plan.pen.count=1
             for &a,i in g.animals {if &a==selected {plan.pen.slots[0]=i;break}}
             if hungry!=nil && ready==nil {plan.item=animal_food(g,beast,item)}
+        } else if !bulk_held() {
+            top:=farm_ration_topup_plan(g,beast,item)
+            if top.valid {plan.topup=true;plan.topup_index=top.index;plan.item=top.item}
         }
     case .None,.Gate,.Bed,.Process,.Stall,.NPC,.Festival_Board:
     }

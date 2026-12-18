@@ -302,6 +302,7 @@ farm_animals :: proc(g: ^Game, beast: Beast, choice := Item.None, batch := false
     } else if hungry != nil {
         feed_animal(g, hungry, choice)
     } else if busy {
+        if !batch && farm_ration_topup(g,beast,choice) {return}
         tell(g, "Animals are fed. No products are ready yet.")
     } else {
         tell(g, "Empty enclosure. Visit the town animal shop.")
@@ -318,7 +319,7 @@ farm_pen_hint :: proc(g:^Game,beast:Beast,choice:=Item.None,batch:=false)->cstri
         preview:=pen_batch_preview(g,beast,choice)
         if preview!=nil {return preview}
     }
-    return farm_pen_hud_prompt(farm_pen_prompt(g,beast,choice))
+    return farm_pen_hud_prompt(farm_pen_prompt(g,beast,choice,!batch))
 }
 
 animal_shelter_amount :: proc(g: ^Game) -> f32 {

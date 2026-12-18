@@ -12,7 +12,7 @@ animal_pending_work :: proc(a:Animal)->f32 {
 
 Farm_Pen_Prompt_Kind :: enum {
     Invalid, Locked, Empty, Ready, Product_Full, Fertilizer_Full, Both_Full,
-    Feed, Selected_Feed_Blocked, No_Feed, Producing,
+    Feed, Selected_Feed_Blocked, No_Feed, Producing, Top_Up,
 }
 Farm_Pen_Prompt :: struct {
     kind:Farm_Pen_Prompt_Kind,
@@ -22,7 +22,7 @@ Farm_Pen_Prompt :: struct {
     eta:Farm_Work_ETA,
 }
 
-farm_pen_prompt :: proc(g:^Game,b:Beast,choice:Item)->(v:Farm_Pen_Prompt) {
+farm_pen_prompt :: proc(g:^Game,b:Beast,choice:Item,allow_topup:=true)->(v:Farm_Pen_Prompt) {
     v.eta.seconds=-1
     if g==nil || !care_beast_valid(b) {return}
     v.beast=b
@@ -47,6 +47,15 @@ farm_pen_prompt :: proc(g:^Game,b:Beast,choice:Item)->(v:Farm_Pen_Prompt) {
         v.kind=.Feed if v.food!=.None else .Selected_Feed_Blocked if feed_crop(choice) else .No_Feed
         return
     }
+    if busy && allow_topup {
+        top:=farm_ration_topup_plan(g,b,choice)
+        if top.valid {
+            v.kind=.Top_Up
+            v.food=top.item
+            v.eta=Farm_Work_ETA{} if top.after<=0 else farm_work_eta(g,top.after)
+            return
+        }
+    }
     v.kind=.Producing if busy else .Empty
     return
 }
@@ -67,6 +76,7 @@ farm_pen_hud_prompt :: proc(v:Farm_Pen_Prompt)->cstring {
             return fmt.ctprintf("Selected feed unavailable | product %s",farm_work_eta_copy(v.eta,false))
         }
         return "Selected feed unavailable or unsuitable"
+    case .Top_Up: return fmt.ctprintf("E %s",pen_topup_copy(v,false))
     case .No_Feed: return animal_alternate_hint(v.beast)
     case .Producing:
         if v.eta.seconds<0 {return "Not enough daylight left for produce"}
@@ -89,6 +99,7 @@ farm_pen_focus_prompt :: proc(v:Farm_Pen_Prompt)->cstring {
         return fmt.ctprintf("Feed one %s with %s",beast_name(v.beast),item_name(v.food))
     case .Selected_Feed_Blocked: return "Selected feed is missing or unsuitable"
     case .No_Feed: return "No suitable animal feed in bag"
+    case .Top_Up: return fmt.ctprintf("%s",pen_topup_copy(v,false))
     case .Producing: return farm_pen_hud_prompt(v)
     }
     return nil
@@ -107,6 +118,7 @@ farm_pen_focus_vi :: proc(v:Farm_Pen_Prompt)->string {
         if v.favorite {return fmt.tprintf("Cho ăn %s | giảm 15%% thời gian",chest_vi_item(v.food))}
         return fmt.tprintf("Cho %s ăn %s",care_beast_vi(v.beast),chest_vi_item(v.food))
     case .Selected_Feed_Blocked: return "Thức ăn đã chọn thiếu hoặc không phù hợp"
+    case .Top_Up: return pen_topup_copy(v,true)
     case .No_Feed: return "Túi không có thức ăn phù hợp"
     case .Producing:
         if v.eta.seconds<0 {return "Không còn đủ nắng để có sản phẩm"}
