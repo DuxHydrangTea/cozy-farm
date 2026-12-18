@@ -503,6 +503,7 @@ art_farm_scene :: proc(g: ^Game, t: f32, view:Draw_View={},clean:=false) {
         scenery_workshop(PROCESS_POS)
     }
     farm_world_sign(.Workshop,PROCESS_POS.x,PROCESS_POS.y-117,g.vi_ui,g.high_contrast)
+    farm_workshop_anvil_draw(g,view,clean)
     art_apiary(APIARY_POS,t,g.level>=beast_unlock(.Bee),g.high_contrast,g.vi_ui,clean,view)
     art_gate(GATE_FARM.x,GATE_FARM.y,"TO TOWN",1,g.high_contrast,g.vi_ui,view)
 }

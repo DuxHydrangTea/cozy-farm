@@ -5,7 +5,7 @@ import "core:os"
 import "core:testing"
 import rl "vendor:raylib"
 
-Farm_Structure_Art :: enum {House,Workshop,Chest,Coop,Barn,Hive,Sheep_Shelter,Chimney_Smoke}
+Farm_Structure_Art :: enum {House,Workshop,Chest,Coop,Barn,Hive,Sheep_Shelter,Chimney_Smoke,Anvil}
 Farm_Structure_Sprite :: struct {
     path:cstring,
     width,height:i32,
@@ -31,6 +31,8 @@ Farm_Structure_Sprite :: struct {
         {13,6,70,93},{35,93},1,-8},
     .Chimney_Smoke={"assets/Buildings/House_Decor/Chimney_smoke_Anim.png",160,32,
         {0,0,32,32},{16,20},0.9,0},
+    .Anvil={"assets/Buildings/House_Decor/Anvil_Anim.png",128,16,
+        {0,0,16,16},{8,8},1.25,0},
 }
 @(private) farm_structure_atlases:[Farm_Structure_Art]Character_Atlas
 
@@ -87,6 +89,7 @@ farm_structure_art_headless_test :: proc(t:^testing.T) {
     test_farm_hive_sprite_access(t)
     test_sheep_shelter_access(t)
     test_farmhouse_chimney_smoke(t)
+    test_workshop_anvil(t)
     p:=BED_POS
     r:=farm_structure_bounds(.House,p)
     testing.expect(t,r.x>=p.x-40 && r.x+r.width<=p.x+40 &&

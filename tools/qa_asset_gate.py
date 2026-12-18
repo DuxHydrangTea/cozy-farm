@@ -81,6 +81,7 @@ REVIEWED_RUNTIME = {
        'assets/Buildings/Buildings/Unique_Buildings/Blacksmith_House/Blacksmith_House_Red.png',
        'assets/Buildings/Buildings/Unique_Buildings/Coop/Coop_Base_Red.png',
        'assets/Buildings/Buildings/Unique_Buildings/Shed/Shed_Green_Blue.png',
+       'assets/Buildings/House_Decor/Anvil_Anim.png',
        'assets/Buildings/House_Decor/Chest_Anim.png',
        'assets/Buildings/House_Decor/Chimney_smoke_Anim.png'),
       ()),),

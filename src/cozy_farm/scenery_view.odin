@@ -75,6 +75,10 @@ test_scenery_view_ui :: proc(o:Options) {
         scenery_view_test_draw(&g,cam,"qa-view-workshop-cull.png",false,2.40)
         test_require(scenery_png_equal("qa-view-workshop-full.png","qa-view-workshop-cull.png"),
             "Farm workshop structure culling is pixel exact")
+        scenery_view_test_draw(&g,cam,"qa-view-workshop-anvil-full.png",true,2.40,clean=false)
+        scenery_view_test_draw(&g,cam,"qa-view-workshop-anvil-cull.png",false,2.40,clean=false)
+        test_require(scenery_png_equal("qa-view-workshop-anvil-full.png","qa-view-workshop-anvil-cull.png"),
+            "The nearby workbench anvil marker is pixel exact")
         g.player=pen_pos(.Sheep)+{0,20};cam.target=g.player;cam.zoom=2.15
         scenery_view_test_draw(&g,cam,"qa-view-sheep-shelter-full.png",true,2.40)
         scenery_view_test_draw(&g,cam,"qa-view-sheep-shelter-cull.png",false,2.40)
