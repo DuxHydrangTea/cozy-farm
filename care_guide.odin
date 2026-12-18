@@ -19,6 +19,30 @@ care_location_line :: proc(beast: Beast) -> cstring {
     return fmt.ctprintf("%s: %s.",name,location)
 }
 
+care_beast_vi :: proc(beast:Beast)->string {
+    switch beast {
+    case .Chicken: return "Gà"
+    case .Duck: return "Vịt"
+    case .Cow: return "Bò"
+    case .Sheep: return "Cừu"
+    case .Bee: return "Ong"
+    case .None: return ""
+    }
+    return ""
+}
+
+care_location_line_vi :: proc(beast:Beast)->string {
+    switch beast {
+    case .Chicken: return "Chuồng gà: đầu phía tây của dãy chuồng phía bắc."
+    case .Duck: return "Ao vịt: thứ hai từ phía tây của dãy chuồng phía bắc."
+    case .Cow: return "Chuồng bò: thứ ba từ phía tây của dãy chuồng phía bắc."
+    case .Sheep: return "Chuồng cừu: đầu phía đông của dãy chuồng phía bắc."
+    case .Bee: return "Trại ong: ngay phía đông xưởng."
+    case .None: return ""
+    }
+    return ""
+}
+
 care_guide_footer :: proc() -> cstring {
     return "Read-only. At the pen or apiary, press E to feed or collect."
 }

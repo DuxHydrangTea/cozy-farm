@@ -43,14 +43,14 @@ care_date_line :: proc(g:^Game,summary:Care_Summary)->cstring {
 }
 CARE_VI_TITLE :: "CHĂM SÓC VẬT NUÔI"
 CARE_VI_SUBTITLE :: "Chỉ xem. Dùng E tại khu nuôi."
-CARE_VI_SCOPE :: "Tên và chi tiết thức ăn, thu gom vẫn bằng tiếng Anh."
+CARE_VI_SCOPE :: "Chỉ xem. Đến chuồng hoặc trại ong và dùng E để cho ăn hoặc thu sản phẩm."
 CARE_VI_NAV :: "Lên/Xuống hoặc nhấp: chọn loài | Y, Esc/B: đóng"
 @(rodata) CARE_VI_COLS := [4]string{"Đang nuôi","Có sản phẩm","Đang đói","Chờ sản phẩm"}
 
 care_date_line_vi :: proc(summary:Care_Summary)->string {
     if summary.capacity==0 {return fmt.tprintf("Mở ở cấp nông trại %d.",summary.unlock_level)}
     if summary.ready>0 {
-        return fmt.tprintf("Có %d sản phẩm (%s). Đến khu nuôi để lấy.",summary.ready,item_name(beast_product(summary.kind)))
+        return fmt.tprintf("Có %d sản phẩm (%s). Đến khu nuôi để lấy.",summary.ready,chest_vi_item(beast_product(summary.kind)))
     }
     if summary.next_ready_work>=0 {
         time:=max(1,int(math.ceil(summary.next_ready_work)))
@@ -84,7 +84,7 @@ care_draw :: proc(s:^Session) {
         ink:=BAG_CREAM if active else BAG_INK
         rl.DrawRectangleRounded(r0,0.24,8,BAG_DEEP if active else BAG_SOFT)
         care_status_icon(r0.x+23,r0.y+17,24,care_status(st),active || g.high_contrast)
-        rl.DrawText(beast_name(b),x+70,py,18,ink)
+        locale_ui_text(g.vi_ui,beast_name(b),care_beast_vi(b),x+70,py-1,17,ink)
         if st.capacity==0 {
             if g.vi_ui {vi_draw(fmt.tprintf("Cấp nông trại %d",st.unlock_level),x+283,py-4,15,ink)}
             else {rl.DrawText(fmt.ctprintf("Farm level %d",st.unlock_level),x+283,py,17,ink)}
@@ -97,11 +97,12 @@ care_draw :: proc(s:^Session) {
     }
     beast:=Beast(idx+1);status:=care_summary(g,beast)
     rl.DrawRectangleRounded({r.x+26,r.y+297,776,143},0.13,8,BAG_SOFT)
-    rl.DrawText(care_location_line(beast),x+44,y+310,19,BAG_INK)
-    if g.vi_ui {vi_draw(care_date_line_vi(status),x+44,y+339,15,BAG_DEEP)}
-    else {rl.DrawText(care_date_line(g,status),x+44,y+339,16,BAG_DEEP)}
-    rl.DrawText(care_feed_line(g,beast),x+44,y+369,16,BAG_DEEP)
-    rl.DrawText(care_collection_line(g,beast),x+44,y+399,16,BAG_DEEP)
+    locale_ui_text(g.vi_ui,care_location_line(beast),care_location_line_vi(beast),x+44,y+306,17,BAG_INK)
+    locale_ui_text(g.vi_ui,care_date_line(g,status),care_date_line_vi(status),x+44,y+334,15,BAG_DEEP)
+    locale_ui_text(g.vi_ui,care_feed_line(g,beast),care_feed_line_vi(g,beast),x+44,y+360,15,BAG_DEEP)
+    feed:=care_feed_plan_line(g,beast,g.vi_ui)
+    if len(feed)>0 {locale_ui_text(g.vi_ui,fmt.ctprintf("%s",feed),feed,x+44,y+385,15,BAG_DEEP)}
+    locale_ui_text(g.vi_ui,care_collection_line(g,beast),care_collection_line_vi(g,beast),x+44,y+411,15,BAG_DEEP)
     if g.vi_ui {
         vi_draw(CARE_VI_SCOPE,x+29,y+441,12,BAG_INK)
         vi_draw(CARE_VI_NAV,x+29,y+465,12,BAG_DEEP)
@@ -144,6 +145,14 @@ capture_care :: proc(o:Options) {
     qa_render_panel(&s,"qa-care-dawn.png")
     s.care_index=4
     qa_render_panel(&s,"qa-care-locked.png")
+    s.game.vi_ui=true; s.care_index=1
+    qa_render_panel(&s,"qa-care-vi.png")
+    s.care_index=2; s.game.inv[.Wheat]=0
+    qa_render_panel(&s,"qa-care-vi-feed.png")
+    s.game.animals[0]={kind=.Duck,progress=1};s.game.animals[1]={kind=.Duck,progress=1}
+    s.game.animals[2]={kind=.Duck,progress=1};s.game.inv[.Duck_Egg]=INV_LIMIT-2
+    s.care_index=1
+    qa_render_panel(&s,"qa-care-vi-partial.png")
 }
 
 
@@ -186,8 +195,20 @@ test_locale_care :: proc() {
         strings.contains(care_date_line_vi(states[3]),"chưa có vật nuôi"),
         "localized care differentiates locked, ready, hungry and empty states")
     test_require(care_vi_text_fits(CARE_VI_SCOPE,12,770) && care_vi_text_fits(CARE_VI_NAV,12,770) &&
-        vi_line_height(12)<=24 && strings.contains(CARE_VI_SCOPE,"tiếng Anh") &&
+        vi_line_height(12)<=24 && strings.contains(CARE_VI_SCOPE,"dùng E") &&
         strings.contains(CARE_VI_NAV,"Y, Esc/B"),
-        "localized care footer fits, names partial scope and preserves actual close keys")
+        "localized care footer fits and preserves actual interaction and close keys")
+    g:=new_game(); g.level=4
+    for item in Item {if item!=.None {g.inv[item]=INV_LIMIT}}
+    all_fit:=true
+    for i in 1..=5 {
+        b:=Beast(i)
+        g.animals[0]={kind=b,progress=1}
+        if !care_vi_text_fits(care_beast_vi(b),17,200) || !care_vi_text_fits(care_location_line_vi(b),17,740) ||
+            !care_vi_text_fits(care_feed_line_vi(&g,b),15,740) || !care_vi_text_fits(care_collection_line_vi(&g,b),15,740) {
+            all_fit=false
+        }
+    }
+    test_require(all_fit,"all Vietnamese species, locations, feed and collection labels fit at full stock")
 }
 

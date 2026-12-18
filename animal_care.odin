@@ -26,7 +26,7 @@ care_summary :: proc(g: ^Game, b: Beast) -> (s: Care_Summary) {
         if work<=0 {
             // Match update_animals: only a previously paid rounding residue
             // settles without food, on the first positive daylight step.
-            if a.progress>0.999 {
+            if animal_paid_residue(a) {
                 work=0
             } else {
                 s.hungry += 1
@@ -74,6 +74,27 @@ test_animal_care :: proc() {
     test_require(!care_summary(&g,.Cow).can_work_today,
         "animal care never forecasts a night completion")
     test_animal_care_residue()
+    test_paid_pen_actions()
+}
+
+test_paid_pen_actions :: proc() {
+    g:=new_game()
+    g.level=2; g.clock=DUSK; g.inv[.Wheat]=3
+    g.animals[0]={kind=.Cow,progress=0.9999}
+    farm_animals(&g,.Cow)
+    test_require(g.inv[.Wheat]==3 && g.animals[0].feed==0 && g.animals[0].progress==0.9999,
+        "E at night never feeds a cow that already paid for its ration")
+    g.animals[1]={kind=.Cow,progress=0.999};g.animals[2]={kind=.Cow}
+    plan:=pen_batch_plan(&g,.Cow,.None)
+    test_require(plan.action==.Feed && plan.count==2 && plan.costs[.Wheat]==2,
+        "batch feeding counts truly hungry cows without charging for legacy paid residue")
+    farm_animals(&g,.Cow,.None,true)
+    test_require(g.inv[.Wheat]==1 && g.animals[0].feed==0 && g.animals[1].feed>0 && g.animals[2].feed>0,
+        "Shift+E spends exactly two rations in a mixed pen")
+    advance_day(&g)
+    update_animals(&g,0.001)
+    test_require(g.animals[0].progress==1 && g.animals[1].progress<1 && g.animals[2].progress<1,
+        "legacy paid residue settles in daylight while still-working animals keep progressing")
 }
 
 test_animal_care_residue :: proc() {

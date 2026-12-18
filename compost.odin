@@ -13,6 +13,9 @@ Compost_Quote :: struct {
     max_batches, fertilizer_out: int,
     missing: Compost_Ingredient,
     reserve_item: Item, // Non-blocking: first crop that would be depleted.
+    shortages, remaining: [2]int,
+    room_required: int,
+    depleted: [2]bool,
 }
 
 COMPOST_MAX_BATCH :: 99
@@ -43,30 +46,59 @@ compost_quote :: proc(g: ^Game, blend: Compost_Blend, count := 1) -> (q: Compost
         return
     }
     q.fertilizer_out = count*output
-    for m in recipe.materials {
-        need := m.count*count
-        shortage := need-g.inv[m.item]
-        if shortage > 0 {
-            q.status = .Insufficient_Stock
-            q.reserve_item = .None
-            q.missing = {m.item, shortage}
-            return
+    q.room_required = max(0,q.fertilizer_out-room)
+    for m,i in recipe.materials {
+        net:=g.inv[m.item]-m.count*count
+        q.shortages[i]=max(0,-net)
+        q.remaining[i]=max(0,net)
+        if net<0 && q.missing.item==.None {
+            q.missing={m.item,-net}
         }
-        if shortage == 0 && q.reserve_item == .None do q.reserve_item = m.item
     }
-    if q.fertilizer_out > room {
-        q.status = .Destination_Full
-        q.reserve_item = .None
+    if q.missing.item!=.None {
+        q.status=.Insufficient_Stock
+    } else if q.room_required>0 {
+        q.status=.Destination_Full
+    } else {
+        for m,i in recipe.materials {
+            q.depleted[i]=q.remaining[i]==0
+            if q.depleted[i] && q.reserve_item==.None do q.reserve_item=m.item
+        }
     }
     return
+}
+
+Compost_Notice :: enum {Invalid, Short, Full, Made, Last_One, Last_Both}
+compost_notice_text :: proc(result:Compost_Notice,vi:bool)->string {
+    switch result {
+    case .Invalid: return "Chọn loại phân ủ và số mẻ hợp lệ." if vi else "Choose a compost blend and valid quantity."
+    case .Short: return "Không đủ nông sản để ủ phân." if vi else "Not enough surplus crops for this blend."
+    case .Full: return "Hãy chừa chỗ cho phân bón trong túi." if vi else "Make room for the fertilizer in your bag."
+    case .Made: return "Đã ủ phân từ nông sản dư." if vi else "Compost made from surplus crops."
+    case .Last_One: return "Đã ủ phân. Dùng hết một loại nông sản." if vi else "Compost made. You used the last of one crop."
+    case .Last_Both: return "Đã ủ phân. Dùng hết cả hai loại nông sản." if vi else "Compost made. You used the last of both crops."
+    }
+    return ""
+}
+
+compost_notice_matches :: proc(message:string,vi:bool)->bool {
+    for event in Compost_Notice {
+        if message==compost_notice_text(event,vi) {return true}
+    }
+    return false
+}
+
+compost_panel_feedback :: proc(g:^Game)->string {
+    if g.notice_t>0 && compost_notice_matches(g.notice,g.vi_ui) {return g.notice}
+    return ""
 }
 
 compost_make :: proc(g: ^Game, blend: Compost_Blend, count := 1) -> bool {
     q := compost_quote(g,blend,count)
     switch q.status {
-    case .Invalid_Blend,.Invalid_Count: tell(g,"Choose a compost blend and valid quantity.")
-    case .Insufficient_Stock: tell(g,"Not enough surplus crops for this blend.")
-    case .Destination_Full: tell(g,"Make room for the fertilizer in your bag.")
+    case .Invalid_Blend,.Invalid_Count: tell(g,compost_notice_text(.Invalid,g.vi_ui))
+    case .Insufficient_Stock: tell(g,compost_notice_text(.Short,g.vi_ui))
+    case .Destination_Full: tell(g,compost_notice_text(.Full,g.vi_ui))
     case .OK:
         // The immutable quote validates both ingredients and output before the one inventory commit.
         recipe := compost_recipe(blend)
@@ -76,7 +108,8 @@ compost_make :: proc(g: ^Game, blend: Compost_Blend, count := 1) -> bool {
         }
         next[.Fertilizer] += q.fertilizer_out
         g.inv = next
-        tell(g,"Compost made. You used the last of one crop." if q.reserve_item != .None else "Compost made from surplus crops.")
+        event:=Compost_Notice.Last_Both if q.depleted[0] && q.depleted[1] else .Last_One if q.reserve_item!=.None else .Made
+        tell(g,compost_notice_text(event,g.vi_ui))
         return true
     }
     return false
@@ -120,7 +153,28 @@ test_compost :: proc() {
         compost_quote(&g,Compost_Blend(9)).status==.Invalid_Blend &&
         !compost_make(&g,.Orchard_Compost,COMPOST_MAX_BATCH+1),
         "compost rejects invalid counts and blend before multiplication")
+    test_compost_projection()
     test_compost_value()
+}
+
+test_compost_projection :: proc() {
+    g:=new_game()
+    g.inv[.Wheat]=1; g.inv[.Berry]=2; g.inv[.Fertilizer]=INV_LIMIT-1
+    got:=compost_quote(&g,.Field_Mulch,5)
+    test_require(got.status==.Insufficient_Stock && got.shortages==[2]int{4,3} &&
+        got.missing=={.Wheat,4} && got.room_required==9 && got.remaining==[2]int{0,0},
+        "five compost batches show both crop shortages and exact destination deficit")
+    test_require(!compost_make(&g,.Field_Mulch,5) && g.inv[.Wheat]==1 && g.inv[.Berry]==2,
+        "invalid compost projection spends neither crop")
+    g.inv[.Wheat]=2; g.inv[.Berry]=2; g.inv[.Fertilizer]=INV_LIMIT-4
+    got=compost_quote(&g,.Field_Mulch,2)
+    test_require(got.status==.OK && got.max_batches==2 && got.depleted==[2]bool{true,true} &&
+        got.remaining==[2]int{0,0} && got.room_required==0,
+        "exact fit compost quote projects both crops running out without spending them")
+    g.vi_ui=true
+    test_require(compost_make(&g,.Field_Mulch,2) && g.inv[.Fertilizer]==INV_LIMIT &&
+        compost_panel_feedback(&g)=="Đã ủ phân. Dùng hết cả hai loại nông sản.",
+        "compost warns in Vietnamese when both stocks are used up")
 }
 
 test_compost_value :: proc() {

@@ -83,7 +83,7 @@ near_compost :: proc(g:^Game)->bool {
     return g.area==.Farm && distance_sq(g.player,PROCESS_POS)<=85*85
 }
 compost_window :: proc()->rl.Rectangle {return {f32(rl.GetScreenWidth()-710)/2,f32(rl.GetScreenHeight()-400)/2,710,400}}
-compost_panel_row :: proc(r:rl.Rectangle,i:int)->rl.Rectangle {return {r.x+24,r.y+109+83*f32(i),r.width-48,72}}
+compost_panel_row :: proc(r:rl.Rectangle,i:int)->rl.Rectangle {return {r.x+24,r.y+103+98*f32(i),r.width-48,85}}
 compost_order_count :: proc(s:^Session,i:int)->int {
     count:=1
     if bulk_held() {count=clamp(compost_quote(&s.game,Compost_Blend(i)).max_batches,1,5)}
@@ -112,28 +112,50 @@ compost_panel_render_row :: proc(s:^Session,r:rl.Rectangle,i:int) {
     ink:=BAG_CREAM if chosen else BAG_INK
     rl.DrawRectangleRounded(r,0.17,7,BAG_DEEP if chosen else BAG_SOFT)
     x,y:=i32(r.x),i32(r.y)
-    a,b:=rule.materials[0],rule.materials[1]
-    rl.DrawText(rule.title,x+14,y+8,20,ink)
-    rl.DrawText(fmt.ctprintf("%d %s + %d %s  ->  %d Fertilizer",a.count*count,item_name(a.item),b.count*count,item_name(b.item),rule.fertilizer_per_batch*count),x+14,y+36,16,ink)
-    marker:cstring="Ready"
-    switch quote.status {
-    case .OK:
-        if quote.reserve_item!=.None {marker=fmt.ctprintf("Last %s",item_name(quote.reserve_item))}
-    case .Insufficient_Stock: marker="Need crops"
-    case .Destination_Full: marker="Bag full"
-    case .Invalid_Blend,.Invalid_Count: marker="Unavailable"
+    vi:=s.game.vi_ui
+    title:="Phân ủ ruộng" if blend==.Field_Mulch else "Phân ủ vườn"
+    locale_ui_text(vi,rule.title,title,x+14,y+8,19,ink)
+    locale_ui_text(vi,fmt.ctprintf("%d batches  |  Max %d  |  +%d fertilizer",count,quote.max_batches,quote.fertilizer_out),
+        fmt.tprintf("%d mẻ  |  Tối đa %d  |  +%d phân bón",count,quote.max_batches,quote.fertilizer_out),x+313,y+11,14,ink)
+    for ingredient,j in rule.materials {
+        label,local:=item_name(ingredient.item),chest_vi_item(ingredient.item)
+        py:=y+34+21*i32(j)
+        need:=ingredient.count*count
+        if quote.shortages[j]>0 {
+            locale_ui_text(vi,fmt.ctprintf("%s: need %d, short %d",label,need,quote.shortages[j]),
+                fmt.tprintf("%s: cần %d, thiếu %d",local,need,quote.shortages[j]),x+14,py,14,ink)
+        } else if quote.status==.OK {
+            locale_ui_text(vi,fmt.ctprintf("%s: use %d, %d left%s",label,need,quote.remaining[j]," (last stock)" if quote.depleted[j] else ""),
+                fmt.tprintf("%s: dùng %d, còn %d%s",local,need,quote.remaining[j]," (dùng hết)" if quote.depleted[j] else ""),x+14,py,14,ink)
+        } else {
+            locale_ui_text(vi,fmt.ctprintf("%s: %d needed, available",label,need),
+                fmt.tprintf("%s: có đủ %d",local,need),x+14,py,14,ink)
+        }
     }
-    rl.DrawText(marker,x+458,y+10,15,ink)
+    if quote.room_required>0 {
+        locale_ui_text(vi,fmt.ctprintf("Free %d fertilizer space",quote.room_required),
+            fmt.tprintf("Chừa %d chỗ đựng phân",quote.room_required),x+365,y+44,15,ink)
+    } else if quote.status==.OK {
+        locale_ui_text(vi,"Ready","Có thể ủ",x+365,y+44,15,ink)
+    } else {
+        locale_ui_text(vi,"Not ready","Chưa thể ủ",x+365,y+44,15,ink)
+    }
 }
 compost_panel_draw :: proc(s:^Session) {
     r:=compost_window();x,y:=i32(r.x),i32(r.y)
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{22,30,23,164})
     rl.DrawRectangleRounded(r,0.08,12,BAG_CREAM)
-    rl.DrawText("WORKSHOP COMPOST",x+24,y+23,29,BAG_INK)
-    rl.DrawText("Turn surplus harvests into fertilizer. Keep feed for your animals.",x+24,y+65,17,BAG_INK)
+    vi:=s.game.vi_ui
+    locale_ui_text(vi,"WORKSHOP COMPOST","Ủ PHÂN TẠI XƯỞNG",x+24,y+23,26,BAG_INK)
+    locale_ui_text(vi,"Turn surplus harvests into fertilizer. Keep feed for your animals.",
+        "Dùng nông sản dư để ủ phân. Nhớ chừa thức ăn cho vật nuôi.",x+24,y+65,16,BAG_INK)
     for i in 0..<2 {compost_panel_render_row(s,compost_panel_row(r,i),i)}
-    rl.DrawText(fmt.ctprintf("Fertilizer in bag: %d",s.game.inv[.Fertilizer]),x+24,y+287,17,BAG_INK)
-    rl.DrawText("Shift / RT: up to five  /  Enter/A: make  /  K or Esc/B: close",x+24,y+350,16,BAG_INK)
+    locale_ui_text(vi,fmt.ctprintf("Fertilizer in bag: %d",s.game.inv[.Fertilizer]),
+        fmt.tprintf("Phân bón trong túi: %d",s.game.inv[.Fertilizer]),x+24,y+305,16,BAG_INK)
+    feedback:=compost_panel_feedback(&s.game)
+    if len(feedback)>0 {locale_ui_text(vi,fmt.ctprintf("%s",feedback),feedback,x+24,y+328,14,BAG_DEEP)}
+    locale_ui_text(vi,"Shift / RT: up to five  /  Enter/A: make  /  K or Esc/B: close",
+        "Shift / RT: tối đa 5 mẻ  /  Enter/A: ủ  /  K hoặc Esc/B: đóng",x+24,y+355,15,BAG_INK)
 }
 capture_comfort_panels :: proc(o:Options) {
     init_screen(o,true)
@@ -145,6 +167,12 @@ capture_comfort_panels :: proc(o:Options) {
     qa_render_panel(&s,"qa-options.png")
     s.game.panel=.Compost
     qa_render_panel(&s,"qa-compost.png")
+    s.game.vi_ui=true; s.game.inv[.Wheat]=0; s.game.inv[.Berry]=0
+    s.game.inv[.Fertilizer]=INV_LIMIT
+    qa_render_panel(&s,"qa-compost-vi.png")
+    s.game.inv[.Fertilizer]=0; s.game.inv[.Wheat]=1; s.game.inv[.Berry]=1
+    _=compost_make(&s.game,.Field_Mulch)
+    qa_render_panel(&s,"qa-compost-vi-made.png")
 }
 capture_high_contrast :: proc(o:Options) {
     init_screen(o,true)

@@ -8,6 +8,7 @@ import rl "vendor:raylib"
 Profile_Picker :: struct {
     catalog:Profile_Catalog,
     field:Profile_Slug_Input,
+    input_feedback:Profile_Input_Feedback,
     row:int,
     typed,accepted,closed,vi_ui:bool,
 }
@@ -31,11 +32,10 @@ PICKER_VI_MAIN :: "Nông trại chính"
 PICKER_VI_ENTER_NAME :: "Nhập tên nông trại"
 PICKER_VI_PROTECTED :: "Thư mục được bảo vệ"
 PICKER_VI_EXAMPLE :: "Ví dụ: quiet-garden"
-PICKER_VI_RULES :: "a-z, 0-9, dấu '-' (tối đa 24)"
 PICKER_VI_FIELD_NAV :: "Tab/RB: danh sách hoặc ô tên"
 PICKER_VI_PLAY :: "Enter/A: Vào trại"
 PICKER_VI_INVALID :: "Chọn tên trại hợp lệ"
-PICKER_VI_NAV :: "Lên/xuống hoặc nhấp: chọn. Esc/B: thoát mà không mở trại."
+PICKER_VI_NAV :: "Lên/xuống, lăn chuột hoặc nhấp: chọn. Esc/B: thoát."
 PICKER_VI_BACKUP :: "Mỗi trại có tên giữ tiến độ và bản sao lưu riêng."
 
 profile_picker_language_rect :: proc(r:rl.Rectangle)->rl.Rectangle {
@@ -86,27 +86,29 @@ profile_picker_step :: proc(s:^Profile_Picker) {
         profile_picker_toggle_language(s)
         return
     }
-    if rl.IsKeyPressed(.TAB) || pad_press(.RIGHT_TRIGGER_1) {s.typed=!s.typed}
+    if rl.IsKeyPressed(.TAB) || pad_press(.RIGHT_TRIGGER_1) {
+        s.typed=!s.typed
+        s.input_feedback=.None
+    }
     if s.typed {
         c:=rl.GetCharPressed()
         for c!=0 {
-            _=profile_slug_append(&s.field,i32(c))
+            profile_picker_append(s,i32(c))
             c=rl.GetCharPressed()
         }
-        if rl.IsKeyPressed(.BACKSPACE) {_=profile_slug_backspace(&s.field)}
-    } else {
-        if ui_up() {s.row=max(0,s.row-1)}
-        if ui_down() {s.row=min(s.catalog.count,s.row+1)}
-    }
-    submit:=ui_accept()
-    if clicked {
-        if rl.CheckCollisionPointRec(point,profile_picker_field(r)) {s.typed=true}
-        start:=clamp(s.row-5,0,max(0,s.catalog.count-5))
-        for i in 0..<min(6,s.catalog.count+1-start) {
-            if rl.CheckCollisionPointRec(point,profile_picker_row(r,i)) {s.row=start+i;s.typed=false;break}
+        if rl.IsKeyPressed(.BACKSPACE) && profile_slug_backspace(&s.field) {
+            s.input_feedback=.None
         }
-        if rl.CheckCollisionPointRec(point,profile_picker_play(r)) {submit=true}
+    } else {
+        if rl.IsKeyPressed(.HOME) {profile_picker_move(s,-PROFILE_CATALOG_LIMIT)}
+        else if rl.IsKeyPressed(.END) {profile_picker_move(s,PROFILE_CATALOG_LIMIT)}
+        else if rl.IsKeyPressed(.PAGE_UP) {profile_picker_move(s,-PROFILE_PICKER_ROWS)}
+        else if rl.IsKeyPressed(.PAGE_DOWN) {profile_picker_move(s,PROFILE_PICKER_ROWS)}
+        else if ui_up() {profile_picker_move(s,-1)}
+        else if ui_down() {profile_picker_move(s,1)}
     }
+    submit:=profile_picker_pointer(s,r,point,clicked,rl.GetMouseWheelMove())
+    if !clicked && ui_accept() {submit=true}
     if submit {_,s.accepted=profile_picker_select(s)}
 }
 profile_picker_draw :: proc(s:^Profile_Picker) {
@@ -119,8 +121,11 @@ profile_picker_draw :: proc(s:^Profile_Picker) {
     locale_ui_text(s.vi_ui,"CHOOSE A FARM",PICKER_VI_TITLE,x+24,y+(13 if s.vi_ui else 20),28 if !s.vi_ui else 25,BAG_INK)
     locale_ui_text(s.vi_ui,"Choose a farm before opening its progress. This list only shows names.",PICKER_VI_INTRO,x+24,y+(55 if s.vi_ui else 61),16 if s.vi_ui else 17,BAG_DEEP)
     profile_picker_draw_language(s,r)
-    start:=clamp(s.row-5,0,max(0,s.catalog.count-5))
-    for i in 0..<min(6,s.catalog.count+1-start) {
+    locale_ui_text(s.vi_ui,"Home/End: first/last  |  PgUp/PgDn: page",
+        "Home/End: đầu/cuối | PgUp/PgDn: trang",x+25,y+(84 if s.vi_ui else 88),
+        13 if s.vi_ui else 14,BAG_DEEP)
+    start,shown_rows,_:=profile_picker_span(s)
+    for i in 0..<shown_rows {
         real_index:=start+i
         row:=profile_picker_row(r,i);active:=!s.typed && s.row==real_index
         ink:=BAG_CREAM if active else BAG_INK
@@ -149,20 +154,28 @@ profile_picker_draw :: proc(s:^Profile_Picker) {
     input_ink:=BAG_CREAM if s.typed else BAG_INK
     if s.vi_ui && len(input)==0 {vi_draw(PICKER_VI_EXAMPLE,x+440,y+167,16,input_ink)}
     else {rl.DrawText(shown,x+440,y+173,17,input_ink)}
-    locale_ui_text(s.vi_ui,"Letters, numbers, hyphens (max 24)",PICKER_VI_RULES,
+    count_label:=fmt.ctprintf("%d/%d",clamp(s.field.count,0,PROFILE_NAME_LIMIT),PROFILE_NAME_LIMIT)
+    rules_en:=fmt.ctprintf("a-z, 0-9, hyphen  |  %s",count_label)
+    rules_vi:=fmt.tprintf("a-z, 0-9, dấu gạch nối  |  %d/%d",clamp(s.field.count,0,PROFILE_NAME_LIMIT),PROFILE_NAME_LIMIT)
+    locale_ui_text(s.vi_ui,rules_en,rules_vi,
         x+423,y+(209 if s.vi_ui else 215),14 if s.vi_ui else 16,BAG_DEEP)
     locale_ui_text(s.vi_ui,"Tab / RB: swap list and name field",PICKER_VI_FIELD_NAV,
         x+423,y+(235 if s.vi_ui else 241),14 if s.vi_ui else 16,BAG_DEEP)
     _,valid:=profile_picker_select(s)
-    profile_picker_welcome_detail(r,min(6,s.catalog.count+1-start),profile_picker_welcome_kind(s),s.vi_ui)
+    profile_picker_welcome_detail(r,shown_rows,profile_picker_welcome_kind(s),s.vi_ui)
+    profile_picker_pager_draw(s,r)
     play:=profile_picker_play(r)
     rl.DrawRectangleRounded(play,0.25,8,BAG_DEEP if valid else BAG_CREAM)
     locale_ui_text(s.vi_ui,"Enter / A: Play this farm" if valid else "Select a valid farm name",
         PICKER_VI_PLAY if valid else PICKER_VI_INVALID,x+439,y+(278 if s.vi_ui else 284),
         16 if s.vi_ui else 18,BAG_CREAM if valid else BAG_INK)
-    if s.vi_ui {vi_draw(profile_picker_status_vi(&s.catalog,s.typed,valid),x+25,y+348,15,BAG_INK)}
-    else {rl.DrawText(profile_picker_status(&s.catalog,s.typed,valid),x+25,y+354,16,BAG_INK)}
-    locale_ui_text(s.vi_ui,"Up/Down or click: choose  |  Esc/B: exit without opening a farm",PICKER_VI_NAV,
+    feedback_en,feedback_vi:=profile_picker_feedback(s)
+    if s.vi_ui {
+        vi_draw(feedback_vi if feedback_vi!="" else profile_picker_status_vi(&s.catalog,s.typed,valid),x+25,y+350,15,BAG_INK)
+    } else {
+        rl.DrawText(feedback_en if feedback_en!=nil else profile_picker_status(&s.catalog,s.typed,valid),x+25,y+354,16,BAG_INK)
+    }
+    locale_ui_text(s.vi_ui,"Up/Down, wheel or click: choose  |  Esc/B: exit without opening a farm",PICKER_VI_NAV,
         x+25,y+(388 if s.vi_ui else 393),15 if s.vi_ui else 16,BAG_DEEP)
     locale_ui_text(s.vi_ui,"Each named farm keeps its own progress and backup.",PICKER_VI_BACKUP,
         x+25,y+(413 if s.vi_ui else 419),15 if s.vi_ui else 16,BAG_DEEP)
@@ -171,16 +184,17 @@ profile_picker_draw :: proc(s:^Profile_Picker) {
 }
 
 test_locale_profile_picker :: proc() {
-    measurements:=[15]struct {line:string,size,limit:i32}{
+    measurements:=[16]struct {line:string,size,limit:i32}{
         {PICKER_VI_TITLE,25,550},
         {PICKER_VI_INTRO,16,727},
         {PICKER_VI_SCOPE,13,283},
+        {"Home/End: đầu/cuối | PgUp/PgDn: trang",13,370},
         {"F4: Tiếng Việt",14,150},
         {PICKER_VI_MAIN,15,310},
         {PICKER_VI_ENTER_NAME,16,283},
         {PICKER_VI_PROTECTED,16,283},
         {PICKER_VI_EXAMPLE,16,302},
-        {PICKER_VI_RULES,14,322},
+        {"a-z, 0-9, dấu gạch nối  |  24/24",14,322},
         {PICKER_VI_FIELD_NAV,14,322},
         {PICKER_VI_PLAY,16,295},
         {PICKER_VI_INVALID,16,295},
@@ -189,7 +203,7 @@ test_locale_profile_picker :: proc() {
         {"F4: English",15,150},
     }
     fit:=true
-    for m in measurements {fit=fit && vi_supported(m.line) && vi_width(m.line,m.size)<=m.limit}
+    for m in measurements { fit_line:=vi_supported(m.line) && vi_width(m.line,m.size)<=m.limit; if !fit_line {fmt.printfln("Picker text %s width=%d limit=%d supported=%v",m.line,vi_width(m.line,m.size),m.limit,vi_supported(m.line))}; fit=fit && fit_line }
 
     c:=Profile_Catalog{status=.OK}
     status_cases:=[5]Save_Status{.OK,.Missing,.Protected,.IO_Error,.Unsupported_Version}

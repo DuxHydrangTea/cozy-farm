@@ -1161,12 +1161,23 @@ art_hud_hint :: proc(g: ^Game, camera: rl.Camera2D, sw, sh: f32,precision:=false
         art_center(shown,sw/2,zone.y+7,17,art_cream)
     }
     if g.notice_t>0 && len(g.notice)>0 {
-        art_notice(g.notice,sw,g.area==.Farm)
+        if !practice_draw_first_notice(g,sw) {art_notice(g.notice,sw,g.area==.Farm)}
     }
 }
 
 
 art_notice :: proc(message: string, sw: f32, keep_ledger: bool) {
+    // Compost publishes short Vietnamese status lines as well as in-panel feedback.
+    // Draw only these known localized notices with the accent-aware font here.
+    if compost_notice_matches(message,true) {
+        size:i32=17
+        width:=f32(vi_width(message,size))
+        y:f32=71 if keep_ledger else 20
+        if width>sw-550 {y=111}
+        art_round((sw-width)/2-18,y,width+36,32,0.47,rl.Fade(art_cream,0.97))
+        vi_draw(message,i32((sw-width)/2),i32(y)+6,size,art_ink)
+        return
+    }
     msg: [180]u8
     copy(msg[:179],transmute([]u8)message)
     text := cstring(&msg[0])

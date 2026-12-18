@@ -48,7 +48,7 @@ Controls_VI_Chrome :: struct {
 controls_vi_chrome :: proc() -> Controls_VI_Chrome {
     return {
         title="PHÍM ĐIỀU KHIỂN",
-        summary="Chỉ tra cứu, không thao tác. Các dòng bên dưới bằng tiếng Anh.",
+        summary="Chỉ tra cứu. Bảng này không thực hiện thao tác.",
         tabs_help="Trái/phải, Tab hoặc LB/RB: đổi mục | F, Esc hoặc B: đóng",
         reopen_help="Khi đang chơi: nhấn F hoặc RB+B để mở lại bảng.",
         tabs={"Khám phá","Nông trại","Thị trấn","Lưu và tùy chọn"},
@@ -60,20 +60,22 @@ controls_draw :: proc(s:^Session) {
     r:=controls_rect();x,y:=i32(r.x),i32(r.y);i0:=clamp(s.control_index,0,3)
     vi:=s.game.vi_ui
     chrome:=controls_vi_chrome()
-    rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{22,30,23,168})
-    rl.DrawRectangleRounded(r,0.05,11,BAG_CREAM)
+    theme:=controls_theme(s.game.high_contrast)
+    rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),theme.overlay)
+    rl.DrawRectangleRounded(r,0.05,11,theme.paper)
     if vi {
-        vi_draw(chrome.title,x+25,y+8,26,BAG_INK)
-        vi_draw(chrome.summary,x+26,y+46,17,BAG_DEEP)
+        vi_draw(chrome.title,x+25,y+8,26,theme.ink)
+        vi_draw(chrome.summary,x+26,y+46,17,theme.secondary)
     } else {
-        rl.DrawText("CONTROLS",x+25,y+15,26,BAG_INK)
-        rl.DrawText("Reference only. Rows describe actions but do not trigger them.",x+26,y+52,17,BAG_DEEP)
+        rl.DrawText("CONTROLS",x+25,y+15,26,theme.ink)
+        rl.DrawText("Reference only. Rows describe actions but do not trigger them.",x+26,y+52,17,theme.secondary)
     }
     names:=[4]cstring{"Explore","Farm","Town","Save & options"}
     for label,i in names {
         tab:=controls_tab_rect(r,i);active:=i==i0
-        rl.DrawRectangleRounded(tab,0.28,8,BAG_DEEP if active else BAG_SOFT)
-        ink:=BAG_CREAM if active else BAG_INK
+        rl.DrawRectangleRounded(tab,0.28,8,theme.selected if active else theme.card)
+        ink:=theme.selected_text if active else theme.ink
+        if active {rl.DrawRectangle(i32(tab.x)+5,i32(tab.y)+10,4,20,ink)}
         if vi {vi_draw(chrome.tabs[i],i32(tab.x)+14,i32(tab.y)+3,16,ink)}
         else {rl.DrawText(label,i32(tab.x)+14,i32(tab.y)+10,18,ink)}
     }
@@ -82,24 +84,27 @@ controls_draw :: proc(s:^Session) {
     controls_input_chip(r.x+216,r.y+147,32,19,false,false,s.game.high_contrast)
     controls_input_chip(r.x+397,r.y+147,32,19,true,false,s.game.high_contrast)
     for label,i in headings {
-        if vi {vi_draw(chrome.headings[i],x+columns[i],y+132,15,BAG_INK)}
-        else {rl.DrawText(label,x+columns[i],y+140,15,BAG_INK)}
+        if vi {vi_draw(chrome.headings[i],x+columns[i],y+132,15,theme.ink)}
+        else {rl.DrawText(label,x+columns[i],y+140,15,theme.ink)}
     }
     rows:=controls_rows(i0)
+    local_rows:=controls_vi_rows(i0)
     for row,i in rows {
         py:=y+169+i32(i)*37
-        rl.DrawRectangleRounded({r.x+25,f32(py),828,32},0.23,8,BAG_SOFT)
-        rl.DrawText(row.action,x+35,py+8,controls_fit(row.action,167,16),BAG_INK)
-        rl.DrawText(row.keys,x+211,py+8,controls_fit(row.keys,168,15),BAG_INK)
-        rl.DrawText(row.pad,x+392,py+8,controls_fit(row.pad,160,15),BAG_INK)
-        rl.DrawText(row.note,x+571,py+8,controls_fit(row.note,270,14),BAG_DEEP)
+        rl.DrawRectangleRounded({r.x+25,f32(py),828,32},0.23,8,theme.card)
+        if vi {vi_draw(local_rows[i].action,x+35,py+4,controls_vi_fit(local_rows[i].action,167,15),theme.ink)}
+        else {rl.DrawText(row.action,x+35,py+8,controls_fit(row.action,167,16),theme.ink)}
+        rl.DrawText(row.keys,x+211,py+8,controls_fit(row.keys,168,15),theme.ink)
+        rl.DrawText(row.pad,x+392,py+8,controls_fit(row.pad,160,15),theme.ink)
+        if vi {vi_draw(local_rows[i].note,x+571,py+5,controls_vi_fit(local_rows[i].note,270,14),theme.secondary)}
+        else {rl.DrawText(row.note,x+571,py+8,controls_fit(row.note,270,14),theme.secondary)}
     }
     if vi {
-        vi_draw(chrome.tabs_help,x+26,y+435,16,BAG_INK)
-        vi_draw(chrome.reopen_help,x+26,y+458,15,BAG_DEEP)
+        vi_draw(chrome.tabs_help,x+26,y+435,16,theme.ink)
+        vi_draw(chrome.reopen_help,x+26,y+458,15,theme.secondary)
     } else {
-        rl.DrawText("Left / Right, Tab or LB / RB: category  |  F or Esc/B: close",x+26,y+441,16,BAG_INK)
-        rl.DrawText("In the world: F / RB+B reopens this reference.",x+26,y+467,15,BAG_DEEP)
+        rl.DrawText("Left / Right, Tab or LB / RB: category  |  F or Esc/B: close",x+26,y+441,16,theme.ink)
+        rl.DrawText("In the world: F / RB+B reopens this reference.",x+26,y+467,15,theme.secondary)
     }
 }
 
@@ -123,7 +128,7 @@ test_locale_controls :: proc() {
     g:=new_game()
     navigation:=controls_rows(0)
     savings:=controls_rows(3)
-    test_require(!g.vi_ui && chrome.summary=="Chỉ tra cứu, không thao tác. Các dòng bên dưới bằng tiếng Anh." &&
+    test_require(!g.vi_ui && chrome.summary=="Chỉ tra cứu. Bảng này không thực hiện thao tác." &&
         string(navigation[4].keys)=="Tab / Shift+Tab" && string(navigation[4].pad)=="LB + A; LB/RB cycle" &&
         string(savings[1].keys)=="F5",
         "Controls stays English by default and localized chrome preserves exact shared binding names")

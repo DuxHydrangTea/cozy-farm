@@ -56,6 +56,14 @@ add_animal :: proc(g: ^Game, beast: Beast) -> bool {
     return false
 }
 
+// Old saves can contain a nearly complete, already paid ration with no work left.
+animal_paid_residue :: proc(a: Animal) -> bool {
+    return a.feed<=0 && a.progress>0.999 && a.progress<1
+}
+animal_ration_pending :: proc(a: Animal) -> bool {
+    return a.progress<1 && (a.feed>0 || animal_paid_residue(a))
+}
+
 update_animals :: proc(g: ^Game, dt: f32) {
     daylight := grow_daylight_dt(g, dt)
     if daylight <= 0 do return
@@ -63,7 +71,7 @@ update_animals :: proc(g: ^Game, dt: f32) {
         if a.kind == .None || a.progress >= 1 do continue
         if a.feed <= 0 {
             // Recover the fully paid but just-shy-of-ready state from older saves.
-            if a.progress > 0.999 do a.progress = 1
+            if animal_paid_residue(a) do a.progress = 1
             continue
         }
         // Keep ONE elapsed timer. Independent progress and feed accumulation via f32
@@ -156,10 +164,10 @@ animal_activity :: proc(g: ^Game, beast: Beast) -> (ready, hungry: ^Animal, busy
     for &a in g.animals {
         if a.kind != beast do continue
         if a.progress >= 1 do return &a, hungry, busy
-        if a.feed <= 0 {
-            if hungry == nil do hungry = &a
-        } else {
+        if animal_ration_pending(a) {
             busy = true
+        } else if hungry == nil {
+            hungry = &a
         }
     }
     return
@@ -182,7 +190,7 @@ pen_batch_plan :: proc(g: ^Game, beast: Beast, choice: Item) -> (p: Pen_Batch) {
         if a.progress >= 1 {
             p.slots[p.count] = i
             p.count += 1
-        } else if a.feed <= 0 {
+        } else if !animal_ration_pending(a) {
             hungry[hungry_count] = i
             hungry_count += 1
         }

@@ -2,14 +2,26 @@ package cozy_farm
 import rl "vendor:raylib"
 import "core:fmt"
 
-ARTISAN_OUTPUTS :: [3]Item{.Berry_Tart,.Sunflower_Crunch,.Moon_Preserve}
+PANTRY_PREVIEW_MAX :: 99
 pantry_panel_rect :: proc()->rl.Rectangle {return {f32(rl.GetScreenWidth()-838)/2,f32(rl.GetScreenHeight()-475)/2,838,475}}
-pantry_panel_row :: proc(r:rl.Rectangle,i:int)->rl.Rectangle {return {r.x+25,r.y+92+42*f32(i),r.width-50,36}}
+pantry_panel_row :: proc(r:rl.Rectangle,i:int)->rl.Rectangle {return {r.x+25,r.y+81+28*f32(i),r.width-50,24}}
+pantry_quantity_rect :: proc(r:rl.Rectangle,delta:int)->rl.Rectangle {
+    return {r.x+252+f32(132 if delta>0 else 0),r.y+255,31,25}
+}
+pantry_preview_count :: proc(s:^Session)->int {return clamp(s.pantry_batches,1,PANTRY_PREVIEW_MAX)}
+pantry_change_count :: proc(s:^Session,delta:int) {
+    s.pantry_batches=clamp(pantry_preview_count(s)+delta,1,PANTRY_PREVIEW_MAX)
+}
 pantry_panel_update :: proc(s:^Session) {
-    s.pantry_index=(clamp(s.pantry_index,0,2)+int(ui_down())-int(ui_up())+3)%3
+    count:=len(TRADE_RECIPES)
+    s.pantry_index=(clamp(s.pantry_index,0,count-1)+int(ui_down())-int(ui_up())+count)%count
+    delta:=int(ui_right())-int(ui_left())
+    if delta!=0 {pantry_change_count(s,delta*(5 if bulk_held() else 1))}
     if !rl.IsMouseButtonPressed(.LEFT) {return}
     cursor:=rl.GetMousePosition();r:=pantry_panel_rect()
-    for i in 0..<3 {
+    if rl.CheckCollisionPointRec(cursor,pantry_quantity_rect(r,-1)) {pantry_change_count(s,-1);return}
+    if rl.CheckCollisionPointRec(cursor,pantry_quantity_rect(r,1)) {pantry_change_count(s,1);return}
+    for i in 0..<count {
         if rl.CheckCollisionPointRec(cursor,pantry_panel_row(r,i)) {s.pantry_index=i;return}
     }
 }
@@ -45,10 +57,16 @@ pantry_source_label :: proc(m:Pantry_Ingredient)->cstring {
 pantry_draw_ingredient :: proc(x,y:i32,m:Pantry_Ingredient) {
     if m.item==.None {return}
     rl.DrawText(item_name(m.item),x,y,16,BAG_INK)
-    rl.DrawText(fmt.ctprintf("%d/%d in bag",m.held,m.needed),x+187,y,16,BAG_INK)
-    rl.DrawText(pantry_source_label(m),x+314,y,16,BAG_INK)
+    rl.DrawText(fmt.ctprintf("Bag %d/%d  |  Short %d",m.held,m.needed,m.missing),x+168,y,14,BAG_INK)
+    if m.missing>0 {
+        rl.DrawText(fmt.ctprintf("Chest covers %d  |  %d stored",m.chest_cover,m.in_chest),x+168,y+15,12,BAG_DEEP)
+    }
+    rl.DrawText(pantry_source_label(m),x+415,y,14,BAG_INK)
+    if m.source!=.Bag && (m.crop!=.None || m.beast!=.None) {
+        rl.DrawText(fmt.ctprintf("Ready %d  |  Growing/working %d",m.ready,m.working),x+415,y+15,12,BAG_DEEP)
+    }
     if m.next_day>=0 {
-        rl.DrawText(fmt.ctprintf("Next unit day %d +%ds",m.next_day,m.next_clock_seconds),x+565,y,14,BAG_INK)
+        rl.DrawText(fmt.ctprintf("Next: day %d +%ds",m.next_day,m.next_clock_seconds),x+624,y,12,BAG_INK)
     }
 }
 pantry_panel_draw :: proc(s:^Session) {
@@ -58,23 +76,31 @@ pantry_panel_draw :: proc(s:^Session) {
     rl.DrawText("ARTISAN PANTRY",x+25,y+22,29,BAG_INK)
     panel_pin_draw(s,r)
     rl.DrawText("Plan ingredients here; make finished goods at the farm workshop.",x+25,y+61,17,BAG_INK)
-    outputs:=ARTISAN_OUTPUTS
-    for i in 0..<3 {
-        row:=pantry_panel_row(r,i);pick:=i==s.pantry_index
+    batches:=pantry_preview_count(s)
+    selected:=clamp(s.pantry_index,0,len(TRADE_RECIPES)-1)
+    plan:Pantry_Plan
+    for recipe,i in TRADE_RECIPES {
+        row:=pantry_panel_row(r,i);pick:=i==selected
         ink:=BAG_CREAM if pick else BAG_INK
-        forecast:=pantry_plan(&s.game,outputs[i])
+        forecast:=pantry_plan(&s.game,recipe.output,batches)
+        if pick {plan=forecast}
         rl.DrawRectangleRounded(row,0.27,7,BAG_DEEP if pick else BAG_SOFT)
-        _=art_artisan_icon(outputs[i],row.x+20,row.y+17,ink)
-        rl.DrawText(item_name(outputs[i]),i32(row.x)+42,i32(row.y)+8,17,ink)
-        rl.DrawText(fmt.ctprintf("Level %d",forecast.unlock_level),i32(row.x)+269,i32(row.y)+9,15,ink)
-        rl.DrawText(pantry_status_label(forecast.status),i32(row.x)+390,i32(row.y)+8,16,ink)
-        rl.DrawText(fmt.ctprintf("Up to %d",forecast.max_batches),i32(row.x)+653,i32(row.y)+9,15,ink)
+        _=art_artisan_icon(recipe.output,row.x+20,row.y+12,ink)
+        rl.DrawText(item_name(recipe.output),i32(row.x)+42,i32(row.y)+4,16,ink)
+        rl.DrawText(fmt.ctprintf("Level %d",forecast.unlock_level),i32(row.x)+269,i32(row.y)+5,14,ink)
+        rl.DrawText(pantry_status_label(forecast.status),i32(row.x)+390,i32(row.y)+4,15,ink)
+        rl.DrawText(fmt.ctprintf("Max %d",forecast.max_batches),i32(row.x)+653,i32(row.y)+5,14,ink)
     }
-    plan:=pantry_plan(&s.game,outputs[clamp(s.pantry_index,0,2)])
-    rl.DrawText("Ingredient check for one batch",x+27,y+244,18,BAG_DEEP)
-    for m,i in plan.ingredients {pantry_draw_ingredient(x+28,y+282+32*i32(i),m)}
-    rl.DrawText("When shown, the time is for the next extra unit, not the whole order.",x+26,y+389,15,BAG_INK)
-    rl.DrawText("Up/Down, D-pad or click: select  /  J or Esc/B: close",x+26,y+438,15,BAG_INK)
+    rl.DrawText("Ingredient check",x+27,y+259,18,BAG_DEEP)
+    minus,plus:=pantry_quantity_rect(r,-1),pantry_quantity_rect(r,1)
+    rl.DrawRectangleRounded(minus,0.25,6,BAG_SOFT)
+    rl.DrawRectangleRounded(plus,0.25,6,BAG_SOFT)
+    rl.DrawText("-",i32(minus.x)+11,i32(minus.y)+4,17,BAG_INK)
+    rl.DrawText("+",i32(plus.x)+9,i32(plus.y)+4,17,BAG_INK)
+    rl.DrawText(fmt.ctprintf("%d batch%s",batches,"" if batches==1 else "es"),x+290,y+261,14,BAG_INK)
+    for m,i in plan.ingredients {pantry_draw_ingredient(x+28,y+296+37*i32(i),m)}
+    rl.DrawText("Chest stock needs a transfer. Forecast time is for the next unit only.",x+26,y+410,14,BAG_INK)
+    rl.DrawText("Up/Down: recipe | Left/Right: batches (Shift/RT: 5) | Click: select or +/- | J or Esc/B: close",x+26,y+443,14,BAG_INK)
 }
 capture_artisan_panels :: proc(o:Options) {
     init_screen(o,true)
@@ -82,9 +108,13 @@ capture_artisan_panels :: proc(o:Options) {
     g:=new_game();g.level=4;g.day=11;g.clock=225;g.demo_mode=true
     g.player=PROCESS_POS;g.inv[.Berry]=3;g.inv[.Egg]=5;g.inv[.Wheat]=7
     g.inv[.Sunflower]=3;g.inv[.Moon_Plum]=2;g.inv[.Pumpkin]=2
-    s:=Session{game=g,camera=fit_camera(g.player,g.player,1),elapsed=3,pantry_index=1}
+    s:=Session{game=g,camera=fit_camera(g.player,g.player,1),elapsed=3,pantry_index=4,pantry_batches=3}
     s.game.panel=.Pantry
     qa_render_panel(&s,"qa-artisan-pantry.png")
+    s.pantry_index=0; s.pantry_batches=5
+    s.game.stash[.Wheat]=2; s.game.plots[0]={crop=.Wheat,growth=1}
+    s.game.plots[1]={crop=.Wheat,growth=0.5};s.game.animals[0]={kind=.Chicken,feed=32,progress=0.5}
+    qa_render_panel(&s,"qa-artisan-pantry-short.png")
     s.game.panel=.Processor
     qa_render_panel(&s,"qa-artisan-workshop.png")
 }
@@ -96,10 +126,28 @@ test_artisan_pantry_ui :: proc(o:Options) {
     qa_press_key(&s,.J)
     test_require(s.game.panel==.Pantry && s.pantry_index==0,"J opens read-only artisan pantry")
     before:=s.game
-    qa_press_key(&s,.DOWN)
-    test_require(s.pantry_index==1 && s.game.inv==before.inv && s.game.clock==before.clock,"artisan preview can change rows without consumption or time")
-    plan:=pantry_plan(&s.game,.Sunflower_Crunch)
-    test_require(plan.status==.Ready && plan.max_batches==1,"artisan forecast matches available ingredients")
+    qa_press_key(&s,.UP)
+    test_require(s.pantry_index==len(TRADE_RECIPES)-1,"pantry navigation wraps across all workshop recipes")
+    qa_press_key(&s,.UP)
+    test_require(TRADE_RECIPES[s.pantry_index].output==.Sunflower_Crunch,"pantry includes the tier three artisan recipe")
+    qa_press_key(&s,.RIGHT)
+    r:=pantry_panel_rect()
+    plus:=pantry_quantity_rect(r,1)
+    qa_click_screen(&s,{plus.x+12,plus.y+12})
+    test_require(pantry_preview_count(&s)==3 && s.game.inv==before.inv && s.game.stash==before.stash &&
+        s.game.clock==before.clock,"keyboard and mouse choose batch count without consumption or time")
+    plan:=pantry_plan(&s.game,.Sunflower_Crunch,pantry_preview_count(&s))
+    test_require(plan.status==.Short && plan.max_batches==1 && plan.ingredients[0].missing==2,
+        "pantry preview tracks the selected batch count and actual inventory")
+    first:=pantry_panel_row(r,0)
+    qa_click_screen(&s,{first.x+12,first.y+12})
+    test_require(s.pantry_index==0 && pantry_preview_count(&s)==3,"recipe clicking keeps requested batch count")
+    rl.PlayAutomationEvent({type=QA_KEY_DOWN,params={i32(rl.KeyboardKey.LEFT_SHIFT),0,0,0}})
+    qa_press_key(&s,.RIGHT)
+    rl.PlayAutomationEvent({type=QA_KEY_UP,params={i32(rl.KeyboardKey.LEFT_SHIFT),0,0,0}})
+    test_require(pantry_preview_count(&s)==8,"Shift+Right previews five extra batches")
+    pantry_change_count(&s,-10)
+    test_require(pantry_preview_count(&s)==1,"batch selection never reaches zero")
     qa_press_key(&s,.ESCAPE)
     test_require(s.game.panel==.None,"back closes artisan preview")
     fmt.println("QA_TEST_PASS")

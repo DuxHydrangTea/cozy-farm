@@ -54,8 +54,8 @@ DAYBOOK_IMAGES = ("qa-daybook.png",)
 DUSK_IMAGES = ("qa-dusk-review.png",)
 PAUSE_IMAGES = ("qa-pause.png",)
 OVERNIGHT_PANEL_IMAGES = ("qa-calendar.png", "qa-save-health.png")
-COMFORT_PANEL_IMAGES = ("qa-options.png", "qa-compost.png")
-ARTISAN_PANEL_IMAGES = ("qa-artisan-pantry.png", "qa-artisan-workshop.png")
+COMFORT_PANEL_IMAGES = ("qa-options.png", "qa-compost.png", "qa-compost-vi.png", "qa-compost-vi-made.png")
+ARTISAN_PANEL_IMAGES = ("qa-artisan-pantry.png", "qa-artisan-workshop.png", "qa-artisan-pantry-short.png")
 HOTBAR_PANEL_IMAGES = ("qa-custom-hotbar.png",)
 PROFILE_IMAGES = ("qa-profile-world.png", "qa-profile-overview.png")
 VI_GUIDE_IMAGES = ("qa-vi-ngay-dau.png", "qa-vi-cho.png", "qa-vi-luu.png")
@@ -66,10 +66,11 @@ ROUTE_IMAGES = ("qa-route-town.png", "qa-route-farm.png", "qa-route-disabled.png
 CHEST_IMAGES = ("qa-chest-world.png", "qa-chest-store.png", "qa-chest-take.png")
 FOCUS_IMAGES = ("qa-focus-first.png", "qa-focus-next.png", "qa-focus-cancelled.png")
 VIEW_PARITY_SCENES = ("farm", "town", "night")
-ANIMAL_CARE_IMAGES = ("qa-care-ready.png", "qa-care-dawn.png", "qa-care-locked.png")
+ANIMAL_CARE_IMAGES = ("qa-care-ready.png", "qa-care-dawn.png", "qa-care-locked.png",
+                      "qa-care-vi.png", "qa-care-vi-feed.png", "qa-care-vi-partial.png")
 LOCALIZED_IMAGES = ("qa-locale-options-en.png", "qa-locale-options-vi.png", "qa-locale-hud-vi.png",
                     "qa-locale-pause-vi.png", "qa-locale-market-vi.png", "qa-locale-calendar-vi.png")
-PRACTICE_IMAGES = ("qa-practice-board.png", "qa-practice-field.png", "qa-practice-market.png", "qa-practice-rest.png")
+PRACTICE_IMAGES = ("qa-practice-board.png", "qa-practice-field.png", "qa-practice-market.png", "qa-practice-rest.png", "qa-practice-care.png")
 CONTROLS_IMAGES = ("qa-controls-explore.png", "qa-controls-farm.png", "qa-controls-town.png", "qa-controls-save.png")
 WINDOW_PAUSE_IMAGES = ("qa-window-away.png", "qa-window-ready.png", "qa-window-resumed.png")
 FOCUS_PRECISION_IMAGES = ("qa-focus-precision-single.png", "qa-focus-precision-off.png")
@@ -2452,7 +2453,8 @@ LOCALIZED_PANELS_CHECK_COUNTS = {'localized care title and subtitle use supporte
  'localized care column headings and locked row fit the fixed table': 1,
  'localized care timing preserves paid daylight seconds and next-dawn meaning': 1,
  'localized care differentiates locked, ready, hungry and empty states': 1,
- 'localized care footer fits, names partial scope and preserves actual close keys': 1,
+ 'localized care footer fits and preserves actual interaction and close keys': 1,
+ 'all Vietnamese species, locations, feed and collection labels fit at full stock': 1,
  'Vietnamese chest item, filter and help captions retain supported bounded text': 1,
  'Vietnamese chest labels distinguish selected quantity from the exact capped transfer': 1,
  'Vietnamese chest withdrawal and blocked transfer text never change stock': 1,

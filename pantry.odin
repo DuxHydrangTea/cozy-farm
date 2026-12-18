@@ -8,7 +8,7 @@ Pantry_Source :: enum {
 
 Pantry_Ingredient :: struct {
     item: Item,
-    needed, held, missing, ready, working: int,
+    needed, held, missing, in_chest, chest_cover, ready, working: int,
     days_until_season, unlock_level: int,
     // First extra unit still to mature; currently ready units are counted separately.
     next_day, next_clock_seconds: int,
@@ -99,7 +99,7 @@ pantry_beast_source :: proc(g: ^Game, r: ^Pantry_Ingredient, beast: Beast) {
         } else if a.feed>0 {
             r.working += 1
             pantry_due(g,r,a.feed)
-        } else if a.progress>0.999 {
+        } else if animal_paid_residue(a) {
             r.working += 1
             pantry_due(g,r,0.001) // Fully paid legacy ration settles on first daylight step.
         }
@@ -122,6 +122,8 @@ pantry_ingredient :: proc(g: ^Game, mat: Trade_Material, count: int, calendar: ^
     if mat.item==.None || mat.count<=0 do return
     r.item, r.needed, r.held = mat.item,mat.count*count,g.inv[mat.item]
     r.missing = max(0,r.needed-r.held)
+    r.in_chest = g.stash[mat.item]
+    r.chest_cover = min(r.missing,r.in_chest)
     if r.missing==0 {
         r.source=.Bag
         return
@@ -204,9 +206,30 @@ test_pantry :: proc() {
     test_require(p.status==.Ready && p.max_batches==2 && p.output_room==2 &&
         g.inv[.Bread]==INV_LIMIT-2 && g.inv[.Egg]==5 && g.inv[.Wheat]==10,
         "pantry quote and maxima are read-only")
+    test_pantry_chest()
     test_require(pantry_plan(&g,.Bread,0).status==.Invalid_Count &&
         pantry_plan(&g,.Bread,1<<30).status==.Invalid_Count && pantry_plan(&g,.Wheat).status==.Unknown_Recipe,
         "pantry rejects unrecognized or invalid orders")
+}
+
+test_pantry_chest :: proc() {
+    g:=new_game()
+    g.level=4; g.inv[.Wheat]=3; g.stash[.Wheat]=14; g.stash[.Egg]=2
+    g.plots[0]={crop=.Wheat,growth=1}; g.plots[1]={crop=.Wheat,growth=0.5}
+    before:=g
+    for recipe in TRADE_RECIPES {
+        test_require(pantry_plan(&g,recipe.output).count==1 &&
+            pantry_plan(&g,recipe.output).unlock_level==recipe.level,
+            "every workshop recipe is available to pantry planning")
+    }
+    p:=pantry_plan(&g,.Bread,5)
+    wheat,egg:=p.ingredients[0],p.ingredients[1]
+    test_require(p.status==.Short && wheat.missing==7 && wheat.in_chest==14 &&
+        wheat.chest_cover==7 && wheat.ready==1 && wheat.working==1 && egg.chest_cover==2 &&
+        egg.missing==5 && p.max_batches==0,
+        "five-batch pantry uses bag supply and separately projects chest and farm stock")
+    test_require(g.stash==before.stash && g.inv==before.inv && g.plots==before.plots,
+        "pantry planning never withdraws or harvests")
 }
 
 test_artisan_pantry :: proc() {

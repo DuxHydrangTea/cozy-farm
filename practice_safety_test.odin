@@ -1,6 +1,7 @@
 package cozy_farm
 
 import "core:fmt"
+import "core:strings"
 
 // Isolated command; exercises the action handlers directly, never the draw/update loop.
 // No file or directory is created or read by these fixtures.
@@ -8,6 +9,29 @@ test_practice_safety :: proc() {
     all := [4]Practice_Scenario{.Field, .Market, .Rest, .Care}
     for scenario in all { test_practice_scenario_safety(scenario) }
     test_practice_launch_reset()
+    locales:=[2]bool{false,true}
+    for scenario in all {
+        for vi in locales {
+            s:=Session{game=Game{demo_mode=true,vi_ui=vi},practice_enabled=true}
+            practice_launch(&s,scenario)
+            hint:=practice_first_action(scenario,vi)
+            t:=target_at(&s.game,s.game.player)
+            target_matches:=false
+            switch scenario {
+            case .Field: target_matches=t==Target{.Plot,PRACTICE_FARM_EMPTY}
+            case .Market: target_matches=t==Target{.Stall,3}
+            case .Rest: target_matches=t.kind==.Bed
+            case .Care: target_matches=t.kind==.Pen
+            }
+            test_require(target_matches && s.game.notice==hint && strings.contains(hint,"E ") &&
+                         (!vi || practice_vi_fits(hint,16,850)),
+                         "localized practice startup describes an in-reach E action that fits the compact HUD")
+        }
+    }
+    bg,fg:=practice_colors(true,false)
+    selected_bg,selected_fg:=practice_colors(true,true)
+    test_require(bg==SCENERY_HC_WHITE && fg==SCENERY_HC_INK && selected_bg==fg && selected_fg==bg,
+                 "practice high contrast swaps real surface and ink, not just icons")
     fmt.println("QA_TEST_PASS")
 }
 
