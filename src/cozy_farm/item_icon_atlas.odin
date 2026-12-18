@@ -23,6 +23,7 @@ item_icon_rect :: proc(item:Item)->(rl.Rectangle,bool) {
     case .Wheat_Seed:     x,y=16,48
     case .Berry:          x,y=0,176
     case .Berry_Seed:     x,y=16,176
+    case .Melon:          x,y=96,112 // seed-studded watermelon slice, never a seed packet
     case .Pumpkin:        x,y=0,96
     case .Pumpkin_Seed:   x,y=16,96
     case .Sunflower:      x,y=0,128
