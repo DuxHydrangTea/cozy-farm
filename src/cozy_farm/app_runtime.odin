@@ -348,11 +348,18 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
     }
     if g.panel==.Pause {pause_update(s,viewport_changed || fullscreen || zoom_toggle);return}
     if g.panel!=.None {
-        if ui_back() {g.panel=.None;s.order_armed=false;s.chest_review={};shop_reset();return}
+        if ui_back() {
+            was:=g.panel
+            g.panel=.None;s.order_armed=false;s.chest_review={};shop_reset()
+            practice_neighbor_finish(s,was)
+            return
+        }
         if g.panel==.Map || g.panel==.NPC {
             before:=log_probe(g)
+            was:=g.panel
             npc_panel_update(g)
             log_change(s,before,.Quest)
+            practice_neighbor_finish(s,was)
         }
         else if g.panel==.Inventory {inventory_update(s)}
         else if g.panel==.Ledger {journey_update(s)}
@@ -507,7 +514,7 @@ draw_frame :: proc(s:^Session,legacy_render:bool=false) {
     case .Market_Outlook: market_outlook_draw(s)
     case .Tools: shop_draw(g);land_plan_draw_entry(g)
     case .Land_Plan: land_plan_draw(s)
-    case .NPC: npc_panel_draw(g)
+    case .NPC: npc_panel_draw(g,neighbor_lesson=practice_neighbor_active(s))
     case .Map: npc_panel_draw(g,s.chores.marker);town_errand_draw_map_entry(s)
     case .Town_Errand: town_errand_draw(s)
     case: shop_draw(g)

@@ -120,6 +120,26 @@ test_practice_ui :: proc(o:Options) {
         "practice F5/F9 and visit preferences make no progress/preferences files")
     qa_press_key(&s,.P);qa_click_screen(&s,care);qa_click_screen(&s,start)
     test_require(s.game.animals[0].kind==.Chicken && s.game.animals[0].progress==1,"Care begins with real ready product")
+    qa_press_key(&s,.P)
+    neighbors:=practice_test_click_point(practice_row(r,int(Practice_Scenario.Neighbors)))
+    qa_click_screen(&s,neighbors)
+    test_require(s.practice.preview && s.practice.scene==.Care,"new practice row previews without discarding Care")
+    qa_press_key(&s,.ESCAPE)
+    test_require(!s.practice.preview && s.practice.scene==.Care,"leaving the new preview preserves Care")
+    qa_click_screen(&s,neighbors);qa_click_screen(&s,start)
+    test_require(s.practice.scene==.Neighbors && s.game.demo_mode && s.game.area==.Town &&
+        s.game.notice==practice_first_action(.Neighbors,true,.Pointer),"neighbor practice starts in Town as an isolated pointer lesson")
+    qa_press_key(&s,.E)
+    test_require(s.game.panel==.NPC && s.game.npc_selected==0 && s.game.guide.quest_slot==0,"E opens the real Mira conversation")
+    qa_press_key(&s,.ENTER)
+    test_require(s.game.quests.records[0][0].status==.Active && !s.practice.neighbor_complete,"Enter takes the real request without awarding the delivery")
+    qa_press_key(&s,.ESCAPE)
+    test_require(s.game.panel==.None && s.practice.neighbor_complete && s.game.notice==PRACTICE_NEIGHBOR_COMPLETE_VI,
+        "Esc completes the lesson only after accepting the sample")
+    qa_press_key(&s,.P);qa_pad_simultaneous(&s,.RIGHT_FACE_DOWN);qa_pad_simultaneous(&s,.RIGHT_FACE_DOWN)
+    test_require(s.game.panel==.None && !s.practice.neighbor_complete && s.practice.device==.Pad &&
+        s.game.quests.records[0][0].status==.Offered && s.game.save_profile=="" && s.game.save_token=={},
+        "controller restart re-creates only the fresh sample and never connects to a profile")
     s.practice_enabled=false;s.game.demo_mode=false
     draw_frame(&s)
     test_require(s.practice.offer=={},"no mouse Practice badge in ordinary play")
@@ -193,7 +213,7 @@ test_locale_practice :: proc() {
         lesson:=practice_setup(Practice_Scenario(i))
         if !lesson.demo_mode do demos=false
     }
-    test_require(rows_fit && demos,"localized practice all four lesson rows fit and use Demo fixtures")
+    test_require(rows_fit && demos,"localized practice all five lesson rows fit and use Demo fixtures")
     field:=practice_farm_setup()
     test_require(field.plots[PRACTICE_FARM_RIPE].growth>0 && field.plots[PRACTICE_FARM_RIPE].growth<1 &&
         strings.contains(PRACTICE_VI_HINTS[0],"chờ ô lúa bên cạnh chín"),

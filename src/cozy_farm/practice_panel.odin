@@ -3,18 +3,18 @@ package cozy_farm_runtime
 import "core:fmt"
 import rl "vendor:raylib"
 
-Practice_Scenario :: enum {Field,Market,Rest,Care}
+Practice_Scenario :: enum {Field,Market,Rest,Care,Neighbors}
 
 Practice_Device :: enum {Keyboard, Pad, Pointer}
 Practice_UI :: struct {
-    active,preview,settings_return,free_played:bool,
+    active,preview,settings_return,free_played,neighbor_complete:bool,
     device:Practice_Device,
     scene:Practice_Scenario,
     pointer,offer_pointer:int,
     offer:rl.Rectangle,
 }
-PRACTICE_ROWS :: 4
-Practice_Action :: enum {None, Field, Market, Rest, Care, Close, Settings, Continue, Start}
+PRACTICE_ROWS :: len(Practice_Scenario)
+Practice_Action :: enum {None, Field, Market, Rest, Care, Neighbors, Close, Settings, Continue, Start}
 
 practice_available :: proc(s:^Session)->bool {
     return s.practice_enabled && s.game.demo_mode
@@ -76,6 +76,7 @@ practice_setup :: proc(scene:Practice_Scenario)->Game {
     case .Field: return practice_farm_setup()
     case .Market: return practice_town_setup()
     case .Rest: return practice_rest_setup()
+    case .Neighbors: return practice_neighbors_setup()
     case .Care:
         g:=new_game()
         g.demo_mode=true;g.clock=210;g.player=pen_pos(.Chicken)+{0,51}
@@ -101,13 +102,14 @@ practice_launch :: proc(s:^Session,scene:Practice_Scenario) {
 }
 
 practice_rect :: proc()->rl.Rectangle {
-    return {f32(rl.GetScreenWidth()-778)*0.5,f32(rl.GetScreenHeight()-438)*0.5,778,438}
+    height:=i32(438+66*(PRACTICE_ROWS-4))
+    return {f32(rl.GetScreenWidth()-778)*0.5,f32(rl.GetScreenHeight()-height)*0.5,778,f32(height)}
 }
 practice_row :: proc(r:rl.Rectangle,i:int)->rl.Rectangle {
     return {r.x+27,r.y+103+66*f32(i),724,59}
 }
 practice_button :: proc(r:rl.Rectangle,i:int)->rl.Rectangle {
-    return {r.x+27+245*f32(i),r.y+369,234,34}
+    return {r.x+27+245*f32(i),r.y+r.height-69,234,34}
 }
 practice_hit :: proc(r:rl.Rectangle,p:rl.Vector2,preview:bool)->Practice_Action {
     for i in 0..<PRACTICE_ROWS {
@@ -184,52 +186,60 @@ PRACTICE_VI_SUBTITLE :: "Chỉ trong Demo. Không đọc hay ghi bản lưu nôn
 PRACTICE_VI_NAV :: "Chọn bài mới: Enter hoặc nhấp | Esc: quay lại | P: mở lại"
 PRACTICE_VI_NAV_PAD :: "D-pad: chọn bài mới | A: xem bài | B: quay lại | RB+A: mở lại"
 PRACTICE_VI_RESET :: "Đặt lại bài đang tập, không đổi bản lưu thật."
-@(rodata) PRACTICE_VI_NAMES := [4]string{
+@(rodata) PRACTICE_VI_NAMES := [PRACTICE_ROWS]string{
     "Gieo và thu hoạch", "Bán nông sản ở chợ", "Về nhà lúc trời tối", "Cho ăn và thu sản phẩm",
+    "Làm quen hàng xóm",
 }
-@(rodata) PRACTICE_VI_HINTS := [4]string{
+@(rodata) PRACTICE_VI_HINTS := [PRACTICE_ROWS]string{
     "Gieo hạt, rồi chờ ô lúa bên cạnh chín để thu hoạch.",
     "Bán nông sản mẫu trong túi ở quầy thu mua.",
     "Xem việc còn dở rồi ngủ tại nhà nông trại.",
     "Lấy trứng, rồi cho gà đói ăn lúa mì trong túi.",
+    "Gặp Mira, nhận đơn mẫu rồi quay lại quảng trường.",
 }
 
-@(rodata) PRACTICE_FIRST_EN := [4]string{
+@(rodata) PRACTICE_FIRST_EN := [PRACTICE_ROWS]string{
     "Press E to plant the selected seeds in the empty plot.",
     "Press E at the Market counter to see what your wheat will sell for.",
     "Press E at the farmhouse to review unfinished chores before bed.",
     "Press E at the chicken pen to collect the ready egg.",
+    "Press E near Mira. Accept a sample order, then close the panel.",
 }
-@(rodata) PRACTICE_FIRST_VI := [4]string{
+@(rodata) PRACTICE_FIRST_VI := [PRACTICE_ROWS]string{
     "Nhấn E để gieo hạt vào ô đất trống.",
     "Nhấn E ở quầy chợ để xem giá bán lúa mì.",
     "Nhấn E ở nhà để xem việc còn dở trước khi ngủ.",
     "Nhấn E ở chuồng gà để thu trứng.",
+    "Nhấn E gần Mira. Nhận đơn mẫu rồi đóng bảng.",
 }
 
-@(rodata) PRACTICE_PAD_EN := [4]string{
+@(rodata) PRACTICE_PAD_EN := [PRACTICE_ROWS]string{
     "Press A to plant the selected seeds in the empty plot.",
     "Press A at the Market counter to see what your wheat will sell for.",
     "Press A at the farmhouse to review unfinished chores before bed.",
     "Press A at the chicken pen to collect the ready egg.",
+    "Press A near Mira. Accept a sample order, then close the panel.",
 }
-@(rodata) PRACTICE_PAD_VI := [4]string{
+@(rodata) PRACTICE_PAD_VI := [PRACTICE_ROWS]string{
     "Nhấn A để gieo hạt vào ô đất trống.",
     "Nhấn A ở quầy chợ để xem giá bán lúa mì.",
     "Nhấn A ở nhà để xem việc còn dở trước khi ngủ.",
     "Nhấn A ở chuồng gà để thu trứng.",
+    "Nhấn A gần Mira. Nhận đơn mẫu rồi đóng bảng.",
 }
-@(rodata) PRACTICE_POINTER_EN := [4]string{
+@(rodata) PRACTICE_POINTER_EN := [PRACTICE_ROWS]string{
     "Click the empty plot to plant the selected seeds.",
     "Click the Market counter to see what your wheat will sell for.",
     "Click the farmhouse to review unfinished chores before bed.",
     "Click the chicken pen to collect the ready egg.",
+    "Click Mira. Accept a sample order, then close the panel.",
 }
-@(rodata) PRACTICE_POINTER_VI := [4]string{
+@(rodata) PRACTICE_POINTER_VI := [PRACTICE_ROWS]string{
     "Nhấp ô đất trống để gieo hạt đã chọn.",
     "Nhấp quầy chợ để xem giá bán lúa mì.",
     "Nhấp nhà để xem việc còn dở trước khi ngủ.",
     "Nhấp chuồng gà để thu trứng.",
+    "Nhấp Mira. Nhận đơn mẫu rồi đóng bảng.",
 }
 practice_first_action :: proc(scene:Practice_Scenario,vi:bool,device:Practice_Device=.Keyboard)->string {
     i:=int(scene)
@@ -275,9 +285,9 @@ practice_draw :: proc(s:^Session) {
         rl.DrawText("PRACTICE FARM",x+27,y+23,28,fg)
         if !s.practice.preview {rl.DrawText("Separate demo lessons. These never load or save farm progress.",x+27,y+61,17,sub)}
     }
-    names:=[4]cstring{"Plant and harvest","Sell at Harvest Market","Come home after dusk","Feed and collect"}
-    hints:=[4]cstring{"Try first seeds and a nearly ripe crop with the real tools.","Sell a sample harvest from your bag at the actual Market counter.","Review unfinished work and sleep using the farmhouse.","Collect an egg, then feed a hungry hen with Wheat from the bag."}
-    for i in 0..<4 {
+    names:=[PRACTICE_ROWS]cstring{"Plant and harvest","Sell at Harvest Market","Come home after dusk","Feed and collect","Meet a neighbor"}
+    hints:=[PRACTICE_ROWS]cstring{"Try first seeds and a nearly ripe crop with the real tools.","Sell a sample harvest from your bag at the actual Market counter.","Review unfinished work and sleep using the farmhouse.","Collect an egg, then feed a hungry hen with Wheat from the bag.","Meet Mira, accept a sample order, then return to the plaza."}
+    for i in 0..<PRACTICE_ROWS {
         line:=practice_row(r,i);selected:=s.practice_index==i
         surface,ink:=practice_colors(s.game.high_contrast,selected)
         rl.DrawRectangleRounded(line,0.21,10,surface)
@@ -331,7 +341,7 @@ practice_draw :: proc(s:^Session) {
             discard="Replaces free-play progress, not a saved farm."
             discard_vi="Đặt lại lượt chơi tự do, không đổi bản lưu thật."
         }
-        locale_ui_text(vi,next,next_vi,x+28,y+408,15,fg)
+        locale_ui_text(vi,next,next_vi,x+28,y+i32(r.height)-30,15,fg)
         // Show the selected lesson's real cues rather than implying actions in free play.
         scene:=Practice_Scenario(clamp(s.practice_index,0,PRACTICE_ROWS-1))
         line:=practice_row(r,int(scene))
@@ -342,10 +352,10 @@ practice_draw :: proc(s:^Session) {
     } else {
         if s.practice.device==.Pad {
             locale_ui_text(vi,"D-pad: choose a lesson | A: preview | B: back | RB+A: reopen",
-                PRACTICE_VI_NAV_PAD,x+28,y+408,15,sub)
+                PRACTICE_VI_NAV_PAD,x+28,y+i32(r.height)-30,15,sub)
         } else {
             locale_ui_text(vi,"Choose a lesson: Enter or click | Esc: back | P: reopen",
-                PRACTICE_VI_NAV,x+28,y+408,15,sub)
+                PRACTICE_VI_NAV,x+28,y+i32(r.height)-30,15,sub)
         }
     }
 }

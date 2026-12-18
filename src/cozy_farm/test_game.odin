@@ -33,6 +33,7 @@ test_game :: proc() {
     test_controls_save()
     test_practice_farm()
     test_practice_town()
+    test_practice_neighbors()
     test_practice_rest()
     test_locale_pause()
     test_locale_trade()
