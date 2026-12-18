@@ -51,5 +51,36 @@ class StructureFixtures(unittest.TestCase):
         cases.check_structure_marks(raster,frozenset({"workshop"}))
 
 
+class CropSheetFixtures(unittest.TestCase):
+    def test_available_rows_and_fallback_decoy_stay_distinct(self):
+        variants={key:cases.crop_fixture_sheets(key) for key in cases.CROP_VARIANTS}
+        self.assertFalse(variants["missing"])
+        self.assertEqual(set(variants["main_only"]),{cases.MAIN_CROPS})
+        self.assertEqual(set(variants["lower_only"]),{cases.LOWER_CROPS})
+        self.assertEqual(variants["main_only"][cases.MAIN_CROPS],variants["both_valid"][cases.MAIN_CROPS])
+        self.assertEqual(variants["lower_only"][cases.LOWER_CROPS],variants["both_valid"][cases.LOWER_CROPS])
+        self.assertNotEqual(variants["corrupt_main"][cases.MAIN_CROPS],variants["both_valid"][cases.MAIN_CROPS])
+
+    def test_tomato_row_marker_is_rejected_as_melon_even_if_both_sheets_open(self):
+        w,h=cases.VIEW
+        baseline=bytes(w*h*4)
+        current=bytearray(baseline)
+        marked=lambda x,y,c:current.__setitem__(slice(4*(y*w+x),4*(y*w+x)+4),bytes(c))
+        for i in range(5):
+            for j in range(4):
+                x,y=int(110+64*1.6*i),int(92+64*1.6*j)
+                crown,foot=cases.crop_stage_colors(i,j)
+                if i<4:
+                    marked(x,y-25,crown)
+                    marked(x,y+9,foot)
+        both=frozenset({cases.MAIN_CROPS,cases.LOWER_CROPS})
+        cases.compare_crop_regions(current,baseline,both)
+        crown,foot=cases.crop_stage_colors(4,0)
+        marked(int(110+64*1.6*4),67,crown)
+        marked(int(110+64*1.6*4),101,foot)
+        with self.assertRaisesRegex(qa.QAFailure,"melon"):
+            cases.compare_crop_regions(current,baseline,both)
+
+
 if __name__ == "__main__":
     unittest.main()

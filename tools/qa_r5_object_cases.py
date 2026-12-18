@@ -199,17 +199,100 @@ def prove_farm_structures(exe: Path,work: Path,timeout: float)->dict:
             "cases":list(STRUCTURE_STATES),"anchored_native_pixels":True,"contrast_uses_fallback":True}
 
 
+MAIN_CROPS="assets/Crops/Crops.png"
+LOWER_CROPS="assets/Crops/Crops_2.png"
+CROP_ROWS = (
+    ("wheat",MAIN_CROPS,0,29),
+    ("berry",LOWER_CROPS,128,28),
+    ("pumpkin",MAIN_CROPS,160,30),
+    ("sunflower",LOWER_CROPS,0,28),
+    # Deliberate decoy in the formerly misidentified tomato row:
+    # even with this sheet loaded no Melon cell may show its marks.
+    ("melon",MAIN_CROPS,32,28),
+)
+CROP_RECEIPT="qa-r5-crop-sheets.png"
+CROP_VARIANTS={
+    "missing":frozenset(),
+    "main_only":frozenset({MAIN_CROPS}),
+    "lower_only":frozenset({LOWER_CROPS}),
+    "both_valid":frozenset({MAIN_CROPS,LOWER_CROPS}),
+    "corrupt_main":frozenset({LOWER_CROPS}),
+    "wrong_size_lower":frozenset({MAIN_CROPS}),
+}
+
+
+def crop_stage_colors(row:int,stage:int)->tuple[RGBA,RGBA]:
+    return (230,29+row*27,193+stage*10,255),(31+row*27,200+stage*11,214,255)
+
+
+def crop_fixture_sheets(name: str) -> dict[str,bytes]:
+    valid=CROP_VARIANTS[name]
+    pixels:dict[str,list[tuple[Bounds,RGBA]]]={MAIN_CROPS:[],LOWER_CROPS:[]}
+    for i,(_crop,sheet,y,foot) in enumerate(CROP_ROWS):
+        for j in range(4):
+            x=32+16*j
+            top_ink,foot_ink=crop_stage_colors(i,j)
+            pixels[sheet].extend((((x+4,y+13,x+12,y+19),top_ink),
+                                  ((x+6,y+foot-4,x+10,y+foot),foot_ink)))
+    inputs={}
+    for sheet,size in ((MAIN_CROPS,(112,704)),(LOWER_CROPS,(112,256))):
+        if sheet in valid:
+            inputs[sheet]=rgba_sheet(size,pixels[sheet])
+    if name=="corrupt_main":
+        inputs[MAIN_CROPS]=qa.PNG_SIGNATURE+b"synthetic invalid crop sheet"
+    if name=="wrong_size_lower":
+        inputs[LOWER_CROPS]=rgba_sheet((3,4),[((0,0,1,1),(35,22,200,255))])
+    return inputs
+
+
+def compare_crop_regions(current:bytes, base:bytes, valid:frozenset[str])->None:
+    for i,(crop,sheet,_y,_foot) in enumerate(CROP_ROWS):
+        for j in range(4):
+            # Five crop columns and four stage rows use the original
+            # 64-world-unit grid; plot zero projects to (110,92) at 1.6.
+            ax,ay=int(110+64*1.6*i),int(92+64*1.6*j)
+            rect=(ax-38,ay-41,ax+39,ay+41)
+            foot=int(ay+9*1.6)
+            top_probe=image_region(current,(ax-18,ay-41,ax+19,foot-9))
+            foot_probe=image_region(current,(ax-8,foot-11,ax+9,foot+2))
+            top_color,foot_color=crop_stage_colors(i,j)
+            ready=sheet in valid and crop!="melon"
+            if contains_color(top_probe,top_color)!=ready or contains_color(foot_probe,foot_color)!=ready:
+                raise qa.QAFailure(f"wrong {crop} stage-{j} row, crop sheet, or foot anchor")
+            if (image_region(current,rect)!=image_region(base,rect))!=ready:
+                raise qa.QAFailure(f"{crop} stage-{j} failed independent sprite/fallback parity")
+
+
+def prove_crop_sheets(exe:Path,work:Path,timeout:float)->dict:
+    local,digest=prepare_reviewed_candidate(exe,work,{MAIN_CROPS,LOWER_CROPS})
+    fallback:bytes|None=None
+    for name, valid in CROP_VARIANTS.items():
+        case=work/name
+        out=native_case(local,case,"--test-r5-crop-sheets-hidden",{CROP_RECEIPT},crop_fixture_sheets(name),timeout)
+        a,b=int(MAIN_CROPS in valid),int(LOWER_CROPS in valid)
+        need_once(out,f"QA_CROP_MATRIX={a},{b},{a},{b},0")
+        need_once(out,"QA_R5_CROP_PASS")
+        raster=read_raster(case/CROP_RECEIPT,VIEW)
+        if fallback is None:
+            fallback=raster
+        compare_crop_regions(raster,fallback,valid)
+    qa.verify_executable_digest(local,digest)
+    return {"synthetic_only":True,"verified_crops":["wheat","berry","pumpkin","sunflower"],
+            "intentional_geometry_only":["melon"],"independent_sheets":["main","lower"],
+            "stage_probes_per_image":20,"cases":list(CROP_VARIANTS),"anchored_native_pixels":True}
+
+
 def main() -> int:
     import json
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case",choices=("chest-view","farm-structures"),default="chest-view")
+    parser.add_argument("--case",choices=("chest-view","farm-structures","crop-sheets"),default="chest-view")
     parser.add_argument("--exe",required=True,type=Path,help="Locally compiled game candidate")
     parser.add_argument("--timeout",type=float,default=90)
     args=parser.parse_args()
     try:
         with tempfile.TemporaryDirectory(prefix="cozy-r5-chest-view-") as folder:
-            selected={"chest-view":prove_chest_view,"farm-structures":prove_farm_structures}[args.case]
+            selected={"chest-view":prove_chest_view,"farm-structures":prove_farm_structures,"crop-sheets":prove_crop_sheets}[args.case]
             print(json.dumps(selected(args.exe.resolve(strict=True),Path(folder)/"cases",args.timeout),
                              sort_keys=True))
     except (OSError, ValueError, qa.QAFailure) as exc:
