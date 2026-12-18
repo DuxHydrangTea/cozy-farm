@@ -312,6 +312,7 @@ Trade_View :: struct {
     receipt: Trade_Receipt,
     refusal: string,
     buyback: Market_Buyback,
+    paired: Paired_Workshop,
 }
 trade_view: Trade_View
 Trade_Painted_Quantity :: struct {panel:Panel,want:int}
@@ -959,6 +960,20 @@ shop_update :: proc(g:^Game) -> (receipt:Trade_Receipt) {
     if click && rl.CheckCollisionPointRec(p,trade_close_rect(r)) { g.panel=.None; shop_reset(); return }
     enter_pressed:=ui_accept()
     enter_down:=ui_accept_held()
+    if g.panel==.Processor {
+        pair_toggle:=rl.IsKeyPressed(.R) || pad_press(.LEFT_THUMB) ||
+            (click && rl.CheckCollisionPointRec(p,paired_workshop_chip(r)))
+        if pair_toggle {
+            paired_workshop_open(&trade_view.paired)
+            trade_view.enter_held=enter_down || enter_pressed
+            return
+        }
+        if trade_view.paired.active {
+            paired_workshop_step(g,&trade_view.paired,r,click,p,enter_pressed && !trade_view.enter_held)
+            trade_view.enter_held=enter_down || enter_pressed
+            return
+        }
+    }
     if g.panel==.Market {
         if market_buyback_valid(g,&trade_view) && (rl.IsKeyPressed(.BACKSPACE) || pad_press(.LEFT_THUMB) ||
             (click && rl.CheckCollisionPointRec(p,market_buyback_chip(r)))) {
@@ -1165,10 +1180,19 @@ shop_draw :: proc(g:^Game) {
     rl.DrawRectangleRounded(r,0.08,9,TRADE_CREAM)
     loc_title:=locale_trade_title(g.panel) if g.vi_ui else ""
     if loc_title!="" {vi_draw(loc_title,i32(r.x)+24,i32(r.y)+15,27,TRADE_PINE)} else {trade_text(m.title,r.x+24,r.y+18,30,TRADE_PINE)}
-    trade_draw_history(g,&m,r)
-    trade_text(fmt.ctprintf("%d g",g.coins),r.x+24,r.y+86,18,TRADE_PINE)
+    if g.panel!=.Processor || !view.paired.active {trade_draw_history(g,&m,r)}
+    if g.panel!=.Processor || !view.paired.active {trade_text(fmt.ctprintf("%d g",g.coins),r.x+24,r.y+86,18,TRADE_PINE)}
     use_pad:=pad_hint_ready()
     market_buyback_draw(g,r,use_pad)
+    if g.panel==.Processor {
+        paired_workshop_draw(g,&view.paired,r,use_pad)
+        if view.paired.active {
+            close:=trade_close_rect(r)
+            rl.DrawRectangleRounded(close,0.32,6,TRADE_PINE)
+            trade_text("X",close.x+11,close.y+7,20,TRADE_CREAM)
+            return
+        }
+    }
     quotes_on:=g.panel==.Market && view.panel==g.panel && view.show_quotes
     if g.panel==.Market {
         market_surplus_draw(r,view.panel==g.panel && view.surplus_only,g.vi_ui,use_pad)
@@ -1718,6 +1742,7 @@ trade_tests :: proc() {
     test_market_surplus_mode()
     test_market_buyback()
     test_courier_deed()
+    test_paired_workshop()
     test_seed_barter()
     test_seed_bundle()
     trade_receipt_tests()
