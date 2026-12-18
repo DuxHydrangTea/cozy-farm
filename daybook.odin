@@ -4,12 +4,19 @@ import "core:fmt"
 import "core:strings"
 
 Journal_Source :: enum {Farm,Trade,Quest,Travel}
-Journal_Kind :: enum {Item,Coins,Level,Sleep,Gate,Season}
+Journal_Kind :: enum {Item,Coins,Level,Sleep,Gate,Season,Quest_Accepted,Quest_Delivered,Quest_Expired,Courier_Delivered}
 Journal_Filter :: enum {All,Farm,Trade,Quest}
-Journal_Event :: struct {kind:Journal_Kind,source:Journal_Source,item:Item,delta,day,minute:int}
+Journal_Event :: struct {kind:Journal_Kind,source:Journal_Source,item:Item,delta,day,minute,neighbor:int}
 Journey_Log :: struct {rows:[36]Journal_Event,head,count,offset:int,filter:Journal_Filter,truncated:bool}
-Journal_Probe :: struct {stock:[Item]int,coins,level,day:int,area:Area}
-log_probe :: proc(g:^Game)->Journal_Probe {return {g.inv,g.coins,g.level,g.day,g.area}}
+Journal_Probe :: struct {stock:[Item]int,coins,level,day:int,area:Area,quests:Quest_State}
+log_probe :: proc(g:^Game)->Journal_Probe {return {stock=g.inv,coins=g.coins,level=g.level,day=g.day,area=g.area,quests=g.quests}}
+log_minute :: proc(g:^Game)->int {
+    return clamp((1200+int((g.clock-DUSK)*2) if night(g.clock) else 360+int(g.clock*1.75)),360,1439)
+}
+log_neighbor_label :: proc(neighbor:int)->string {
+    labels:=QUEST_NPCS
+    return string(labels[neighbor].name) if neighbor>=0 && neighbor<len(labels) else "?"
+}
 log_entry :: proc(log:^Journey_Log,e:Journal_Event) {
     if log.count>=len(log.rows) {log.truncated=true}
     log.rows[log.head]=e
@@ -18,8 +25,7 @@ log_entry :: proc(log:^Journey_Log,e:Journal_Event) {
 }
 log_change :: proc(s:^Session,before:Journal_Probe,source:Journal_Source) {
     g:=&s.game
-    mins:=clamp((1200+int((g.clock-DUSK)*2) if night(g.clock) else 360+int(g.clock*1.75)),360,1439)
-    evt:=Journal_Event{source=source,day=g.day,minute=mins}
+    evt:=Journal_Event{source=source,day=g.day,minute=log_minute(g)}
     if g.day!=before.day {
         evt.kind=.Sleep;evt.delta=g.day-before.day;log_entry(&s.journey,evt)
         if season(g.day)!=season(before.day) {evt.kind=.Season;evt.delta=season(g.day);log_entry(&s.journey,evt)}
@@ -37,6 +43,27 @@ log_change :: proc(s:^Session,before:Journal_Probe,source:Journal_Source) {
         item:=Item(i);delta:=g.inv[item]-before.stock[item]
         if delta!=0 {evt.kind=.Item;evt.item=item;evt.delta=delta;log_entry(&s.journey,evt)}
     }
+    log_quest_changes(s,before.quests,evt.minute)
+}
+log_quest_changes :: proc(s:^Session,before:Quest_State,minute:int) {
+    g:=&s.game
+    if g.quests==before {return}
+    for board,npc in g.quests.records {
+        for q,slot in board {
+            old:=before.records[npc][slot]
+            if old.offer_day!=q.offer_day || old.item!=q.item || old.status==q.status {continue}
+            evt:=Journal_Event{source=.Quest,item=q.item,delta=q.qty,day=g.day,minute=minute,neighbor=npc}
+            if old.status==.Offered && q.status==.Active {evt.kind=.Quest_Accepted}
+            else if old.status==.Active && q.status==.Complete {evt.kind=.Quest_Delivered}
+            else if old.status==.Active && q.status==.Expired {evt.kind=.Quest_Expired}
+            else {continue}
+            log_entry(&s.journey,evt)
+        }
+    }
+}
+log_courier_delivery :: proc(s:^Session,offer:Order_Offer) {
+    log_entry(&s.journey,{kind=.Courier_Delivered,source=.Quest,item=offer.item,
+        delta=offer.amount,day=s.game.day,minute=log_minute(&s.game)})
 }
 log_visible :: proc(log:^Journey_Log)->([36]Journal_Event,int) {
     result:[36]Journal_Event
@@ -58,6 +85,10 @@ log_event_text :: proc(e:Journal_Event)->cstring {
     case .Sleep: return "Rested until morning"
     case .Season: seasons:=[4]cstring{"Spring began","Summer began","Autumn began","Winter began"};return seasons[clamp(e.delta,0,3)]
     case .Gate: return "Arrived in Shop Town" if e.delta==int(Area.Town) else "Returned to the farm"
+    case .Quest_Accepted: return fmt.ctprintf("%s: accepted %d %s",log_neighbor_label(e.neighbor),e.delta,item_name(e.item))
+    case .Quest_Delivered: return fmt.ctprintf("%s: delivered %d %s",log_neighbor_label(e.neighbor),e.delta,item_name(e.item))
+    case .Quest_Expired: return fmt.ctprintf("%s: %s order expired",log_neighbor_label(e.neighbor),item_name(e.item))
+    case .Courier_Delivered: return fmt.ctprintf("Courier: delivered %d %s",e.delta,item_name(e.item))
     }
     return ""
 }
@@ -70,6 +101,10 @@ log_event_text_vi :: proc(e:Journal_Event)->string {
     case .Sleep: return "Đã ngủ đến sáng"
     case .Season: return fmt.tprintf("%s bắt đầu",LOCALE_FARM_SEASONS[clamp(e.delta,0,3)])
     case .Gate: return "Đã đến thị trấn" if e.delta==int(Area.Town) else "Đã về nông trại"
+    case .Quest_Accepted: return fmt.tprintf("%s: nhận đơn %d %s",log_neighbor_label(e.neighbor),e.delta,chest_vi_item(e.item))
+    case .Quest_Delivered: return fmt.tprintf("%s: giao %d %s",log_neighbor_label(e.neighbor),e.delta,chest_vi_item(e.item))
+    case .Quest_Expired: return fmt.tprintf("%s: đơn %s hết hạn",log_neighbor_label(e.neighbor),chest_vi_item(e.item))
+    case .Courier_Delivered: return fmt.tprintf("Giao hàng: gửi %d %s",e.delta,chest_vi_item(e.item))
     }
     return ""
 }
@@ -174,6 +209,7 @@ test_journey_log :: proc() {
     a,n=log_visible(&s.journey)
     test_require(n==36 && a[0].delta==50 && a[35].delta==15,"daybook ring holds recent entries in exact reverse order")
     test_journey_pagination()
+    test_journal_quest_transitions()
 }
 
 test_journey_pagination :: proc() {
@@ -227,6 +263,16 @@ capture_daybook :: proc(o:Options) {
     test_require(s.journey.offset==0,"daybook Home returns to the latest events")
     s.journey.filter=.Quest
     qa_render_panel(&s,"qa-daybook-filter-vi.png")
+    log_entry(&s.journey,{kind=.Quest_Accepted,source=.Quest,item=.Wheat,delta=2,neighbor=0,day=3,minute=469})
+    log_entry(&s.journey,{kind=.Quest_Delivered,source=.Quest,item=.Egg,delta=3,neighbor=1,day=3,minute=470})
+    log_entry(&s.journey,{kind=.Quest_Expired,source=.Quest,item=.Berry,neighbor=0,day=3,minute=471})
+    log_entry(&s.journey,{kind=.Courier_Delivered,source=.Quest,item=.Snow_Turnip,delta=4,day=3,minute=472})
+    qa_render_panel(&s,"qa-daybook-quests-vi.png")
+    s.game.vi_ui=false;s.game.day=2;s.game.clock=DUSK;s.game.demo_mode=true
+    s.game.quests.records[0][0]={status=.Active,item=.Wheat,qty=2,reward=30,offer_day=1,deadline=2}
+    s.game.inv[.Wheat]=1;s.game.stash[.Wheat]=1
+    quest_open_map(&s.game)
+    qa_render_panel(&s,"qa-daily-guide-chest-order.png")
 }
 
 

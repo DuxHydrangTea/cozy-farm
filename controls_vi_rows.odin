@@ -32,7 +32,7 @@ controls_vi_rows :: proc(tab:int)->[7]Control_VI_Row {
         {"Mở quầy, nói chuyện", "Đứng gần mục tiêu trong thị trấn."},
         {"Chọn món ở quầy", "Món hợp lệ sẽ mua hoặc bán ngay."},
         {"Mua bán theo lô", "Quầy hạt, chợ, xưởng: tối đa 5."},
-        {"Giá chợ, bộ lọc", "Chỉ ở chợ. Q xem giá, không bán."},
+        {"Giá chợ, bộ lọc", "Chỉ ở chợ. Q/LB xem giá, không bán."},
         {"Giao hàng ngày", "Chỉ giao ở chợ tại thị trấn."},
         {"Bảng lễ hội", "Chỉ xem; dùng cả ngày không có lễ."},
         {"Túi, tùy chọn", "Shift+2-9 gán ô; lưu bố cục ở F4."},

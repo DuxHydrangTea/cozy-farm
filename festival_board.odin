@@ -173,6 +173,10 @@ test_festival_ui :: proc(o:Options) {
     test_require(profile_entry_status(SAVE_FILE,false)==.Missing,"viewing festival does not create a save")
     qa_press_key(&s,.ESCAPE)
     test_require(s.game.panel==.None,"Escape closes board back to town")
+    s.game.player=festival_neighbor_point(0)
+    qa_press_key(&s,.E)
+    test_require(s.game.panel==.NPC && s.game.npc_selected==0,"Mira retains real town interaction during the fair")
+    qa_press_key(&s,.ESCAPE)
     s.game.day=8
     qa_press_key(&s,.U)
     test_require(s.game.panel==.Festival && !festival_active(&s.game),"board stays readable on the next season's off day")
@@ -182,7 +186,7 @@ test_festival_ui :: proc(o:Options) {
 capture_festival :: proc(o:Options) {
     init_screen(o,true)
     defer rl.CloseWindow()
-    g:=new_game();g.day=7;g.clock=242;g.area=.Town;g.player=FOUNTAIN_POS
+    g:=new_game();g.day=7;g.clock=242;g.area=.Town;g.player=FOUNTAIN_POS+{0,58}
     s:=Session{game=g,camera=fit_camera(g.player,g.player,1),elapsed=3.1}
     qa_render_panel(&s,"qa-festival-plaza.png")
     s.game.panel=.Festival

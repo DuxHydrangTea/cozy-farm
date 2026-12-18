@@ -66,7 +66,30 @@ test_festival_schedule :: proc() {
     test_require(!festival_active(&g) && festival_day(&g) && festival_phase(&g) == .Closed, "closing is exclusive while date stays marked")
     test_require(festival_days_until(&g) == 7 && festival_next_day(&g) == 14, "closed festival points to exactly next season's last day")
     test_festival_rollover(&g)
+    test_festival_neighbors()
     fmt.println("QA_TEST_PASS")
+}
+
+test_festival_neighbors :: proc() {
+    g:=Game{day=7,area=.Town,clock=FESTIVAL_OPEN-0.001}
+    test_require(npc_position(&g,0)!=festival_neighbor_point(0),"neighbors keep normal routes just before opening")
+    g.clock=FESTIVAL_OPEN
+    before:=g
+    for i in 0..<2 {
+        expected:=festival_neighbor_point(i)
+        pin:=Quest_Waypoint.Mira if i==0 else .Theo
+        area,waypoint:=quest_landmark(&g,pin)
+        test_require(npc_position(&g,i)==expected && area==.Town && waypoint==expected &&
+            npc_nearest_point(&g,expected,28)==i && walk_route_open(.Town,expected) &&
+            walk_route_find(.Town,TOWN_START,expected).found,
+            "festival neighbor has an unobstructed interaction mark and walkable destination")
+    }
+    test_require(g.quests==before.quests && g.inv==before.inv && g.day==before.day && g.clock==before.clock,
+        "festival gathering moves only projected NPC positions")
+    g.clock=FESTIVAL_CLOSE-0.001
+    test_require(npc_position(&g,1)==festival_neighbor_point(1),"neighbors stay at the plaza for the last open tick")
+    g.clock=FESTIVAL_CLOSE
+    test_require(npc_position(&g,1)!=festival_neighbor_point(1),"neighbors resume routes at the exact close")
 }
 
 test_festival_rollover :: proc(g: ^Game) {

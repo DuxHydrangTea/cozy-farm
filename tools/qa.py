@@ -21,6 +21,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 from qa_guard import atomic_json, guarded, qa_results_directory, run_tracked, tracked_child
+from release_provenance import candidate_snapshot
 from playtest_report import (
     NATIVE_IMAGES as PLAYTEST_IMAGES,
     NATIVE_STAGES as PLAYTEST_STAGES,
@@ -66,7 +67,8 @@ DEMO_SAVE_FIXTURE = b"COZY FARM ISOLATED DEMO SAVE FIXTURE\n"
 PANEL_IMAGES = ("qa-shop.png", "qa-inventory.png", "qa-map.png")
 NIGHT_PANEL_IMAGES = ("qa-night-shop.png", "qa-night-help.png")
 RARE_BAG_IMAGES = ("qa-rare-bag.png",)
-DAYBOOK_IMAGES = ("qa-daybook.png", "qa-daybook-vi.png", "qa-daybook-filter-vi.png")
+DAYBOOK_IMAGES = ("qa-daybook.png", "qa-daybook-vi.png", "qa-daybook-filter-vi.png",
+                  "qa-daybook-quests-vi.png", "qa-daily-guide-chest-order.png")
 DUSK_IMAGES = ("qa-dusk-review.png", "qa-dusk-festival-vi.png", "qa-dusk-blocked-vi.png")
 PAUSE_IMAGES = ("qa-pause.png",)
 OVERNIGHT_PANEL_IMAGES = ("qa-calendar.png", "qa-save-health.png", "qa-calendar-planning-vi.png",
@@ -2288,6 +2290,7 @@ CLICK_MATRIX_EXPECTED = {
 
 
 CLICK_MATRIX_SUPPLEMENTAL = {
+    "Courier logs one Quest marker and one pair of actual deltas",
     "NPC Enter and mouse in one real frame accept but cannot immediately deliver",
     "NPC pad Confirm and mouse in one real frame deliver one slot only",
 }
@@ -2301,11 +2304,11 @@ def click_matrix_replay(executable: Path, work: Path, timeout: float) -> dict:
     supplemental = [line.removeprefix("PASS ") for line in PASS_LINE.findall(output)
                     if not line.startswith("PASS click-matrix/")]
     if (len(rows) != 20 or set(rows) != CLICK_MATRIX_EXPECTED or
-        len(supplemental) != 2 or set(supplemental) != CLICK_MATRIX_SUPPLEMENTAL or
+        len(supplemental) != len(CLICK_MATRIX_SUPPLEMENTAL) or set(supplemental) != CLICK_MATRIX_SUPPLEMENTAL or
         any(v != 4 for v in groups.values()) or not PASS_MARKER.search(output) or
         not re.search(r"(?i)\b(?:initializing|initialized) raylib\b", output) or
         {p.name for p in work.iterdir()} != {"runtime.log"}):
-        raise QAFailure(f"Expected 20 exact matrix checks, 2 NPC safety checks and zero game files, got {groups}")
+        raise QAFailure(f"Expected 20 exact matrix checks, 3 quest safety checks and zero game files, got {groups}")
     return {"reported_passes": 20, "elapsed_seconds": round(elapsed, 3), "checks_per_group": groups,
             "exact_case_labels": rows, "npc_single_action_checks": supplemental,
             "graphics_initialized": True, "simulated_mouse_frames": True,
@@ -3760,6 +3763,14 @@ def main() -> int:
         atomic_json(run / "report.json", summary)
         print(f"QA_REPORT=qa-results/{timestamp}/report.json", flush=True)
         return 1
+    try:
+        summary["provenance"] = candidate_snapshot(ROOT)
+    except (OSError, ValueError) as exc:
+        summary["cases"]["candidate-provenance"] = {"status": "fail", "error": str(exc), "error_type": type(exc).__name__}
+        summary.update(status="fail", elapsed_seconds=round(time.perf_counter() - suite_start, 3))
+        atomic_json(run / "report.json", summary)
+        print(f"QA_REPORT=qa-results/{timestamp}/report.json", flush=True)
+        return 1
     build_started_at = utc_now()
     build_started = time.perf_counter()
     phase_started_at, phase_started = build_started_at, build_started
@@ -4307,6 +4318,19 @@ def main() -> int:
         integrity = output_case(summary, "artifact-integrity", run / "artifact-integrity",
                                 lambda _work: verify_executable_digest(executable, summary["cases"]["build"]["executable_sha256"]))
         ok = integrity and ok
+        def end_provenance(_work: Path) -> dict:
+            try:
+                final = candidate_snapshot(ROOT)
+            except (OSError, ValueError) as exc:
+                raise QAFailure(f"Could not verify end-of-run candidate provenance: {exc}") from exc
+            summary["provenance_end"] = final
+            if final != summary["provenance"]:
+                raise QAFailure("Candidate source, README, fixtures, tools or Git metadata changed during QA")
+            return {"candidate_sha256": final["candidate_sha256"], "origin": final["origin"],
+                    "unchanged_through_last_case": True}
+        provenance_ok = output_case(summary, "candidate-provenance", run / "candidate-provenance", end_provenance)
+        ok = provenance_ok and ok
+
     except (QAFailure, OSError) as exc:
         phase = record_suite_failure(summary, exc, phase_started_at, time.perf_counter() - phase_started)
         print(f"FAIL {phase}: {exc}", file=sys.stderr)

@@ -7,7 +7,7 @@ controls_town_rows :: proc() -> [7]Control_Row {
         {"Open stall / talk","E / left-click","A","World action requires a nearby target."},
         {"Shop: confirm row","Up/Down+Enter / click","D-pad Up/Down + A","A valid row trades immediately."},
         {"Batch trade","Shift+Enter/Shift+click","RT + A","Seeds, Market, Workshop: up to 5."},
-        {"Market quote / filter","Q / Left/Right / click","D-pad Left/Right","Market only. Q previews quotes, not a sale."},
+        {"Market quote / filter","Q / Left/Right / click","D-pad L/R; LB quotes","Market only. Q/LB shows quotes, not a sale."},
         {"Daily delivery","G; Enter/click twice","LB+Y; A twice","Hand in at Harvest Market in Town only."},
         {"Festival board","U","LB+RB","Read-only; works outside festival days."},
         {"Bag / Options","I / F4","Y (Bag only)","Bag: Shift+2-9 binds; save layout in F4."},
@@ -39,7 +39,7 @@ test_controls_town :: proc() {
         strings.contains(string(rows[2].note),"up to 5") && string(rows[2].pad)=="RT + A",
         "Town control batch hint matches the real Shift/RT trade cap")
     test_require(strings.contains(string(rows[3].note),"Market only") &&
-        strings.contains(string(rows[3].keys),"Q") && !strings.contains(string(rows[3].pad),"Q") &&
+        strings.contains(string(rows[3].keys),"Q") && strings.contains(string(rows[3].pad),"LB") &&
         strings.contains(string(rows[3].keys),"Left/Right"),
         "Town controls scope quote and filter controls to Market")
     test_require(string(rows[4].keys)=="G; Enter/click twice" && string(rows[4].pad)=="LB+Y; A twice" &&

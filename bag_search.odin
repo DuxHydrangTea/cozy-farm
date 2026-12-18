@@ -49,35 +49,50 @@ bag_search_apply :: proc(s:^Session)->bool {
     return true
 }
 bag_search_update :: proc(s:^Session) {
+    if pad_press(.LEFT_TRIGGER_1) {
+        bag_search_reset_query(s)
+        return
+    }
+    navigation:=false
     c:=rl.GetCharPressed()
     for c!=0 {
-        if bag_search_push(&s.bag_query,i32(c)) {s.bag_search_index=0}
+        if bag_search_push(&s.bag_query,i32(c)) {
+            s.bag_search_index=0
+            navigation=true
+        }
         c=rl.GetCharPressed()
     }
     if rl.IsKeyPressed(.BACKSPACE) {
-        if rl.IsKeyDown(.LEFT_CONTROL) || rl.IsKeyDown(.RIGHT_CONTROL) {bag_search_reset_query(s)}
-        else if bag_search_pop(&s.bag_query) {s.bag_search_index=0}
+        if rl.IsKeyDown(.LEFT_CONTROL) || rl.IsKeyDown(.RIGHT_CONTROL) {
+            bag_search_reset_query(s)
+            return
+        } else if bag_search_pop(&s.bag_query) {
+            s.bag_search_index=0
+            navigation=true
+        }
     }
     list:=bag_search_list(&s.game,bag_search_value(&s.bag_query))
     s.bag_search_index=clamp(s.bag_search_index,0,max(0,list.count-1))
-    if ui_up() || rl.GetMouseWheelMove()>0 {s.bag_search_index=max(0,s.bag_search_index-1)}
-    if ui_down() || rl.GetMouseWheelMove()<0 {s.bag_search_index=min(max(0,list.count-1),s.bag_search_index+1)}
+    wheel:=rl.GetMouseWheelMove()
+    if ui_up() || wheel>0 {s.bag_search_index=max(0,s.bag_search_index-1);navigation=true}
+    if ui_down() || wheel<0 {s.bag_search_index=min(max(0,list.count-1),s.bag_search_index+1);navigation=true}
     last:=max(0,list.count-1)
-    if rl.IsKeyPressed(.HOME) {s.bag_search_index=0}
-    if rl.IsKeyPressed(.END) {s.bag_search_index=last}
-    if rl.IsKeyPressed(.PAGE_UP) {s.bag_search_index=max(0,s.bag_search_index-7)}
-    if rl.IsKeyPressed(.PAGE_DOWN) {s.bag_search_index=min(last,s.bag_search_index+7)}
+    if rl.IsKeyPressed(.HOME) {s.bag_search_index=0;navigation=true}
+    if rl.IsKeyPressed(.END) {s.bag_search_index=last;navigation=true}
+    if rl.IsKeyPressed(.PAGE_UP) {s.bag_search_index=max(0,s.bag_search_index-7);navigation=true}
+    if rl.IsKeyPressed(.PAGE_DOWN) {s.bag_search_index=min(last,s.bag_search_index+7);navigation=true}
     if rl.IsMouseButtonPressed(.LEFT) {
         r:=bag_search_rect();p:=rl.GetMousePosition()
         if rl.CheckCollisionPointRec(p,bag_search_back_rect(r)) {bag_search_close(s);return}
         if rl.CheckCollisionPointRec(p,bag_search_clear_rect(r)) {bag_search_reset_query(s);return}
+        if navigation {return}
         from:=bag_search_start(s.bag_search_index,list.count)
         for i in 0..<min(7,list.count-from) {
             if rl.CheckCollisionPointRec(p,bag_search_row(r,i)) {s.bag_search_index=from+i;return}
         }
         if rl.CheckCollisionPointRec(p,bag_search_choose_rect(r)) {_=bag_search_apply(s);return}
     }
-    if ui_accept() {_=bag_search_apply(s)}
+    if !navigation && ui_accept() {_=bag_search_apply(s)}
 }
 
 bag_search_chip :: proc(r:rl.Rectangle)->rl.Rectangle {

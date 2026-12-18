@@ -18,7 +18,8 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 from qa_guard import ScopeError, guarded, qa_results_directory, run_tracked
-from qa_json import load_json_object
+from qa_json import load_json_bound, load_json_object, read_json_bytes
+from release_provenance import SHA256, ProvenanceError, require_expected_candidate
 
 ROOT = Path(__file__).resolve().parents[1]
 STAMP = re.compile(r"\d{8}T\d{12}Z")
@@ -340,12 +341,55 @@ def canonical_run_file(run: Path, name: str) -> Path:
     return path
 
 
+class BoundReport(dict):
+    """Keep the digest of the exact report bytes used by the packaging gates."""
+    def __init__(self, source: dict, path: Path, raw: bytes) -> None:
+        super().__init__(source)
+        self.path = path
+        self.parsed_sha256 = sha256(raw)
+
+
+def assert_same_report(report: dict, report_path: Path) -> tuple[Path, str]:
+    path = report_path.resolve()
+    if isinstance(report, BoundReport):
+        require(path == report.path, "The inspected QA report path changed during staging")
+    digest = sha256(read_json_bytes(path))
+    if isinstance(report, BoundReport):
+        require(digest == report.parsed_sha256, "QA report changed after validation; no stage published")
+    return path, digest
+
+
+def strict_release_candidate(report: dict, expected: str, binary_sha: str,
+                             source_repo: Path | None = None) -> dict:
+    try:
+        evidence = require_expected_candidate(source_repo.resolve() if source_repo else ROOT, report, expected)
+    except ProvenanceError as exc:
+        raise PackagingError(str(exc)) from exc
+    cases = report["cases"]
+    compiler = cases.get("build", {})
+    geometry = cases.get("geometry-source", {}).get("source_sha256")
+    integrity = cases.get("artifact-integrity", {})
+    if (not isinstance(geometry, str) or not SHA256.fullmatch(geometry) or
+            geometry != compiler.get("compiled_source_sha256") or geometry != evidence["odin_source_sha256"] or
+            compiler.get("built_now") is not True):
+        raise PackagingError("Expected commit release requires matching compiled and inspected source SHA-256")
+    if (integrity.get("status") != "pass" or integrity.get("unchanged_through_last_case") is not True or
+            integrity.get("executable_sha256") != binary_sha or compiler.get("executable_sha256") != binary_sha):
+        raise PackagingError("Expected commit release requires the verified final executable SHA-256")
+    readme = report.get("readme_sha256")
+    if not isinstance(readme, str) or not SHA256.fullmatch(readme) or readme != evidence["readme_sha256"]:
+        raise PackagingError("Expected commit release requires the QA-tested README to match the committed bytes")
+    return {"git_commit": evidence["git_commit"], "git_tree": evidence["git_tree"],
+            "source_origin": evidence["origin"], "candidate_sha256": evidence["candidate_sha256"]}
+
+
 def load_inputs(report_path: Path, *, require_extended: bool, required_round: int) -> tuple[dict, bytes, bytes, str]:
     report_path = report_path.resolve()
     results_dir = qa_results_directory(ROOT)
     require(report_path.name == "report.json" and report_path.is_relative_to(results_dir),
             "Use a report.json under this project's qa-results directory")
-    report = load_json_object(report_path)
+    parsed, raw = load_json_bound(report_path)
+    report = BoundReport(parsed, report_path, raw)
     require(report.get("focused") is not True and report.get("release_eligible") is not False,
             "Build-only and focused QA are diagnostic; use a full QA matrix report for release")
     stamp = report.get("timestamp_utc", "")
@@ -546,6 +590,7 @@ def load_inputs(report_path: Path, *, require_extended: bool, required_round: in
         require(report.get("round38") is True and click.get("reported_passes") == 20 and
                 click.get("checks_per_group") == {k: 4 for k in ("farm", "town", "guide", "save", "view")} and
                 click.get("npc_single_action_checks") == [
+                    "Courier logs one Quest marker and one pair of actual deltas",
                     "NPC Enter and mouse in one real frame accept but cannot immediately deliver",
                     "NPC pad Confirm and mouse in one real frame deliver one slot only"] and
                 click.get("graphics_initialized") is True and click.get("simulated_mouse_frames") is True and
@@ -702,6 +747,35 @@ def load_inputs(report_path: Path, *, require_extended: bool, required_round: in
     return report, payload, document, binary_hash
 
 
+CLEAN_ROOM_HELP = ("--demo", "--practice", "--profile", "--choose-farm",
+                   "--no-gamepad", "--keep-running-unfocused", "F11")
+CLEAN_ROOM_COMMANDS = (
+    ("version", ("--version",), 0),
+    ("help", ("--help",), 0),
+    ("test", ("--test",), 0),
+    ("conflict", ("--choose-farm", "--demo"), 2),
+)
+
+
+def clean_room_environment(work: Path) -> tuple[dict[str, str], tuple[Path, ...]]:
+    # Do not inherit user-profile, toolchain, integration, or application variables.
+    system = Path(os.environ.get("SYSTEMROOT") or os.environ.get("SystemRoot") or "C:/Windows")
+    home = work / "home"
+    roaming, local, temp = home / "AppData" / "Roaming", home / "AppData" / "Local", work / "temp"
+    for directory in (roaming, local, temp):
+        directory.mkdir(parents=True)
+    env = {
+        "SYSTEMROOT": str(system), "WINDIR": str(system),
+        "PATH": os.pathsep.join((str(system / "System32"), str(system))),
+        "PATHEXT": ".COM;.EXE;.BAT;.CMD",
+        "USERPROFILE": str(home), "HOME": str(home),
+        "HOMEDRIVE": home.drive, "HOMEPATH": str(home)[len(home.drive):],
+        "APPDATA": str(roaming), "LOCALAPPDATA": str(local),
+        "TEMP": str(temp), "TMP": str(temp), "TMPDIR": str(temp),
+    }
+    return env, (roaming, local, temp)
+
+
 def clean_room_smoke(archive: Path, run: Path, executable_sha: str, readme_sha: str,
                      version: str) -> dict:
     """Run a Windows executable after extracting only the two verified ZIP members."""
@@ -715,38 +789,48 @@ def clean_room_smoke(archive: Path, run: Path, executable_sha: str, readme_sha: 
             extracted = bundle.read(name)
             require(sha256(extracted) == expected, f"Clean-room ZIP SHA mismatch for {name}")
             (unpacked / name).write_bytes(extracted)
-    env = dict(os.environ)
-    system = Path(env.get("SYSTEMROOT") or env.get("SystemRoot") or "C:/Windows")
-    # No project/toolchain directories in the child path, just the OS runtime.
-    env["PATH"] = os.pathsep.join((str(system / "System32"), str(system)))
+    env, private = clean_room_environment(work)
     argv = str(unpacked / NAME)
     output = {}
-    for flag in ("--version", "--help", "--test"):
-        log = work / (flag[2:] + ".log")
+    declared = re.fullmatch(r"0\.(\d+)\.0", version)
+    current_contract = declared is not None and int(declared.group(1)) >= 50
+    commands = CLEAN_ROOM_COMMANDS if current_contract else CLEAN_ROOM_COMMANDS[:3]
+    for label, flags, expected_status in commands:
+        log = work / (label + ".log")
         try:
             child = run_tracked(
-                [argv, flag], cwd=unpacked, env=env, stdout=subprocess.PIPE,
+                [argv, *flags], cwd=unpacked, env=env, stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
                 timeout=60, check=False,
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
             )
         except subprocess.TimeoutExpired as exc:
-            raise PackagingError(f"Clean-room {flag} timed out") from exc
+            raise PackagingError(f"Clean-room {label} timed out") from exc
         log.write_text(child.stdout, encoding="utf-8")
-        require(child.returncode == 0 and "initializing raylib" not in child.stdout.lower(),
-                f"Clean-room {flag} failed or initialized a graphical window (see {log.name})")
-        output[flag] = child.stdout
-    require(output["--version"].strip() == f"Cozy Hollow Farm {version}", f"Clean-room expected release version {version}")
-    require("--demo" in output["--help"] and "F11" in output["--help"], "Clean-room help missing documented options")
-    require(re.search(r"^QA_TEST_PASS\b", output["--test"], re.MULTILINE) is not None, "Clean-room game assertions did not pass")
+        require(child.returncode == expected_status and not re.search(r"initializ(?:ed|ing) raylib", child.stdout, re.I),
+                f"Clean-room {label} had unexpected exit/window initialization (see {log.name})")
+        output[label] = child.stdout
+    require(output["version"].strip() == f"Cozy Hollow Farm {version}", f"Clean-room expected release version {version}")
+    expected_help = CLEAN_ROOM_HELP if current_contract else ("--demo", "F11")
+    require(all(flag in output["help"] for flag in expected_help),
+            "Clean-room help missing a documented launch, profile, or input option")
+    if current_contract:
+        require("--choose-farm cannot combine with --profile, --demo or --practice" in output["conflict"],
+                "Clean-room conflicting profile flags did not produce the expected explanation")
+    require(re.search(r"^QA_TEST_PASS\b", output["test"], re.MULTILINE) is not None, "Clean-room game assertions did not pass")
+    expected_private_dirs = {"AppData", "AppData/Roaming", "AppData/Local"}
+    require({p.relative_to(work / "home").as_posix() for p in (work / "home").rglob("*")} == expected_private_dirs
+            and not any(next(directory.iterdir(), None) is not None for directory in private),
+            "Clean-room execution left unexpected files in its synthetic HOME/APPDATA/TEMP")
     require({path.name for path in unpacked.iterdir()} == set(hashes),
             "Clean-room execution wrote a save, screenshot, or another unexpected game file")
     for name, expected in hashes.items():
         require(sha256((unpacked / name).read_bytes()) == expected, f"Clean-room execution modified {name}")
-    detail = {"status": "pass", "version": version, "commands": ["--version", "--help", "--test"],
-              "headless": True, "os_only_path": True, "extracted_files": [NAME, DOC_NAME],
+    detail = {"status": "pass", "version": version, "commands": [" ".join(flags) for _, flags, _ in commands],
+              "headless": True, "os_only_path": True, "synthetic_profile_environment": True,
+              "invalid_profile_flags_exit_code": 2 if current_contract else None, "extracted_files": [NAME, DOC_NAME],
               "extra_files_created": 0, "original_member_bytes_preserved": True,
-              "gameplay_assertions": len(re.findall(r"^PASS\s+\S", output["--test"], re.MULTILINE)),
+              "gameplay_assertions": len(re.findall(r"^PASS\s+\S", output["test"], re.MULTILINE)),
               "directory": work.relative_to(ROOT).as_posix()}
     (work / "report.json").write_text(json.dumps(detail, indent=2) + "\n", encoding="utf-8")
     print(f"CLEAN_ROOM_PASS {work.relative_to(ROOT)}")
@@ -761,14 +845,18 @@ def publish_new(source: Path, destination: Path) -> None:
         os.link(source, destination)  # Atomic create, unlike POSIX rename.
 
 
-def package(report_path: Path, *, require_extended: bool, save_manifest: bool, required_round: int) -> tuple[Path, str, str]:
+def package(report_path: Path, *, require_extended: bool, save_manifest: bool, required_round: int,
+            expect_commit: str | None = None, source_repo: Path | None = None) -> tuple[Path, str, str]:
+    require(expect_commit is None or save_manifest, "Strict staging requires a manifest")
     report, executable, readme, binary_hash = load_inputs(
         report_path, require_extended=require_extended, required_round=required_round,
     )
+    source = strict_release_candidate(report, expect_commit, binary_hash, source_repo) if expect_commit is not None else None
+    verified_report, report_sha = assert_same_report(report, report_path)
     stamp = report["timestamp_utc"]
     dist = ROOT / "dist"
+    require(dist.resolve() == dist, "Rejecting a linked or redirected distribution directory")
     dist.mkdir(exist_ok=True)
-    require(dist.resolve().parent == ROOT, "Rejecting a distribution directory outside the project")
     target = dist / f"Cozy-Hollow-Farm-Windows-x64-staged-{stamp}.zip"
     manifest_file = target.with_suffix(".manifest.json")
     require(not target.exists(), "Stage already exists; use a fresh QA report instead of overwriting")
@@ -795,6 +883,9 @@ def package(report_path: Path, *, require_extended: bool, save_manifest: bool, r
             version = f"0.{required_round}.0"
             smoke = clean_room_smoke(pending, ROOT / "qa-results" / stamp, binary_hash, sha256(readme), version)
         zip_hash = sha256(pending.read_bytes())
+        current_report, current_sha = assert_same_report(report, report_path)
+        require(current_report == verified_report and current_sha == report_sha,
+                "QA report changed during staging; no stage published")
         if save_manifest:
             cases = report["cases"]
             manifest = {
@@ -810,8 +901,8 @@ def package(report_path: Path, *, require_extended: bool, save_manifest: bool, r
                 "clean_room_smoke": smoke,
                 "qa_cases_passed": sum(case.get("status") == "pass" for case in cases.values()),
                 "qa_passed_case_names": sorted(name for name, case in cases.items() if case.get("status") == "pass"),
-                "qa_report": f"qa-results/{stamp}/report.json",
-                "qa_report_sha256": sha256((ROOT / "qa-results" / stamp / "report.json").read_bytes()),
+                "qa_report": verified_report.relative_to(ROOT).as_posix(),
+                "qa_report_sha256": report_sha,
                 "workflow_snapshot_sha256": report.get("workflow_snapshot_sha256"),
                 "save_conflict_guard_verified": cases.get("save-conflict", {}).get("status") == "pass",
                 "source_sha256": cases["geometry-source"].get("source_sha256"),
@@ -824,13 +915,19 @@ def package(report_path: Path, *, require_extended: bool, save_manifest: bool, r
                 "zip_crc_verified": True,
                 "zip_members_match_sha_verified_inputs": True,
             }
+            if source is not None:
+                manifest["strict_candidate"] = source
             fd, name = tempfile.mkstemp(prefix=".cozy-manifest-", suffix=".tmp", dir=dist)
             pending_manifest = Path(name)
             with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as out:
                 out.write(json.dumps(manifest, indent=2) + "\n")
             identity = pending_manifest.stat()
+            require(assert_same_report(report, report_path) == (verified_report, report_sha),
+                    "QA report changed before staging the sidecar")
             publish_new(pending_manifest, manifest_file)
             try:
+                require(assert_same_report(report, report_path) == (verified_report, report_sha),
+                        "QA report changed before staging the ZIP")
                 publish_new(pending, target)
             except BaseException:
                 # Do not remove a pre-existing manifest or another writer's replacement.
@@ -847,9 +944,66 @@ def package(report_path: Path, *, require_extended: bool, save_manifest: bool, r
     return target, binary_hash, zip_hash
 
 
+STAGE_FILENAME = re.compile(r"Cozy-Hollow-Farm-Windows-x64-staged-(\d{8}T\d{12}Z)\.zip")
+PORTABLE_LIMITS = {NAME: 128 * 1024 * 1024, DOC_NAME: 1024 * 1024}
+
+
+def inspect_stage(archive_path: Path) -> dict:
+    """Read-only validation of an existing ZIP/manifest/report set."""
+    archive = Path(os.path.abspath(archive_path))
+    dist = ROOT / "dist"
+    match = STAGE_FILENAME.fullmatch(archive.name)
+    require(match is not None and archive.parent == dist and dist.resolve() == dist,
+            "Inspect the exact staged ZIP name under this project's real dist directory")
+    stamp = match.group(1)
+    manifest = archive.with_suffix(".manifest.json")
+    if not archive.exists() and manifest.is_file():
+        raise PackagingError("Orphan manifest has no matching ZIP; left untouched")
+    if archive.is_file() and not manifest.exists():
+        raise PackagingError("Stage has no matching manifest; left untouched")
+    require(archive.resolve() == archive and manifest.resolve() == manifest and archive.is_file() and manifest.is_file(),
+            "Expected a canonical, regular ZIP and manifest pair")
+    info = load_json_object(manifest)
+    require(info.get("schema") == 1 and info.get("status") == "staged" and info.get("qa_run") == stamp,
+            "Manifest has wrong schema, status, or run ID")
+    require(archive.stat().st_size <= sum(PORTABLE_LIMITS.values()) + (1024 * 1024),
+            "Staged archive exceeds the portable size bound")
+    digest = sha256(archive.read_bytes())
+    require(info.get("zip_sha256") == digest, "Stage ZIP SHA differs from the manifest")
+    path = info.get("qa_report")
+    require(isinstance(path, str) and path and not Path(path).is_absolute(),
+            "Manifest lacks a relative QA report")
+    report = ROOT / path
+    expected = qa_results_directory(ROOT)
+    require(report.resolve() == report and report.is_relative_to(expected) and report.name == "report.json" and
+            report.parent.name == stamp,
+            "Manifest QA report redirects or does not match the staged run ID")
+    report_value, raw_report = load_json_bound(report)
+    require(sha256(raw_report) == info.get("qa_report_sha256"), "Stage QA report SHA differs from the manifest")
+    require(report_value.get("status") == "pass" and report_value.get("timestamp_utc") == stamp and
+            report_value.get("cases", {}).get("build", {}).get("executable_sha256") == info.get("executable_sha256"),
+            "Stage QA report does not match the manifest's green build")
+    if report_value.get("readme_sha256"):
+        require(report_value["readme_sha256"] == info.get("readme_sha256"),
+                "Stage README evidence differs between report and manifest")
+    require(info.get("zip_members") == [NAME, DOC_NAME], "Manifest has unexpected portable ZIP members")
+    with zipfile.ZipFile(archive) as bundle:
+        require(bundle.namelist() == [NAME, DOC_NAME], "Staged ZIP contains unexpected members")
+        for member, field in ((NAME, "executable_sha256"), (DOC_NAME, "readme_sha256")):
+            require(0 < bundle.getinfo(member).file_size <= PORTABLE_LIMITS[member],
+                    f"Invalid or oversized ZIP member: {member}")
+            require(sha256(bundle.read(member)) == info.get(field),
+                    f"Staged member SHA differs from the manifest: {member}")
+    return {"status": "verified", "qa_run": stamp, "zip_sha256": digest,
+            "members": [NAME, DOC_NAME], "report_sha256": info["qa_report_sha256"]}
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("report", type=Path, help="A full green qa-results/<run>/report.json")
+    parser.add_argument("report", type=Path, nargs="?", help="A full green qa-results/<run>/report.json")
+    parser.add_argument("--inspect-stage", type=Path, help="Read-only verification of an existing staged ZIP and manifest")
+    parser.add_argument("--expect-commit", help="Require exact QA evidence tied to this full local commit ID")
+    parser.add_argument("--source-repo", type=Path, help="Local Git source for --expect-commit when running from an export")
     parser.add_argument("--require-extended", action="store_true",
                         help="Require demo, soak, save conflict, panorama, weather, and night UI to pass")
     for number, help_text in ROUND_HELP.items():
@@ -871,17 +1025,38 @@ def main() -> int:
     if args.verify_only and args.manifest:
         parser.error("--verify-only cannot write a manifest")
     required_round = max(args.rounds or (), default=0)
+    if args.inspect_stage and (args.report or args.verify_only or args.manifest or args.expect_commit or
+                               args.source_repo or required_round or args.require_extended):
+        parser.error("--inspect-stage is read-only and cannot combine with a report or other gates")
+    if not args.inspect_stage and not args.report:
+        parser.error("provide a QA report or --inspect-stage")
+    if args.source_repo and not args.expect_commit:
+        parser.error("--source-repo requires --expect-commit")
+    if args.expect_commit and not (args.verify_only or args.manifest):
+        parser.error("--expect-commit requires --manifest when staging")
     try:
+        if args.inspect_stage:
+            verified = inspect_stage(args.inspect_stage)
+            print(f"VERIFIED stage {verified['qa_run']}")
+            print(f"ZIP_SHA256={verified['zip_sha256']}")
+            return 0
         if args.verify_only:
-            _, _, readme, binary = load_inputs(args.report, require_extended=args.require_extended,
-                                               required_round=required_round)
+            report, _, readme, binary = load_inputs(args.report, require_extended=args.require_extended,
+                                                    required_round=required_round)
+            if args.expect_commit:
+                strict_release_candidate(report, args.expect_commit, binary, args.source_repo)
+            if isinstance(report, BoundReport):
+                assert_same_report(report, args.report)
             print("VERIFIED release inputs (no ZIP written; clean-room smoke not run)")
             print(f"EXE_SHA256={binary}")
             print(f"README_SHA256={sha256(readme)}")
             return 0
+        extra = {"expect_commit": args.expect_commit} if args.expect_commit else {}
+        if args.source_repo:
+            extra["source_repo"] = args.source_repo
         archive, binary, zipped = package(
             args.report, require_extended=args.require_extended, save_manifest=args.manifest,
-            required_round=required_round,
+            required_round=required_round, **extra,
         )
     except (OSError, ValueError, KeyError, TypeError, ScopeError, PackagingError, zipfile.BadZipFile) as exc:
         print(f"FAIL package: {exc}", file=sys.stderr)
@@ -893,5 +1068,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main() if "--verify-only" in sys.argv[1:] else guarded(ROOT, main))
+    read_only = any(arg == "--verify-only" or arg == "--inspect-stage" or arg.startswith("--inspect-stage=")
+                    for arg in sys.argv[1:])
+    raise SystemExit(main() if read_only else guarded(ROOT, main))
 

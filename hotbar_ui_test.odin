@@ -15,8 +15,8 @@ capture_hotbar_options :: proc(o:Options) {
     s.game.panel=.Inventory
     qa_render_panel(&s,"qa-custom-hotbar.png")
     _=hotbar_assign(&s.game,8,.Sunflower_Seed);s.game.slot=8;s.bag_bind_slot=8
-    pad_mock=true;pad_enabled=true;pad_frame={connected=true}
-    defer {pad_mock=false;pad_frame={}}
+    pad_mock=true;pad_enabled=true;pad_frame={connected=true};pad_last_hint=true
+    defer {pad_mock=false;pad_frame={};pad_last_hint=false}
     qa_render_panel(&s,"qa-hotbar-controller-target.png")
 }
 test_hotbar_ui :: proc(o:Options) {

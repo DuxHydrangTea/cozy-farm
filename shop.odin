@@ -695,13 +695,14 @@ trade_quote_toggle :: proc(view:^Trade_View,r:rl.Rectangle,pressed,clicked:bool,
     return true
 }
 
-trade_draw_quote_chip :: proc(r:rl.Rectangle,enabled:bool) {
+trade_draw_quote_chip :: proc(r:rl.Rectangle,enabled,vi,pad:bool) {
     chip:=trade_quote_chip(r)
     fg,bg:=TRADE_PINE,rl.Color{231,219,186,255}
     if rl.CheckCollisionPointRec(rl.GetMousePosition(),chip) { bg={227,207,151,255} }
     if enabled { fg,bg=TRADE_CREAM,TRADE_PINE }
     rl.DrawRectangleRounded(chip,0.26,5,bg)
-    trade_text("Quotes Q",chip.x+11,chip.y+10,15,fg)
+    menu_input_draw(trade_quote_chip_copy(pad),vi,chip.x+10,
+        chip.y+(5 if vi else 10),i32(chip.width)-20,15,fg)
 }
 
 trade_draw_filters :: proc(r:rl.Rectangle,selected:Trade_Market_Filter) {
@@ -888,7 +889,7 @@ shop_update :: proc(g:^Game) {
     enter_pressed:=ui_accept()
     enter_down:=ui_accept_held()
     if g.panel==.Market {
-        if trade_quote_toggle(&trade_view,r,rl.IsKeyPressed(.Q),click,p) {
+        if trade_quote_toggle(&trade_view,r,rl.IsKeyPressed(.Q) || pad_press(.LEFT_TRIGGER_1),click,p) {
             trade_view.enter_held=enter_down || enter_pressed
             return
         }
@@ -1012,13 +1013,15 @@ shop_draw :: proc(g:^Game) {
     if loc_title!="" {vi_draw(loc_title,i32(r.x)+24,i32(r.y)+15,27,TRADE_PINE)} else {trade_text(m.title,r.x+24,r.y+18,30,TRADE_PINE)}
     trade_draw_history(g,&m,r)
     trade_text(fmt.ctprintf("%d g",g.coins),r.x+24,r.y+86,18,TRADE_PINE)
+    use_pad:=pad_hint_ready()
     quotes_on:=g.panel==.Market && view.panel==g.panel && view.show_quotes
     if g.panel==.Market {
         trade_draw_filters(r,filter)
-        trade_draw_quote_chip(r,quotes_on)
+        trade_draw_quote_chip(r,quotes_on,g.vi_ui,use_pad)
         outlook:=market_outlook_chip(r)
         rl.DrawRectangleRounded(outlook,0.28,7,TRADE_PINE)
-        trade_text("7 days / Tab",outlook.x+12,outlook.y+8,16,TRADE_CREAM)
+        menu_input_draw(trade_outlook_chip_copy(use_pad),g.vi_ui,outlook.x+12,
+            outlook.y+(4 if g.vi_ui else 8),i32(outlook.width)-24,15,TRADE_CREAM)
     }
     close:=trade_close_rect(r)
     rl.DrawRectangleRounded(close,0.32,6,TRADE_PINE)
@@ -1033,7 +1036,9 @@ shop_draw :: proc(g:^Game) {
     if view.panel==g.panel { offset=clamp(view.offset,0,max(0,m.count-shown)) }
     for i in 0..<min(shown,m.count-offset) {
         focused:=view.panel==g.panel && view.focus==i+offset
-        trade_draw_row(m.rows[i+offset],trade_row_rect(r,i),focused)
+        row:=m.rows[i+offset]
+        row.detail=trade_device_detail(row.detail,use_pad)
+        trade_draw_row(row,trade_row_rect(r,i),focused)
     }
     if m.count==0 {
         empty:cstring="No produce to sell. Harvest something first."
@@ -1043,14 +1048,13 @@ shop_draw :: proc(g:^Game) {
         }
         trade_text(empty,r.x+24,r.y+133,18,TRADE_INK)
     }
-    footer:cstring="Click or Up/Down + Enter   |   Esc / X closes"
-    if g.panel==.Seeds || g.panel==.Market || g.panel==.Processor {
-        footer="Click or Up/Down + Enter: 1   |   Hold Shift: up to 5   |   Esc / X closes"
-    }
-    if g.panel==.Market { footer="Click or Up/Down + Enter: 1  |  Shift: up to 5  |  Left/Right: filter  |  Esc closes" }
     if m.count>shown {
-        scroll_info:=fmt.ctprintf("%d-%d of %d  |  Wheel to scroll",offset+1,min(m.count,offset+shown),m.count)
-        trade_text(scroll_info,r.x+r.width-24-f32(rl.MeasureText(scroll_info,15)),r.y+86,15,TRADE_INK)
+        count_copy:=trade_scroll_copy(offset,shown,m.count,use_pad)
+        if g.vi_ui {
+            vi_draw(count_copy.vi,i32(r.x+r.width)-24-vi_width(count_copy.vi,14),i32(r.y)+81,14,TRADE_INK)
+        } else {
+            trade_text(count_copy.en,r.x+r.width-24-f32(rl.MeasureText(count_copy.en,15)),r.y+86,15,TRADE_INK)
+        }
     }
     tip:=trade_panel_tip(g)
     if g.panel==.Market || g.panel==.Seeds {
@@ -1069,8 +1073,8 @@ shop_draw :: proc(g:^Game) {
         }
     }
     if tip!=nil { trade_text(tip,r.x+24,r.y+r.height-54,15,TRADE_INK) }
-    loc_hint:=locale_trade_hint(g.panel) if g.vi_ui else ""
-    if loc_hint!="" {vi_draw(loc_hint,i32(r.x)+24,i32(r.y+r.height)-35,16,TRADE_INK)} else {trade_text(footer,r.x+24,r.y+r.height-32,16,TRADE_INK)}
+    menu_input_draw(trade_input_footer(g.panel,use_pad),g.vi_ui,r.x+24,
+        r.y+r.height-(35 if g.vi_ui else 32),i32(r.width)-48,16,TRADE_INK)
 }
 
 trade_margin_tests :: proc() {

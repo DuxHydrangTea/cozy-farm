@@ -20,7 +20,10 @@ order_update :: proc(s:^Session) {
     if !s.order_armed {s.order_armed=true;return}
     s.order_armed=false
     before:=log_probe(g)
-    if order_turn_in(g) {log_change(s,before,.Trade)}
+    if order_turn_in(g) {
+        log_change(s,before,.Quest)
+        log_courier_delivery(s,offer)
+    }
 }
 
 Order_VI_Copy :: struct {

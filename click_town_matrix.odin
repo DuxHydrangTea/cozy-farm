@@ -48,7 +48,7 @@ test_click_town_matrix :: proc() {
     button:=order_button(order_rect())
     confirm:=rl.Vector2{button.x+button.width/2,button.y+button.height/2}
     qa_click_screen(&s,confirm)
-    armed_only:=s.order_armed && click_town_matrix_no_trade(&s.game,&before)
+    armed_only:=s.order_armed && click_town_matrix_no_trade(&s.game,&before) && s.journey.count==0
     expected=before.inv
     expected[offer.item]-=offer.amount
     qa_click_screen(&s,confirm)
@@ -62,6 +62,12 @@ test_click_town_matrix :: proc() {
         armed_only && committed && !s.order_armed &&
         click_town_matrix_no_trade(&s.game,&delivered),
         "click-matrix/town/Courier first click only arms and second pays once")
+    s.journey.filter=.Quest
+    rows,n:=log_visible(&s.journey)
+    rollup:=journal_day_summary(&s.journey,s.game.day)
+    test_require(n==3 && rows[0].kind==.Courier_Delivered && rows[0].item==offer.item &&
+        rollup.courier==1 && rollup.coin_in==offer.reward && rollup.items.units_out==offer.amount &&
+        rollup.sources[.Trade]==0,"Courier logs one Quest marker and one pair of actual deltas")
 
     g=practice_town_setup()
     g.day=ORDER_OPEN_DAY
@@ -74,7 +80,7 @@ test_click_town_matrix :: proc() {
     qa_click_screen(&s,confirm)
     test_require(before.panel==.Orders && s.game.panel==.Orders &&
         order_offer(&s.game).status==.Ready && !order_at_market(&s.game) &&
-        remote_first && !s.order_armed && click_town_matrix_no_trade(&s.game,&before),
+        remote_first && !s.order_armed && click_town_matrix_no_trade(&s.game,&before) && s.journey.count==0,
         "click-matrix/town/remote Courier clicks neither arm nor deliver")
     test_quest_conversation_one_frame()
 }

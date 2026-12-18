@@ -270,6 +270,7 @@ quest_guide_from_plan :: proc(g: ^Game, plan: ^Quest_Daily_Plan) -> (Quest_Waypo
         if plan.orders.ready>0 {
             return plan.orders.first,"Deliver tonight's ready order before sleeping."
         }
+        if plan.now.kind==.Retrieve_Order {return .Bed,quest_daily_action_label(plan.now)}
         if plan.orders.due>0 {
             return .Bed,"Accepted orders expire tonight. Check them before you sleep."
         }
@@ -523,6 +524,7 @@ quest_deliver :: proc(g: ^Game, npc, slot: int) -> bool {
 }
 
 npc_position :: proc(g: ^Game, index: int) -> rl.Vector2 {
+    if festival_active(g) && index>=0 && index<len(QUEST_NPCS) {return festival_neighbor_point(index)}
     // Clock-driven looping paths stay on the plaza, clear of stalls and gates.
     t := g.clock * 0.058 + f32(index)*1.54
     if index == 0 {
@@ -1151,6 +1153,7 @@ test_quests :: proc() {
     test_quest_photo_help()
     test_quest_walking_help()
     test_quest_delivery_projection()
+    test_daily_progression_edges()
 }
 
 test_quest_due_today :: proc() {
@@ -1320,6 +1323,7 @@ test_quest_forecast :: proc() {
 
 Quest_Daily_Kind :: enum {
     None, Deliver, Harvest, Collect, Feed, Sell, Fertilize, Await_Crop, Await_Product, Plant, Buy_Wheat,
+    Retrieve_Order, Store_Surplus, Retrieve_Seed, Recovery_Seed,
 }
 
 Quest_Daily_Step :: struct {
@@ -1416,19 +1420,29 @@ quest_daily_survey :: proc(g: ^Game) -> (s: Quest_Daily_Survey) {
         if s.plot[item]<0 do s.plot[item]=i
         s.available[item]+=1
     }
-    fert_room := INV_LIMIT-g.inv[.Fertilizer]
+    fert_room:=max(0,INV_LIMIT-g.inv[.Fertilizer])
+    candidates:[Item]int
+    total:=0
     for a in g.animals {
         if a.kind==.None || a.progress<1 do continue
-        item := beast_product(a.kind)
-        if fert_room<=s.available[item] || g.inv[item]+s.available[item]>=INV_LIMIT {
-            if fert_room<=s.available[item] do s.blocked[.Fertilizer]=true
-            if g.inv[item]+s.available[item]>=INV_LIMIT do s.blocked[item]=true
-            s.blocked_slots += 1
+        item:=beast_product(a.kind)
+        if g.inv[item]+candidates[item]>=INV_LIMIT {
+            s.blocked[item]=true
+            s.blocked_slots+=1
             continue
         }
-        if s.first_beast==.None do s.first_beast=a.kind
-        s.species[item]=a.kind
-        s.available[item]+=1
+        candidates[item]+=1
+        total+=1
+        // Alternative single-species pickups share the same total fertilizer capacity.
+        s.available[item]=min(candidates[item],fert_room)
+        if s.available[item]>0 {
+            if s.first_beast==.None do s.first_beast=a.kind
+            s.species[item]=a.kind
+        }
+    }
+    if total>fert_room {
+        s.blocked[.Fertilizer]=true
+        s.blocked_slots+=total-fert_room
     }
     return
 }
@@ -1484,6 +1498,11 @@ quest_daily_make_room :: proc(g: ^Game, s: ^Quest_Daily_Survey, protected: [Item
         if !s.blocked[item] || g.inv[item]<=protected[item] do continue
         quote := sell_price(g,item)
         if quote>0 && g.coins<=Q_COINS_MAX-quote do return {kind=.Sell,pin=.Market,item=item,count=1}
+    }
+    for item in Item {
+        if s.blocked[item] && g.inv[item]>protected[item] && g.stash[item]<STASH_ITEM_LIMIT {
+            return {kind=.Store_Surplus,pin=.Bed,item=item,count=1}
+        }
     }
     return {}
 }
@@ -1541,7 +1560,15 @@ quest_daily_tomorrow :: proc(g: ^Game, s: ^Quest_Daily_Survey) -> Quest_Daily_St
             return {kind=.Plant,pin=.Field,item=seed,plot=empty_plot}
         }
     }
+    tomorrow:=g^
+    tomorrow.day+=1;tomorrow.clock=0
+    if stored:=farm_chest_plantable_seed(&tomorrow); stored!=.None {
+        return {kind=.Retrieve_Seed,pin=.Bed,item=stored,count=1,plot=empty_plot}
+    }
     if g.coins>=seed_price(.Wheat_Seed) do return {kind=.Buy_Wheat,pin=.Seeds,item=.Wheat_Seed}
+    if emergency_seed_available(&tomorrow) {
+        return {kind=.Recovery_Seed,pin=.Field,item=.Wheat_Seed,count=1,plot=empty_plot}
+    }
     return {}
 }
 
@@ -1555,6 +1582,8 @@ quest_daily_plan :: proc(g: ^Game) -> (p: Quest_Daily_Plan) {
         p.now = {kind=.Deliver,pin=p.orders.first,count=p.orders.ready,for_order=true}
         return
     }
+    p.now=quest_daily_chest_order(g,&p.orders)
+    if p.now.kind!=.None do return
     p.now = quest_daily_fundable_order(g,&survey,&p.orders)
     if p.now.kind!=.None do return
     if survey.first_plot>=0 {
@@ -1583,6 +1612,8 @@ quest_daily_action_label :: proc(step: Quest_Daily_Step) -> cstring {
     case .Feed: return fmt.ctprintf("Equip %s from the bag before feeding. Keep order stock.",item_name(step.item))
     case .Sell: return fmt.ctprintf("Sell a spare %s to make room for today's harvest or product.",item_name(step.item))
     case .Fertilize: return "Use fertilizer on a growing crop so you can collect animal products."
+    case .Retrieve_Order: return fmt.ctprintf("Take %d %s from the farmhouse chest for tonight's order.",step.count,item_name(step.item))
+    case .Store_Surplus: return fmt.ctprintf("Store one spare %s in the farmhouse chest to make room.",item_name(step.item))
     }
     return nil
 }
@@ -1596,6 +1627,8 @@ quest_daily_morning_label :: proc(step: Quest_Daily_Step) -> cstring {
         return fmt.ctprintf("Morning: %s in about %d sec of daylight.",item_name(step.item),step.seconds)
     case .Plant: return fmt.ctprintf("Morning: plant %s from your bag.",item_name(step.item))
     case .Buy_Wheat: return "Morning: buy wheat seed if you want to sow another plot."
+    case .Retrieve_Seed: return fmt.ctprintf("Morning: take %s from the farmhouse chest.",item_name(step.item))
+    case .Recovery_Seed: return "Morning: equip wheat seed and sow one community seed."
     }
     return "Morning: check the Seeds stall or the next farm upgrade."
 }

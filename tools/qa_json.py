@@ -26,18 +26,28 @@ def finite_float(text):
     return result
 
 
-def load_json_object(path: Path, *, limit: int = DEFAULT_LIMIT) -> dict:
+def read_json_bytes(path: Path, *, limit: int = DEFAULT_LIMIT) -> bytes:
     if not path.is_file():
         raise ValueError(f"Expected a regular JSON file at {path.name}")
+    with path.open("rb") as handle:
+        raw = handle.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError(f"exceeds {limit} bytes")
+    return raw
+
+
+def load_json_bound(path: Path, *, limit: int = DEFAULT_LIMIT) -> tuple[dict, bytes]:
+    """Return the same raw bytes that supplied the validated object."""
     try:
-        with path.open("rb") as handle:
-            raw = handle.read(limit + 1)
-        if len(raw) > limit:
-            raise ValueError(f"exceeds {limit} bytes")
+        raw = read_json_bytes(path, limit=limit)
         value = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_keys,
                            parse_constant=reject_constant, parse_float=finite_float)
         if not isinstance(value, dict):
             raise ValueError("top-level value must be an object")
-        return value
+        return value, raw
     except (OSError, ValueError, RecursionError) as exc:
         raise ValueError(f"Invalid JSON evidence {path.name}: {exc}") from exc
+
+
+def load_json_object(path: Path, *, limit: int = DEFAULT_LIMIT) -> dict:
+    return load_json_bound(path, limit=limit)[0]

@@ -116,12 +116,12 @@ bag_search_draw :: proc(s:^Session) {
         }
     }
 
-    locale_ui_text(g.vi_ui,"Home/End: first/last   PgUp/PgDn: 7 rows","Home/End: đầu/cuối   PgUp/PgDn: 7 dòng",
-        x+26,y+(379 if g.vi_ui else 386),14,subtle)
-    locale_ui_text(g.vi_ui,"Ctrl+Backspace: clear search","Ctrl+Backspace: xóa ô tìm",
-        x+26,y+(400 if g.vi_ui else 407),14,subtle)
+    use_pad:=pad_hint_ready()
+    keys,clear_hint:=bag_finder_actions(use_pad)
+    menu_input_draw(keys,g.vi_ui,r.x+26,r.y+(379 if g.vi_ui else 386),465,14,subtle)
+    menu_input_draw(clear_hint,g.vi_ui,r.x+26,r.y+(400 if g.vi_ui else 407),465,14,subtle)
     bag_search_art_choose(bag_search_choose_rect(r),n>0,g.vi_ui,g.high_contrast)
-    first,second:=bag_search_help(g.vi_ui)
+    first,second:=bag_finder_footer(g.vi_ui,use_pad)
     if g.vi_ui {
         vi_draw(first,x+26,y+429,14,subtle)
         vi_draw(second,x+26,y+450,14,ink)

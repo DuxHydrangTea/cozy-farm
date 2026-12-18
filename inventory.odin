@@ -66,7 +66,9 @@ inventory_update :: proc(s:^Session) {
     n:=clamp(int(s.bag_focus),1,len(g.inv)-1)
     if rl.IsKeyPressed(.BACKSPACE) {bag_reset(s);return}
 
-    n=bag_move_grid(n,len(g.inv)-1,int(ui_right())-int(ui_left()),int(ui_down())-int(ui_up()))
+    right,left,down,up:=ui_right(),ui_left(),ui_down(),ui_up()
+    navigation:=right || left || down || up
+    n=bag_move_grid(n,len(g.inv)-1,int(right)-int(left),int(down)-int(up))
     binding:=pad_hold(.RIGHT_TRIGGER_2)
     if binding {
         delta:=int(pad_press(.RIGHT_TRIGGER_1))-int(pad_press(.LEFT_TRIGGER_1))
@@ -75,21 +77,23 @@ inventory_update :: proc(s:^Session) {
             return
         }
     }
-    if rl.IsKeyPressed(.PAGE_UP) || (!binding && pad_press(.LEFT_TRIGGER_1)) {n=max(1,n-BAG_ROWS_PER_PAGE)}
-    if rl.IsKeyPressed(.PAGE_DOWN) || (!binding && pad_press(.RIGHT_TRIGGER_1)) {n=min(len(g.inv)-1,n+BAG_ROWS_PER_PAGE)}
+    if rl.IsKeyPressed(.PAGE_UP) || (!binding && pad_press(.LEFT_TRIGGER_1)) {n=max(1,n-BAG_ROWS_PER_PAGE);navigation=true}
+    if rl.IsKeyPressed(.PAGE_DOWN) || (!binding && pad_press(.RIGHT_TRIGGER_1)) {n=min(len(g.inv)-1,n+BAG_ROWS_PER_PAGE);navigation=true}
     mouse_wheel:=rl.GetMouseWheelMove()
-    if mouse_wheel>0 {n=max(1,n-BAG_ROWS_PER_PAGE)}
-    if mouse_wheel<0 {n=min(len(g.inv)-1,n+BAG_ROWS_PER_PAGE)}
+    if mouse_wheel>0 {n=max(1,n-BAG_ROWS_PER_PAGE);navigation=true}
+    if mouse_wheel<0 {n=min(len(g.inv)-1,n+BAG_ROWS_PER_PAGE);navigation=true}
     if rl.IsMouseButtonPressed(.LEFT) {
         panel:=bag_rect();point:=rl.GetMousePosition()
         if rl.CheckCollisionPointRec(point,bag_close(panel)) {g.panel=.None;return}
         if rl.CheckCollisionPointRec(point,bag_reset_button(panel)) {bag_reset(s);return}
         first:=1+((n-1)/BAG_ROWS_PER_PAGE)*BAG_ROWS_PER_PAGE
         for i in first..<min(len(g.inv),first+BAG_ROWS_PER_PAGE) {
-            if rl.CheckCollisionPointRec(point,bag_row(panel,i)) {n=i;break}
+            if rl.CheckCollisionPointRec(point,bag_row(panel,i)) {n=i;navigation=true;break}
         }
     }
     s.bag_focus=Item(n)
+    // Never equip or assign a row selected in this same frame.
+    if navigation {return}
     if rl.IsKeyDown(.LEFT_SHIFT) || rl.IsKeyDown(.RIGHT_SHIFT) {
         for key,i in KEY_SLOTS {
             if rl.IsKeyPressed(key) {bag_bind(s,i,s.bag_focus);return}
@@ -145,9 +149,11 @@ draw_inventory :: proc(s:^Session) {
     rl.DrawRectangle(0,0,w,h,{22,30,23,148})
     rl.DrawRectangleRounded(panel,0.08,12,BAG_CREAM)
     rl.DrawText("FARM SATCHEL",x+24,y+22,28,BAG_INK)
+    use_pad:=pad_hint_ready()
     search:=bag_search_chip(panel)
     rl.DrawRectangleRounded(search,0.26,7,BAG_DEEP)
-    locale_ui_text(g.vi_ui,"F / LB+X: Find","F / LB+X: Tìm",i32(search.x)+13,i32(search.y)+6,15,BAG_CREAM)
+    menu_input_draw(bag_find_chip_copy(use_pad),g.vi_ui,search.x+13,
+        search.y+(2 if g.vi_ui else 6),i32(search.width)-26,15,BAG_CREAM)
     rl.DrawRectangleRounded(bag_close(panel),0.29,7,BAG_DEEP)
     rl.DrawText("X",x+576,y+26,20,BAG_CREAM)
     equipped:=selected_item(g)
@@ -169,25 +175,21 @@ draw_inventory :: proc(s:^Session) {
     total_pages:=(len(g.inv)-2)/BAG_ROWS_PER_PAGE+1
     if total_pages>1 {
         page:=bag_page_caption_pos(panel)
-        rl.DrawText(fmt.ctprintf("%d/%d  PgUp / PgDn",1+(first-1)/BAG_ROWS_PER_PAGE,total_pages),i32(page.x),i32(page.y),16,BAG_INK)
+        menu_input_draw(bag_page_copy(1+(first-1)/BAG_ROWS_PER_PAGE,total_pages,use_pad),
+            g.vi_ui,page.x,page.y-(3 if g.vi_ui else 0),240,16,BAG_INK)
     }
     bindings:=bag_all_slots(g,focus)
     if len(bindings)>0 {
         rl.DrawText(fmt.ctprintf("Assigned keys: %s",bindings),x+24,y+355,14,BAG_DEEP)
     }
     rl.DrawText(item_use(focus),x+24,y+384,16,BAG_INK)
-    hint:cstring="Arrows or click: focus   |   I / Esc: close"
-    slot:=bag_slot(g,focus)
-    if slot>=0 {hint=fmt.ctprintf("Enter: equip at %d   |   Arrows or click: focus   |   I / Esc: close",slot+1)}
-    else if bag_equip_possible(focus) {hint="Enter: equip from bag   |   Arrows or click: focus   |   I / Esc: close"}
     reset:=bag_reset_button(panel)
     rl.DrawRectangleRounded(reset,0.28,5,BAG_SOFT)
     rl.DrawText("Reset bar",i32(reset.x)+6,i32(reset.y)+3,14,BAG_INK)
-    rl.DrawText("Shift+2..9: assign  |  F4: save layout",x+24,y+408,14,BAG_INK)
-    if pad_ready() {
-        rl.DrawText(fmt.ctprintf("RT+LB/RB: target %d  |  RT+A: assign",bag_bind_target(s)+1),x+24,y+425,13,BAG_DEEP)
-    }
-    rl.DrawText(hint,x+24,y+438,16,BAG_INK)
+    menu_input_draw(bag_assignment_copy(s,focus,use_pad),g.vi_ui, f32(x+24),
+        f32(y+(403 if g.vi_ui else 408)),474,14,BAG_DEEP)
+    menu_input_draw(bag_equip_copy(g,focus,use_pad),g.vi_ui,f32(x+24),
+        f32(y+(432 if g.vi_ui else 438)),574,16,BAG_INK)
 }
 
 

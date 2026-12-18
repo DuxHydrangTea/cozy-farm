@@ -482,3 +482,10 @@ Khi có người thử trực tiếp, hãy dùng một thư mục riêng với h
 - Hồ sơ: lưu một thay đổi ở hồ sơ thử có tên, đóng và mở lại. Tiến trình của Main phải giữ nguyên.
 
 Giữ trạng thái **chưa thử tay** cho mục chưa được kiểm tra trực tiếp. Xem ảnh không đồng nghĩa với đã thử thao tác.
+
+### Kiểm tra chứng cứ trước khi đóng gói
+
+- `python tools/release_provenance.py audit --commit <SHA-đầy-đủ>` chỉ xem tên tệp trong commit và index. Lặp lại `--expect-path <tệp>` để kiểm đúng phạm vi thay đổi đã chọn. Tệp tiến trình cũ đã được theo dõi (nếu có) chỉ được ghi nhận, không đọc nội dung hay tự xóa.
+- `python tools/release_provenance.py export --commit <SHA-đầy-đủ> --to <thư-mục-mới-bên-ngoài-repo>` tạo bản mã nguồn đúng commit cùng fixture migration cố định. Không gồm save, tùy chọn, hồ sơ, ảnh, bản chạy cũ hay kết quả QA trước.
+- Để kiểm tra report mà chưa tạo ZIP, dùng `python tools/package.py <report.json> --verify-only --require-r50 --expect-commit <SHA-đầy-đủ>`. Nếu QA chạy trong bản export không có Git, thêm `--source-repo <repo-Git-cục-bộ>` để đối chiếu. Cần báo cáo đồ họa đầy đủ; kết quả headless, build-only và playtest không đủ điều kiện.
+- `python tools/package.py --inspect-stage <ZIP-đã-stage>` đối chiếu ZIP, manifest và report gốc mà không ghi lại, sửa hay xóa tệp. Khi đóng gói với `--expect-commit` phải ghi manifest; gói stage không phải bản đã phát hành.

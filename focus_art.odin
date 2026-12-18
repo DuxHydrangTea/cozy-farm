@@ -94,9 +94,9 @@ focus_art_buttons :: proc(r:rl.Rectangle,contrast:bool) {
         rl.IsKeyDown(.ESCAPE),
     }
     if using_pad {
-        names=[4]cstring{"LB","RB","A","B"}
-        held=[4]bool{pad_hold(.LEFT_TRIGGER_1),pad_hold(.RIGHT_TRIGGER_1),
-                     pad_hold(.RIGHT_FACE_DOWN),pad_hold(.RIGHT_FACE_RIGHT)}
+        names=[4]cstring{"LB / Left","RB / Right","A","B"}
+        previous,next:=focus_pad_keycap_directions(pad_frame)
+        held=[4]bool{previous,next,pad_hold(.RIGHT_FACE_DOWN),pad_hold(.RIGHT_FACE_RIGHT)}
     }
     pointer:=rl.GetMousePosition()
     for name,i in names {
