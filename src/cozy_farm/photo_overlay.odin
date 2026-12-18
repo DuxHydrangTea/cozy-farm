@@ -11,10 +11,10 @@ Photo_Overlay_Layout :: struct {
 photo_overlay_layout :: proc(w,h:f32) -> Photo_Overlay_Layout {
     width:=min(w-44,554)
     feet:=min(w-44,704)
-    y,fy:=f32(16),h-63
+    y,fy:=f32(16),h-85
     return {
         header={(w-width)/2,y,width,57},
-        footer={(w-feet)/2,fy,feet,47},
+        footer={(w-feet)/2,fy,feet,69},
         left=25,top=y+71,right=w-25,bottom=fy-12,
     }
 }
@@ -145,17 +145,18 @@ photo_overlay_footer :: proc(r:rl.Rectangle,contrast:bool,sky_preview:=false) {
 }
 
 // Only the Photo Studio frame calls this. Captures render the scene without it.
-photo_overlay_draw :: proc(g:^Game,camera:rl.Camera2D,label,lighting:cstring,sky_mode:Studio_Weather) {
+photo_overlay_draw :: proc(g:^Game,camera:rl.Camera2D,label,lighting:cstring,sky_mode:Studio_Weather,light:f32) {
     w,h:=f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight())
     layout:=photo_overlay_layout(w,h)
     photo_overlay_frame(layout,g.high_contrast)
     if g.vi_ui {
         photo_overlay_draw_vi(g,layout,camera,label,lighting,sky_mode)
-        return
+    } else {
+        sky:=studio_weather_label(g.day,sky_mode)
+        photo_overlay_header(layout.header,camera,label,lighting,g.high_contrast,sky)
+        photo_overlay_footer(layout.footer,g.high_contrast,photo_overlay_has_sky(sky))
     }
-    sky:=studio_weather_label(g.day,sky_mode)
-    photo_overlay_header(layout.header,camera,label,lighting,g.high_contrast,sky)
-    photo_overlay_footer(layout.footer,g.high_contrast,photo_overlay_has_sky(sky))
+    studio_scenic_tip_draw(g,layout.footer,light,sky_mode)
 }
 
 
