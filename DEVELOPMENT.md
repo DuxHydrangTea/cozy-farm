@@ -43,10 +43,12 @@ north), followed by the corresponding six-frame walk rows. West mirrors
 east. Optional art does not change movement, collision or saves. The original
 geometry remains the fallback wherever a required sheet is missing, invalid,
 or cannot be loaded. Strawberries and sunflowers use separate 16 x 32 growth rows in
-the local `assets/Crops/Crops_2.png`. Wheat, melon and pumpkin use distinct growth rows in
-`assets/Crops/Crops.png`. Leave these sheets separately optional, like the
-other art. Use `--qa-crop-assets` with a Farm capture to verify the private
-sprite, while the standard QA run keeps the geometry fallback.
+the local `assets/Crops/Crops_2.png`. Wheat and pumpkin use distinct growth rows in
+`assets/Crops/Crops.png`. Melon intentionally keeps its geometric world art:
+the red-fruit row in the local pack is a tomato, not a verified melon.
+Leave these sheets separately optional, like the other art. Use `--qa-crop-assets`
+with a Farm capture to verify the four private crop sprites and Melon's fallback;
+the standard QA run keeps the geometry fallback for every crop.
 Optional chickens use 32 x 32 idle/walking frames from
 `assets/Animals/Chicken/Chicken_01.png`, on the same existing movement path
 and using still art when motion is reduced. `--qa-chicken-assets` opts this
