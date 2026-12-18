@@ -63,6 +63,32 @@ source exports or release ZIPs. Only `assets/.gitignore` is tracked in that
 folder. A source-only checkout and the portable release retain playable
 geometry without requiring the pack.
 
+
+### Review an optional object adapter
+
+For an existing local building, furnishing, prop, icon, crop, livestock sprite
+or tree, keep its exact repository module, named procedures and exact local PNG
+paths in the separate source gate review. Never approve a general drawing API,
+directory wildcard, dynamic asset discovery, or new terrain, road or fence work.
+Previously shipped terrain exceptions stay frozen. Do not put art or generated
+sprite fixtures in Git, builds, data exports, or release ZIPs.
+
+After an explicit review, a local JSON review receipt documents one adapter.
+Supply `category` (plural), `module` (repository-relative), `procedures` and
+`sheets` (exact lists), `purpose` (one line describing the use and fallback), and
+`fixtures` (the four labels `missing`, `corrupt`, `wrong_size`, `valid_anchor`).
+Run `python tools/qa_object_art_review.py <local-receipt.json>` to compare it
+against the already-reviewed source and check the tracked and staged inventories.
+A receipt cannot register or approve a file or API. Its success is not evidence
+that the synthetic cases ran.
+
+Prove those four cases separately on a disposable working folder using only
+generated synthetic PNGs: no pack, corrupt bytes, wrong dimensions, and correct
+dimensions whose sprite anchors agree with the preexisting geometry. Keep the
+normal source, asset-free compilation, PE payload, and existing ZIP checks even
+when the art and fallback cases pass. Never copy a licensed pack into a test
+fixture or share raw pack paths, images or hashes in a QA report.
+
 ## Terrain tile grid
 
 Use 16 x 16 source pixels per terrain cell for the local Cute Fantasy
