@@ -3,7 +3,7 @@ package cozy_farm
 import "core:fmt"
 import rl "vendor:raylib"
 
-Chest_Impact :: struct {quest_loss:int,courier_loss:bool}
+Chest_Impact :: struct {quest_loss:int,courier_loss:bool,joint_loss:int}
 Chest_Review_State :: struct {
     armed:bool,
     item:Item,
@@ -12,8 +12,15 @@ Chest_Review_State :: struct {
 }
 
 chest_transfer_impact :: proc(g:^Game,item:Item,n:int,deposit:bool)->Chest_Impact {
-    if !deposit || !has(g,item,n) || n<=0 {return {}}
-    return {chest_quest_loss(g,item,n),chest_courier_loss(g,item,n)}
+    if g==nil || !deposit || n<=0 || !has(g,item,n) {return {}}
+    impact:=Chest_Impact{quest_loss=chest_quest_loss(g,item,n),courier_loss=chest_courier_loss(g,item,n)}
+    // If the regular warning already announces lost readiness, keep its
+    // exact explanation. Otherwise warn for losing combined readiness only.
+    if impact=={} {
+        preview:=g^
+        if spend(&preview,item,n) {impact.joint_loss=delivery_change(g,&preview).joint_loss}
+    }
+    return impact
 }
 chest_review_matches :: proc(s:^Session,item:Item,n:int,impact:Chest_Impact)->bool {
     armed:=s.chest_review
@@ -62,6 +69,7 @@ test_chest_review_ui :: proc(o:Options) {
     qa_press_key(&s,.ENTER)
     test_require(s.game.inv[.Wheat]==9 && s.game.stash[.Wheat]==0 && profile_entry_status(SAVE_FILE,false)==.Missing,
         "withdrawal remains one action and no save is created")
+    test_chest_combined_native()
     fmt.println("QA_TEST_PASS")
 }
 
@@ -75,4 +83,5 @@ capture_chest_review :: proc(o:Options) {
     qa_render_panel(&s,"qa-chest-warning.png")
     _=chest_review_request(&s,.Wheat,9)
     qa_render_panel(&s,"qa-chest-warning-confirm.png")
+    capture_disposition_panels()
 }

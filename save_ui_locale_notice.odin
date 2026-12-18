@@ -37,6 +37,16 @@ Save_UI_Notice :: enum {
     Backup_None_Readable,
     Backup_Busy,
     Persistence_Conflict,
+    Snapshot_Protected,
+    Snapshot_Invalid,
+    Reload_Succeeded,
+    Reload_Missing,
+    Reload_Missing_Backup,
+    Reload_Missing_Protected,
+    Reload_Missing_Invalid_Backup,
+    Reload_Unsupported,
+    Reload_Invalid,
+    Reload_IO,
 }
 
 save_ui_notice :: proc(kind:Save_UI_Notice,vi:bool)->string {
@@ -57,7 +67,17 @@ save_ui_notice :: proc(kind:Save_UI_Notice,vi:bool)->string {
     case .Save_Failed: return "Không lưu được tiến trình." if vi else "Save failed."
     case .Snapshot_Demo: return "Không xuất bản sao trong chế độ chơi thử." if vi else "Snapshot export is disabled in demo mode."
     case .Snapshot_Succeeded: return "Đã xuất bản sao riêng. Bản lưu chính không đổi." if vi else "Snapshot exported. The primary save was not changed."
-    case .Snapshot_Failed: return "Không xuất được bản sao. Bản lưu chính không đổi." if vi else "Could not export snapshot. The primary save was not changed."
+    case .Snapshot_Failed: return "Không ghi được bản sao. Bản lưu chính không đổi." if vi else "Could not write the snapshot. The primary save was not changed."
+    case .Snapshot_Protected: return "Nơi xuất bản sao được bảo vệ. Không ghi tệp." if vi else "The snapshot destination is protected. No file was written."
+    case .Snapshot_Invalid: return "Không thể xuất tiến trình hiện tại. Không ghi tệp." if vi else "Current progress could not be exported. No file was written."
+    case .Reload_Succeeded: return "Đã nạp lại tiến trình từ tệp. Không ghi bản lưu." if vi else "Progress reloaded from the file. No save was written."
+    case .Reload_Missing: return "Không có tệp để nạp lại. Tiến trình đang chơi không đổi." if vi else "No save to reload. Your current play was kept."
+    case .Reload_Missing_Backup: return "Không có tệp chính. Vẫn chơi tiếp; F8 kiểm tra bản dự phòng." if vi else "Primary missing. Current play was kept; F8 reviews the earlier backup."
+    case .Reload_Missing_Protected: return "Không có tệp chính. Bản dự phòng được bảo vệ; vẫn chơi tiếp." if vi else "Primary missing. The backup is protected; current play was kept."
+    case .Reload_Missing_Invalid_Backup: return "Thiếu tệp chính. Bản dự phòng không hợp lệ; vẫn chơi tiếp." if vi else "Primary missing. The invalid backup was not loaded; current play was kept."
+    case .Reload_Unsupported: return "Phiên bản bản lưu chưa được hỗ trợ. Tiến trình đang chơi không đổi." if vi else "Save version unsupported. Current play and the file were kept."
+    case .Reload_Invalid: return "Bản lưu không hợp lệ. Tiến trình đang chơi không đổi." if vi else "Save file is invalid. Current play and the file were kept."
+    case .Reload_IO: return "Không đọc được bản lưu. Tiến trình đang chơi không đổi." if vi else "Could not read the save file. Current play was kept."
     case .Backup_Demo: return "Chế độ chơi thử không đọc bản dự phòng." if vi else "Backup access is disabled in demo mode."
     case .Backup_Path_Protected: return "Đường dẫn bản lưu được bảo vệ. Không dữ liệu nào đổi." if vi else "Save path is protected. No data changed."
     case .Backup_Changed: return "Bản lưu hoặc dự phòng đã đổi. Nhấn F8 để kiểm tra lại." if vi else "The save or backup changed. Press F8 to review the current files."
@@ -78,8 +98,9 @@ save_ui_notice :: proc(kind:Save_UI_Notice,vi:bool)->string {
     return ""
 }
 
-save_ui_tell :: proc(g:^Game,kind:Save_UI_Notice) {
+save_ui_tell :: proc(g:^Game,kind:Save_UI_Notice,snapshot_path:string="") {
     tell(g,save_ui_notice(kind,g.vi_ui))
+    save_feedback_add(g,kind,snapshot_path)
 }
 
 @(test)

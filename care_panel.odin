@@ -104,8 +104,11 @@ care_draw :: proc(s:^Session) {
     locale_ui_text(g.vi_ui,care_location_line(beast),care_location_line_vi(beast),x+44,y+306,17,BAG_INK)
     locale_ui_text(g.vi_ui,care_date_line(g,status),care_date_line_vi(status,g.day==LAST_PLAYABLE_DAY),x+44,y+334,15,BAG_DEEP)
     locale_ui_text(g.vi_ui,care_feed_line(g,beast),care_feed_line_vi(g,beast),x+44,y+360,15,BAG_DEEP)
-    feed:=care_feed_plan_line(g,beast,g.vi_ui)
-    if len(feed)>0 {locale_ui_text(g.vi_ui,fmt.ctprintf("%s",feed),feed,x+44,y+385,15,BAG_DEEP)}
+    batch:=care_batch_disposition(g,beast,selected_item(g))
+    feed:=care_batch_disposition_copy(batch,g.vi_ui)
+    if len(feed)>0 {field_draft_text(g.vi_ui,feed,feed,f32(x+44),f32(y+385),735,14,BAG_DEEP)}
+    warning:=delivery_change_copy(batch.delivery,g.vi_ui)
+    if warning!="" {field_draft_text(g.vi_ui,warning,warning,f32(x+44),f32(y+404),735,13,BAG_INK)}
     locale_ui_text(g.vi_ui,care_collection_line(g,beast),care_collection_line_vi(g,beast),x+44,y+411,15,BAG_DEEP)
     if g.vi_ui {
         pad:=pad_hint_ready()

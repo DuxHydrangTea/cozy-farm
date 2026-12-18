@@ -15,6 +15,7 @@ Land_Plan_View :: struct {
     direct:[Item]int,
     raw:[Item]int,
     needs:[3]Land_Plan_Need,
+    disposition:Disposition_Preview,
     goal:Land_Plan_Goal,
 }
 
@@ -118,6 +119,11 @@ land_plan_view :: proc(g:^Game,target:int)->(v:Land_Plan_View) {
         chest:=min(max(0,g.stash[item]),bag_gap)
         protected:=held[item] if v.next else 0
         v.needs[i]={item,material.count,owned,chest,bag_gap-chest,protected,max(0,material.count-max(0,owned-protected))}
+    }
+    if v.next {
+        snapshot:=g^
+        snapshot.panel=.Tools
+        v.disposition=trade_disposition_preview(&snapshot,{count=1})
     }
     if g.level==len(TRADE_UPGRADES) {v.goal=land_plan_end_goal(g)}
     return

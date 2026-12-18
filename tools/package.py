@@ -602,11 +602,13 @@ def load_inputs(report_path: Path, *, require_extended: bool, required_round: in
     if required_round >= 39:
         replay = cases.get("market-outlook-native", {})
         require(report.get("round39") is True and cases.get("gameplay", {}).get("market_outlook_checks") ==
-                {"model": 5, "crop": 5, "copy": 2, "transient": 11} and replay.get("reported_passes") == 6 and
+                {"model": 5, "crop": 5, "copy": 2, "transient": 11} and replay.get("reported_passes") == 7 and
                 replay.get("native_window") is True and replay.get("unexpected_files_created") == 0 and
                 all(set(cases.get(key, {}).get("images", {})) ==
-                    {"qa-outlook-harvest.png", "qa-outlook-season.png", "qa-outlook-livestock.png"} for key in R39_CASES[1:]),
-                "R39 requires complete real quote rules, native no-write behavior and all six PNGs")
+                    {"qa-outlook-harvest.png", "qa-outlook-season.png", "qa-outlook-livestock.png",
+                     "qa-outlook-three-dates.png", "qa-outlook-final-day-vi.png",
+                     "qa-outlook-actual-wallet-vi.png", "qa-outlook-actual-wallet.png"} for key in R39_CASES[1:]),
+                "R39 requires complete real quote rules, native no-write behavior and all fourteen PNGs")
         required += R39_CASES
     if required_round >= 40:
         locale = cases.get("secondary-vietnamese-headless", {})
@@ -649,11 +651,16 @@ def load_inputs(report_path: Path, *, require_extended: bool, required_round: in
     if required_round >= 44:
         extra = cases.get("chest-review-headless", {})
         replay = cases.get("chest-review-native", {})
-        require(report.get("round44") is True and extra.get("reported_passes") == 24 and
+        require(report.get("round44") is True and extra.get("reported_passes") == 35 and
                 extra.get("label_multiset_matches") is True and extra.get("native_window") is False and
-                replay.get("reported_passes") == 6 and replay.get("native_window") is True and
+                replay.get("reported_passes") == 8 and replay.get("native_window") is True and
                 all(c.get("unexpected_files_created") == 0 for c in (extra, replay)) and
-                all(set(cases.get(key, {}).get("images", {})) == {'qa-chest-warning.png', 'qa-chest-warning-confirm.png'} for key in R44_CASES[2:]),
+                all(set(cases.get(key, {}).get("images", {})) ==
+                    {"qa-chest-warning.png", "qa-chest-warning-confirm.png",
+                     "qa-disposition-chest-cofit-vi.png", "qa-disposition-courier-stock-vi.png",
+                     "qa-disposition-courier-pouch.png", "qa-disposition-market-single.png",
+                     "qa-disposition-market-batch.png", "qa-disposition-workshop-vi.png",
+                     "qa-disposition-duck-feed-vi.png", "qa-disposition-deed.png"} for key in R44_CASES[2:]),
                 "R44 requires chest-review exact pure/native coverage plus both screenshot sizes")
         required += R44_CASES
     if required_round >= 45:

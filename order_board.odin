@@ -111,7 +111,8 @@ order_draw_vi :: proc(s:^Session,r:rl.Rectangle,offer:Order_Offer,recipient:cstr
     value,tomorrow:=courier_planning_copy(g,offer,true)
     order_vi_caption(value,x+36,y+395,16,716,ink)
     order_vi_caption(tomorrow,x+36,y+423,16,716,deep)
-    order_vi_caption(copy.footer,x+36,y+470,16,716,deep)
+    order_draw_cofit(g,r,ink,deep)
+    order_vi_caption(copy.footer,x+36,y+484,13,716,deep)
 }
 
 order_draw :: proc(s:^Session) {
@@ -157,7 +158,16 @@ order_draw :: proc(s:^Session) {
     rl.DrawText(fmt.ctprintf("%s",tomorrow),x+36,y+423,16,deep)
     footer:cstring="G or Esc/B: close  |  F5 saves  |  LB+Y from world opens"
     if g.demo_mode {footer="G or Esc/B: close  |  Demo: no saving  |  LB+Y from world opens"}
-    rl.DrawText(footer,x+36,y+467,16,deep)
+    order_draw_cofit(g,r,ink,deep)
+    rl.DrawText(footer,x+36,y+480,13,deep)
+}
+
+order_draw_cofit :: proc(g:^Game,r:rl.Rectangle,ink,deep:rl.Color) {
+    c:=delivery_cofit(g)
+    bag,coins:=delivery_cofit_copy(c,false)
+    bag_vi,coins_vi:=delivery_cofit_copy(c,true)
+    field_draft_text(g.vi_ui,bag,bag_vi,r.x+36,r.y+444,716,14,ink)
+    field_draft_text(g.vi_ui,coins,coins_vi,r.x+36,r.y+463,716,13,deep)
 }
 
 order_vi_copy_fits :: proc(copy:Order_VI_Copy)->bool {

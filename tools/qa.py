@@ -107,7 +107,11 @@ FOCUS_PRECISION_IMAGES = ("qa-focus-precision-single.png", "qa-focus-precision-o
                           "qa-focus-fertilizer-unavailable-vi.png", "qa-focus-residue-vi.png")
 PANEL_PIN_IMAGES = ('qa-pin-orders.png', 'qa-pin-care.png', 'qa-pin-pantry.png',
                     'qa-pin-calendar-controller.png', 'qa-pin-care-controller-vi.png', 'qa-pin-pantry-controller-vi.png')
-CHEST_REVIEW_IMAGES = ('qa-chest-warning.png', 'qa-chest-warning-confirm.png')
+CHEST_REVIEW_IMAGES = ('qa-chest-warning.png', 'qa-chest-warning-confirm.png',
+                       'qa-disposition-chest-cofit-vi.png', 'qa-disposition-courier-stock-vi.png',
+                       'qa-disposition-courier-pouch.png', 'qa-disposition-market-single.png',
+                       'qa-disposition-market-batch.png', 'qa-disposition-workshop-vi.png',
+                       'qa-disposition-duck-feed-vi.png', 'qa-disposition-deed.png')
 STUDIO_WEATHER_IMAGES = ('qa-studio-sky-clear.png', 'qa-studio-sky-rain.png', 'qa-studio-sky-flurries.png')
 BAG_SEARCH_IMAGES = ('qa-bag-search-results.png', 'qa-bag-search-highlighted.png', 'qa-bag-search-empty.png')
 VI_GUIDE_LARGE_IMAGES = ('qa-vi-large-first.png', 'qa-vi-large-next.png', 'qa-vi-large-save.png')
@@ -120,7 +124,8 @@ START_LOCALE_IMAGES = ("qa-vi-lesson.png", "qa-vi-order.png", "qa-vi-festival.pn
 SECONDARY_LOCALE_IMAGES = ("qa-vi-chest.png", "qa-vi-care.png", "qa-vi-controls.png",
                            "qa-vi-save-compare.png", "qa-vi-outlook.png")
 OUTLOOK_IMAGES = ("qa-outlook-harvest.png", "qa-outlook-season.png", "qa-outlook-livestock.png",
-                  "qa-outlook-three-dates.png", "qa-outlook-final-day-vi.png")
+                  "qa-outlook-three-dates.png", "qa-outlook-final-day-vi.png",
+                  "qa-outlook-actual-wallet-vi.png", "qa-outlook-actual-wallet.png")
 SAVE_REVIEW_IMAGES = ("qa-review-compare.png", "qa-review-missing.png", "qa-review-demo.png",
                       "qa-review-profile-controller-vi.png", "qa-health-profile-controller-vi.png",
                       "qa-profile-controller-vi.png")
@@ -2444,7 +2449,7 @@ CHEST_REVIEW_CHECK_COUNTS = {'chest quest warning uses jointly deliverable count
  'chest impact caption fits the English and Vietnamese review line': 1,
  'chest warning badge accepts small control icons and refuses invalid geometry': 1,
  'chest review fixture has real ready neighbor/Courier orders, a prior receipt, and V5 bytes': 1,
- 'exact stock projection shows both risks without moving units; surplus or withdrawal remains safe': 1,
+ 'individual and joint risk warnings leave true surplus and withdrawal safe': 1,
  'first hazardous press arms exact item and quantity without touching saved progress or an old receipt': 1,
  'changing from Up to 5 to Max cannot approve the old review even when both losses look identical': 1,
  'an unchanged warning cannot reuse an approval from another bag revision or day': 1,
@@ -2453,7 +2458,18 @@ CHEST_REVIEW_CHECK_COUNTS = {'chest quest warning uses jointly deliverable count
  'V5 round-trip while a review is armed cannot replay transient transfer permission': 1,
  'invalid V5 with a forged review field cannot change a freshly loaded game': 1,
  'the second exact request consumes the stage but is permission only, not a transfer or save': 1,
- 'only the separate transfer changes saved bag/chest units and readiness, without canceling quests or paying rewards': 1}
+ 'only the separate transfer changes saved bag/chest units and readiness, without canceling quests or paying rewards': 1,
+ 'Courier and two due NPCs co-fit both exact shared bag stock and exact shared reward space': 1,
+ 'one missing pouch coin blocks joint payout, not ready orders individually': 1,
+ 'one missing shared crop blocks joint readiness and triggers the existing exact deposit review only': 1,
+ 'bounded subset preview keeps the true co-fit rather than reserving the first neighbor': 1,
+ 'Market preview uses the exact single/Shift count and price, purse and selected stack without selling': 1,
+ 'exact disposition follows the focused transaction instead of a parked pointer': 1,
+ 'one remaining Workshop output slot caps Shift; both exact ingredients inform lost readiness': 1,
+ 'a refused row never forecasts a successful disposition': 1,
+ 'Care quotes exact automatic rations, honors selected feed priority and never consumes a short batch': 1,
+ 'a deed at exact cash feasibility forecasts its true costs and delivery-stock loss without buying': 1,
+ 'one coin short and not-yet-selected deeds do not pretend to transact': 1}
 
 STUDIO_WEATHER_CHECK_COUNTS = {'studio live weather keeps the calendar and normal tint across two years': 1,
  'studio tint references name the actual four calendar palettes': 1,
@@ -2686,8 +2702,11 @@ def panel_pin_replay(executable: Path, work: Path, timeout: float) -> dict:
 
 
 def chest_review_replay(executable: Path, work: Path, timeout: float) -> dict:
-    return exact_read_only_replay(executable, work, "--test-chest-review", 6,
-                                  ('risky chest deposit first asks and moves nothing', 'changing amount disarms the exact old intent', 'safe surplus still stores in one action', 'new risky amount requires its own first review', 'deliberate second confirmation stores exact amount', 'withdrawal remains one action and no save is created'), timeout, native=True)
+    return exact_read_only_replay(executable, work, "--test-chest-review", 8,
+                                  ('risky chest deposit first asks and moves nothing', 'changing amount disarms the exact old intent', 'safe surplus still stores in one action', 'new risky amount requires its own first review', 'deliberate second confirmation stores exact amount', 'withdrawal remains one action and no save is created',
+                                  'existing first Chest confirm warns for combined readiness alone',
+                                  'second Chest confirm applies the exact deposit; no change to individual readiness'),
+                                  timeout, native=True)
 
 
 def studio_weather_replay(executable: Path, work: Path, timeout: float) -> dict:

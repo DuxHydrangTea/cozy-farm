@@ -29,6 +29,16 @@ chest_impact_caption :: proc(quest_loss:int,courier_loss,armed,vi:bool)->string 
     return fmt.tprintf("Short today if moved: %s. %s",affected,next)
 }
 
+chest_joint_caption :: proc(n:int,armed,vi:bool)->string {
+    if n<=0 {return ""}
+    if vi {
+        tail:="Enter/A lần nữa: cất." if armed else ""
+        return fmt.tprintf("Cất đồ: giao chung với đơn chợ ít hơn %d đơn NPC. %s",n,tail)
+    }
+    tail:="Enter/A again to store." if armed else ""
+    return fmt.tprintf("Storing leaves %d fewer NPC with Courier. %s",n,tail)
+}
+
 test_chest_impact_copy :: proc() {
     test_require(chest_impact_caption(0,false,true,false)=="" &&
         chest_impact_caption(0,false,false,true)=="" &&

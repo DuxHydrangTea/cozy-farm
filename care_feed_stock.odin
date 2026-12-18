@@ -84,6 +84,38 @@ care_feed_plan_line :: proc(g:^Game,b:Beast,vi:bool)->string {
     return fmt.tprintf("Feed the pen: %d portions needed  |  %d available  |  %d short.",p.need,p.supplied,p.missing)
 }
 
+Care_Batch_Disposition :: struct {
+    batch:Pen_Batch,
+    delivery:Delivery_Change,
+}
+
+care_batch_disposition :: proc(g:^Game,b:Beast,choice:Item)->(p:Care_Batch_Disposition) {
+    if g==nil || !care_beast_valid(b) || g.level<beast_unlock(b) {return}
+    batch:=pen_batch_plan(g,b,choice)
+    if batch.action!=.Feed {return}
+    p.batch=batch
+    if !batch.enough {return}
+    // This mirrors validated allocations rather than the total suitable stock.
+    next:=g^
+    for n,item in batch.costs {if n>0 {next.inv[item]-=n}}
+    p.delivery=delivery_change(g,&next)
+    return
+}
+
+care_batch_disposition_copy :: proc(p:Care_Batch_Disposition,vi:bool)->string {
+    if p.batch.count==0 {return ""}
+    if !p.batch.enough {
+        supplied:=0
+        for n in p.batch.costs {supplied+=n}
+        missing:=max(0,p.batch.count-supplied)
+        return fmt.tprintf("Cho ăn: thiếu %d phần phù hợp. Không dùng gì.",missing) if vi else
+            fmt.tprintf("Feed: short by %d suitable portions. Nothing spent.",missing)
+    }
+    materials:=disposition_items_copy(p.batch.costs,vi)
+    return fmt.tprintf("Nếu cho ăn %d con: dùng %s.",p.batch.count,materials) if vi else
+        fmt.tprintf("If feeding %d: use %s.",p.batch.count,materials)
+}
+
 Care_Collection_Stock :: struct {
     product:Item,
     ready,product_room,fertilizer_room,collectible:int,

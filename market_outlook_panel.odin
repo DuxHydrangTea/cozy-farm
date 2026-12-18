@@ -153,7 +153,7 @@ market_outlook_draw :: proc(s:^Session) {
     if g.vi_ui {
         vi_draw(market_outlook_title_vi(&v),x+101,y+75,20,BAG_INK)
         market_outlook_plot({r.x+26,r.y+120,747,139},&v,g.high_contrast,true)
-        vi_draw(lot,x+29,y+264,order_vi_layout_size(lot,15,742),BAG_INK)
+        field_draft_text(true,lot,lot,f32(x+29),f32(y+269),742,15,BAG_INK)
         first,second:=market_outlook_caption_vi(&v)
         vi_draw(first,x+29,y+294,16,BAG_INK)
         vi_draw(second,x+29,y+325,15,BAG_DEEP)
@@ -165,7 +165,7 @@ market_outlook_draw :: proc(s:^Session) {
     title:=fmt.ctprintf("%s  |  In bag: %d",item_name(v.item),v.bag)
     rl.DrawText(title,x+101,y+80,22,BAG_INK)
     market_outlook_plot({r.x+26,r.y+120,747,139},&v,g.high_contrast)
-    rl.DrawText(fmt.ctprintf("%s",lot),x+29,y+273,15,BAG_INK)
+    field_draft_text(false,lot,lot,f32(x+29),f32(y+273),742,15,BAG_INK)
     first,second:=market_outlook_caption(&v)
     rl.DrawText(first,x+29,y+304,17,BAG_INK)
     rl.DrawText(second,x+29,y+335,16,BAG_DEEP)
@@ -217,4 +217,9 @@ capture_market_outlook :: proc(o:Options) {
     qa_render_panel(&s,"qa-outlook-three-dates.png")
     s.game.day=LAST_PLAYABLE_DAY;s.game.vi_ui=true
     qa_render_panel(&s,"qa-outlook-final-day-vi.png")
+    s.game.day=7
+    s.game.coins=TRADE_COIN_LIMIT-market_quote(s.outlook_item,s.game.day)*2
+    qa_render_panel(&s,"qa-outlook-actual-wallet-vi.png")
+    s.game.vi_ui=false
+    qa_render_panel(&s,"qa-outlook-actual-wallet.png")
 }

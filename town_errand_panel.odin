@@ -13,6 +13,26 @@ town_errand_left :: proc(r:rl.Rectangle,i:int)->rl.Rectangle {return {r.x+22,r.y
 town_errand_right :: proc(r:rl.Rectangle,i:int)->rl.Rectangle {return {r.x+462,r.y+129+f32(i)*50,424,46}}
 town_errand_order_button :: proc(b:rl.Rectangle,later:bool)->rl.Rectangle {return {b.x+b.width-(35 if later else 66),b.y+12,26,24}}
 
+town_errand_pin_rect :: proc(r:rl.Rectangle)->rl.Rectangle {return {r.x+751,r.y+65,135,32}}
+
+town_errand_next_pin :: proc(d:^Town_Errand)->Quest_Waypoint {
+    if d==nil || d.count<1 || d.count>len(d.order) {return .None}
+    order,n:=town_errand_remaining(d)
+    if n<1 || order[0]<=.None || order[0]>.Recipes {return .None}
+    return ROUTE_MARKET_PINS[int(order[0])-1]
+}
+
+town_errand_pin_next :: proc(s:^Session)->bool {
+    if s.game.panel!=.Town_Errand {return false}
+    pin:=town_errand_next_pin(&s.town_errand)
+    if pin==.None {return false}
+    quest_pin_roadmap(&s.game,{pin=pin,plot=-1})
+    s.walk_pin=.None
+    s.walk_path={}
+    tell(&s.game,map_travel_notice(.Pin_Updated,s.game.vi_ui,pad_hint_ready()))
+    return true
+}
+
 town_errand_apply_rect :: proc(r:rl.Rectangle)->rl.Rectangle {return {r.x+r.width-236,r.y+426,211,25}}
 
 town_errand_done_button :: proc(b:rl.Rectangle)->rl.Rectangle {return {b.x+b.width-152,b.y+12,80,24}}
@@ -57,6 +77,9 @@ town_errand_update :: proc(s:^Session) {
         return
     }
     defer {_ = town_errand_pump(&s.game,d)}
+    pinned_request:=rl.IsKeyPressed(.M) || (pad_hold(.LEFT_TRIGGER_1) && pad_press(.RIGHT_FACE_LEFT)) ||
+        (click && rl.CheckCollisionPointRec(p,town_errand_pin_rect(r)))
+    if pinned_request { _=town_errand_pin_next(s);return }
     if rl.IsKeyPressed(.W) || pad_press(.LEFT_THUMB) ||
         (click && rl.CheckCollisionPointRec(p,town_errand_tool(r,0))) {d.sprint=!d.sprint;return}
     if rl.IsKeyPressed(.R) || pad_press(.RIGHT_FACE_LEFT) ||
@@ -215,6 +238,14 @@ town_errand_draw :: proc(s:^Session) {
     for tool in 0..<4 {
         town_errand_button(g,town_errand_tool(r,tool),town_errand_tool_copy(d,tool,pad,false),
             town_errand_tool_copy(d,tool,pad,true),ink,paper)
+    }
+    pin:=town_errand_pin_rect(r)
+    if town_errand_next_pin(d)!=.None {
+        town_errand_button(g,pin,"Pin next / LB+X" if pad else "Pin next / M",
+            "Ghim tiếp / LB+X" if pad else "Ghim tiếp / M",ink,paper,13)
+    } else {
+        town_errand_card(pin,ink,soft)
+        field_draft_text(g.vi_ui,"No next stop","Hết điểm ghé",pin.x+8,pin.y+10,pin.width-15,13,ink)
     }
     field_draft_text(g.vi_ui,"COUNTERS / READY NOW","QUẦY / ĐIỀU KIỆN HIỆN TẠI",x+6,y+109,414,15,ink)
     field_draft_text(g.vi_ui,"YOUR STOPS / ESTIMATED ARRIVAL","THỨ TỰ GHÉ / GIỜ ĐẾN DỰ KIẾN",r.x+467,y+109,415,15,ink)

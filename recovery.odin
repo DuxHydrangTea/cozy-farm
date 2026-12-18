@@ -12,6 +12,7 @@ Backup_Review :: struct {
 backup_disarm :: proc(s:^Session) {
     s.backup_until=0
     s.backup_review={}
+    s.game.save_feedback.preview_live=false
 }
 
 backup_clock_now :: proc()->f64 {

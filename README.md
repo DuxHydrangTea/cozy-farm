@@ -23,6 +23,8 @@ odin build . -o:speed -out:cozy_farm.exe
 
 Chọn cửa sổ 1920×1080: `.\cozy_farm.exe --width=1920 --height=1080`. Kích thước nhỏ nhất là 960×600; dùng `--help` để xem tham số, `--version` để xem phiên bản. Dùng `--demo` để thử mà không đọc hoặc ghi tiến trình; `--reduced-motion` giảm chuyển động trang trí ngay từ lúc mở.
 
+Mở bằng `--lang=vi` hoặc `--lang=en` để chọn ngôn ngữ cho lần chạy này, kể cả màn hình chọn hồ sơ. Muốn đổi lâu dài, đổi trong **F4** rồi chủ động lưu tuỳ chọn; cờ dòng lệnh không tự ghi đè thiết lập đã lưu.
+
 | Phím | Tác dụng |
 | --- | --- |
 | WASD hoặc phím mũi tên | Di chuyển |
@@ -74,13 +76,14 @@ Nhấn `U` để xem lịch lễ hội và gợi ý theo mùa. Bảng này chỉ
 
 - **Bảng điều khiển:** Nhấn **F** hoặc **RB + B** khi đang chơi. **F1** hoặc **Start** mở Cẩm nang; **V** mở hướng dẫn nhập môn tiếng Việt. **Esc** hoặc nút **B** trên tay cầm đóng bảng đang mở. Ở cạnh nhà nông trại, **LB + B** mở rương, không phải bảng điều khiển.
 - **Ghim điểm đến:** Đóng Cẩm nang nếu đang mở, rồi nhấn **M** hoặc **X** để vào Bản đồ. Bấm vào biểu tượng địa điểm, hoặc dùng phím mũi tên rồi **Enter**. Với tay cầm, dùng **D-pad** rồi **A**. Bấm lại biểu tượng đã ghim hoặc nhấn **C** trong Bản đồ để bỏ ghim.
+- **Ghim quầy tiếp theo:** Từ Bản đồ mở Lộ trình đi chợ bằng **T / LT**. Trong lộ trình, **M / LB + X** hoặc nút **Ghim tiếp** chỉ ghim quầy chưa đánh dấu đầu tiên. Thêm quầy, đổi thứ tự hay xem thời gian đến không tự ghim. Ra màn chơi, dùng chỉ đường riêng nếu muốn; nhân vật không tự đi.
 - **Hiện đường đi:** Khi đã trở lại màn chơi, nhấn **N** hoặc **LB + X** để bật/tắt đường chấm dẫn đến điểm đang ghim. Đây chỉ là chỉ dẫn; nhân vật không tự di chuyển.
 - **Chọn đúng đối tượng ở gần:** Nhấn **Tab / Shift + Tab** để chọn lần lượt. Trên tay cầm, giữ **LB** rồi nhấn **A** để mở bảng chọn; dùng **LB/RB** để đổi mục. Bấm nút **Use**, nhấn **E/Enter** hoặc **A** để chỉ thao tác trên đối tượng đang chọn. **Esc/B** hủy.
 - **Tập chơi không đụng bản lưu:** Chạy `.\cozy_farm.exe --practice` trong PowerShell để mở các bài tập. Trong màn chơi tập, nhấn **P** hoặc **RB + A** để mở lại bảng bài tập. Chế độ tập không đọc hay ghi tiến trình nông trại.
 
 ### Hiển thị và chụp ảnh
 
-- **Photo Studio:** Nhấn **O** để mở; **Tab** hoặc **RB** để đổi chủ thể; **T** hoặc **LB** để xem thử ánh sáng khác. Giờ trong game tạm dừng và không đổi khi thử ánh sáng. Nhấn **H** để ẩn hoặc hiện hướng dẫn; **F2** hoặc **A** lưu ảnh PNG không có giao diện vào thư mục `screenshots` trên máy.
+- **Photo Studio:** Nhấn **O** để mở; **Tab** hoặc **RB** để đổi chủ thể; **T** hoặc **LB** để xem thử ánh sáng khác. Giờ trong game tạm dừng và không đổi khi thử ánh sáng. Nhấn **H** để ẩn hoặc hiện hướng dẫn; **F2** hoặc **A** lưu ảnh PNG không có giao diện vào thư mục `screenshots` trên máy. **F11** đổi cửa sổ không viền ngay trong Studio. Nếu bấm chụp cùng lúc với F11 hoặc lúc đổi kích thước, ảnh đợi khung hình ở kích thước mới ổn định; thu nhỏ hoặc tạm dừng vì mất tiêu điểm sẽ hủy ảnh đang chờ.
 - **Dễ nhìn hơn:** Nhấn **Z** để bật hoặc tắt góc nhìn rộng, **F7** để bật hoặc tắt giảm chuyển động. Trong **F4**, chọn **High contrast** để tăng tương phản hoặc chọn **Tiếng Việt** để đổi ngôn ngữ cho một phần giao diện. Nhấn **V** để mở hướng dẫn tiếng Việt.
 - **Đổi cửa sổ:** Mặc định, game tạm dừng khi bạn chuyển sang cửa sổ khác. Khi quay lại, nhấn **Enter**, nút **A** hoặc nhấp chuột để tiếp tục. Muốn game vẫn chạy khi đổi cửa sổ, khởi động với `--keep-running-unfocused`.
 
@@ -151,6 +154,8 @@ python tools/qa.py --extended        # thêm demo, mô phỏng dài, toàn cản
 python tools/qa.py --min-fps 60 --max-p95-ms 16.67  # tùy chọn ngưỡng hiệu năng
 python tools/qa.py --exe .\cozy_farm.exe  # kiểm tra một bản đã biên dịch
 ~~~
+
+**Phát lại và thử tay là hai việc khác nhau.** Replay kiểm tra thao tác đã lập trình trên tiến trình và hồ sơ mẫu; ảnh PNG cho xem khung hình tạo ra, không chứng minh đã thử phím hay tay cầm thật. Để thử tay, dùng `--demo` hoặc một hồ sơ thử riêng, mở Studio, dùng **F11** rồi chụp **F2/A** và mở ảnh để xem khung hình và kích thước. Thử chuyển bàn phím ↔ tay cầm ở 960×600 lẫn 1280×720, rồi ghi kết quả thử tay riêng với báo cáo replay. Không dùng hồ sơ chơi thật cho bài thử ghi lưu.
 
 Cần ZIP để chạy thử trên Windows x64? Dùng báo cáo QA xanh vừa tạo:
 

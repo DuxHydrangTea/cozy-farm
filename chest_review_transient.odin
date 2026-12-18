@@ -51,11 +51,13 @@ test_chest_review_transient :: proc() {
     impact := chest_transfer_impact(&s.game, .Wheat, small, true)
     large := s.game.inv[.Wheat]
     large_impact := chest_transfer_impact(&s.game, .Wheat, large, true)
+    spare:=s.game;spare.inv[.Wheat]+=2
     test_require(small == 5 && large == 6 && impact == (Chest_Impact{quest_loss = 1, courier_loss = true}) &&
-        large_impact == impact && chest_transfer_impact(&s.game, .Wheat, 2, true) == {} &&
+        large_impact == impact && chest_transfer_impact(&s.game, .Wheat, 2, true) == {joint_loss=1} &&
+        chest_transfer_impact(&spare, .Wheat, 2, true) == {} &&
         chest_transfer_impact(&s.game, .Wheat, 1, false) == {} &&
         chest_review_transient_unchanged(&s, &origin, market, payload),
-        "exact stock projection shows both risks without moving units; surplus or withdrawal remains safe")
+        "individual and joint risk warnings leave true surplus and withdrawal safe")
 
     first := chest_review_request(&s, .Wheat, small)
     test_require(!first && s.chest_review.armed && chest_review_matches(&s, .Wheat, small, impact) &&

@@ -305,8 +305,8 @@ chest_draw :: proc(s:^Session) {
         if reviewed {label="Enter / A again: store";vlabel="Enter hoặc A lần nữa: cất"}
         chest_warning_badge(r.x+43,r.y+378,21,reviewed,g.high_contrast)
         message:=chest_impact_caption(impact.quest_loss,impact.courier_loss,reviewed,vi)
-        if vi {vi_draw(message,x+62,y+370,14,BAG_INK)}
-        else {rl.DrawText(fmt.ctprintf("%s",message),x+62,y+371,15,BAG_INK)}
+        if impact.joint_loss>0 {message=chest_joint_caption(impact.joint_loss,reviewed,vi)}
+        field_draft_text(vi,message,message,f32(x+62),f32(y+371),r.width-87,14,BAG_INK)
     }
     chest_locale_caption(vi,label,vlabel,x+544,y+313,17,228,BAG_CREAM if amount>0 else BAG_INK)
     text:=chest_guide_remarks(g.demo_mode)

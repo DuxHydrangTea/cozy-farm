@@ -20,8 +20,7 @@ profile_panel_update :: proc(s:^Session) {
     if pad_press(.RIGHT_TRIGGER_1) {profile_open_save_health(s)}
 }
 profile_open_save_health :: proc(s:^Session) {
-    show_save_health(s)
-    s.save_health_from_profile=true
+    show_save_health(s,true)
 }
 
 profile_panel_safe_label :: proc(g:^Game,vi:bool)->string {

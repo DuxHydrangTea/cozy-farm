@@ -1068,9 +1068,34 @@ shop_draw :: proc(g:^Game) {
             if quick_tip:=trade_seed_view_tip(g,item,receipt); quick_tip!=nil { tip=quick_tip }
         }
     }
+    if g.panel==.Market || g.panel==.Processor || g.panel==.Tools {
+        row:=trade_preview_row(&view,&m,r,shown,offset,rl.GetMousePosition(),use_pad,g.panel)
+        if row!=nil {
+            warning:=trade_disposition_copy(trade_disposition_preview(g,row^),g.vi_ui)
+            if warning!="" {
+                // The warning describes this exact currently shown count, not
+                // a hypothetical full stack or a future quote. No new confirmation.
+                field_draft_text(g.vi_ui,warning,warning,r.x+24,r.y+r.height-53,r.width-48,14,TRADE_INK)
+                tip=nil
+            }
+        }
+    }
     if tip!=nil { trade_text(tip,r.x+24,r.y+r.height-54,15,TRADE_INK) }
     menu_input_draw(trade_input_footer(g.panel,use_pad),g.vi_ui,r.x+24,
         r.y+r.height-(35 if g.vi_ui else 32),i32(r.width)-48,16,TRADE_INK)
+}
+
+trade_preview_row :: proc(v:^Trade_View,m:^Trade_Menu,r:rl.Rectangle,shown,offset:int,
+        p:rl.Vector2,pad:bool,panel:Panel)->^Trade_Row {
+    // Match what Enter/A would use before considering a pointer-only preview.
+    // A still cursor parked over another row cannot silently change this story.
+    if v.panel==panel && v.focus>=0 && v.focus<m.count {return &m.rows[v.focus]}
+    if !pad {
+        for i in 0..<min(shown,m.count-offset) {
+            if rl.CheckCollisionPointRec(p,trade_row_rect(r,i)) {return &m.rows[offset+i]}
+        }
+    }
+    return nil
 }
 
 trade_margin_tests :: proc() {

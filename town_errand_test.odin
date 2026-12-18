@@ -308,6 +308,7 @@ test_town_errand_ui :: proc(o:Options) {
         jobs,(rl.GetTime()-measure)*1000,max_ms)
     test_town_errand_native_modes(&g)
     test_town_errand_inputs(&g)
+    test_town_errand_pin_next_ui(&g)
     fmt.println("QA_TEST_PASS")
 }
 
@@ -435,6 +436,36 @@ test_town_errand_inputs :: proc(base:^Game) {
     test_require(ok && town_errand_tool_copy(&Town_Errand{back=.Farm},1,true,false)=="To farm / X" &&
         town_errand_tool_copy(&Town_Errand{back=.Farm},1,false,true)=="Về trại / R",
         "Actual keyboard/controller toolbar and footer labels fit both locales and show only their device binding")
+}
+
+test_town_errand_pin_next_ui :: proc(base:^Game) {
+    g:=base^;g.panel=.Town_Errand;g.guide.pin=.Field
+    s:=Session{game=g,camera=fit_camera(g.player,g.player,1)}
+    before,status:=save_payload(&g);defer delete(before)
+    d:=&s.town_errand
+    town_errand_toggle_stop(d,.Seeds)
+    town_errand_toggle_stop(d,.Animals)
+    _=town_errand_mark(d,.Seeds)
+    pad_enabled,pad_mock=true,true
+    town_errand_input_sample(&s,.RIGHT_TRIGGER_1)
+    test_require(s.game.guide.pin==.Field && d.focus==.Animals && !s.walk_line,
+        "focus next pending stop does not opt into pinning or movement")
+    town_errand_input_sample(&s,.LEFT_TRIGGER_1,.RIGHT_FACE_LEFT)
+    test_require(s.game.guide.pin==.Animals && d.back==.Stay && s.game.player==g.player &&
+        s.game.area==g.area && !s.walk_line && !s.walk_path.found,
+        "LB+X pins the first unfinished stop, skips marked entries and does not cycle return or start walking")
+    _=town_errand_mark(d,.Animals)
+    qa_press_key(&s,.M)
+    test_require(s.game.guide.pin==.Animals,"Pin next cannot clear or replace an existing map pin when all stops are done")
+    _=town_errand_mark(d,.Seeds)
+    qa_press_key(&s,.M)
+    test_require(s.game.guide.pin==.Seeds && s.game.panel==.Town_Errand && !s.walk_line,
+        "M chooses the first now-unfinished stop without closing the planner")
+    _=town_errand_mark(d,.Seeds);_=town_errand_mark(d,.Animals)
+    town_errand_test_click(&s,town_errand_pin_rect(town_errand_rect()))
+    after,next:=save_payload(&s.game);defer delete(after)
+    test_require(s.game.guide.pin==.Animals && status==.OK && next==.OK && string(before)==string(after),
+        "Click pin is deliberate and still leaves all V5 progress byte-identical")
 }
 
 capture_town_errand :: proc(o:Options) {

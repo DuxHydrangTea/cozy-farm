@@ -163,6 +163,13 @@ land_plan_draw :: proc(s:^Session) {
             }
         }
     }
+    if v.disposition.receipt.kind==.Upgrade {
+        cost:=abs(v.disposition.receipt.total)
+        land_line(g,fmt.tprintf("If bought: -%dc | %dc left in pouch",cost,g.coins-cost),
+            fmt.tprintf("Nếu mua: -%d xu | còn %d xu",cost,g.coins-cost),rx,y+303,399,13,ink)
+        warning,local:=delivery_change_copy(v.disposition.delivery,false),delivery_change_copy(v.disposition.delivery,true)
+        if warning!="" {land_line(g,warning,local,rx,y+323,399,13,ink)}
+    }
     land_line(g,"Current farm -> selected level","Nông trại hiện tại -> cấp đang xem",rx,y+119,398,18,ink)
     land_line(g,fmt.tprintf("Plantable plots: %d -> %d (%+d)",v.plots_now,v.plots_target,v.plots_target-v.plots_now),
         fmt.tprintf("Số ô ruộng: %d -> %d (%+d)",v.plots_now,v.plots_target,v.plots_target-v.plots_now),rx,y+148,396,16,ink)

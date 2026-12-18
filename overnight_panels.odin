@@ -160,19 +160,14 @@ save_health_label :: proc(status:Save_Health_Status)->cstring {
     }
     return "Unknown"
 }
-show_save_health :: proc(s:^Session) {
-    s.save_health_from_profile=false
+show_save_health :: proc(s:^Session,from_profile:=false) {
+    s.save_health_from_profile=from_profile
     s.game.panel=.Save_Health
-    s.save_health_checked=false
-    s.save_health={}
     s.save_review_open=false
+    s.game.save_feedback.history_open=false
+    s.game.save_feedback.manual_checked=false
     backup_disarm(s)
-    if !s.game.demo_mode {
-        probe:=check_profile_read(&s.game)
-        if probe!=.OK && probe!=.Missing {s.save_health={primary=.Unavailable,backup=.Unavailable}}
-        else {s.save_health=inspect_save_health(profile_save_path(&s.game),s.game.save_token)}
-        s.save_health_checked=true
-    }
+    save_feedback_observe_health(s)
 }
 SAVE_HEALTH_VI_TITLE :: "TÌNH TRẠNG BẢN LƯU (CHỈ XEM)"
 SAVE_HEALTH_VI_DEMO :: "Chơi thử không đọc tệp lưu hay bản dự phòng."

@@ -49,6 +49,7 @@ field_draft_input :: proc(s:^Session) {
         s.game.panel=.Calendar
         return
     }
+    if field_prep_try_keep(s,click,at) {return}
     picked:Maybe(Field_Draft_Control)
     if click {
         for op in Field_Draft_Control {
@@ -219,6 +220,7 @@ field_draft_draw :: proc(s:^Session) {
     art_round(r.x-2,r.y-2,r.width+4,r.height+4,0.051,ink)
     art_round(r.x,r.y,r.width,r.height,0.051,paper)
     field_draft_text(g.vi_ui,"FIELD SOWING DRAFT","BẢN NHÁP GIEO TRỒNG",x,y+21,650,25,ink)
+    field_prep_draw_keep(s)
     field_draft_text(g.vi_ui,"Preview only. No planting, transfers, or purchases.","Chỉ xem. Không gieo, chuyển đồ hay mua.",
         x,y+49,670,14,ink)
     read_panel_dismiss_art(field_draft_close_button(r),rl.GetMousePosition(),g.high_contrast)

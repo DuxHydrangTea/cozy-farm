@@ -5,6 +5,7 @@ import "core:fmt"
 Market_Lot_Preview :: struct {
     valid,flat:bool,
     count,quantity,today_value,best_value,gain,wait_days:int,
+    today_sellable,today_sellable_coins,best_sellable,best_sellable_coins:int,
     today_over,best_over:bool,
 }
 
@@ -24,6 +25,8 @@ market_lot_preview :: proc(g:^Game,v:^Market_Outlook_View)->(p:Market_Lot_Previe
     p.gain=p.best_value-p.today_value
     room:=TRADE_COIN_LIMIT-g.coins
     p.today_over=p.today_value>room;p.best_over=p.best_value>room
+    p.today_sellable=min(v.bag,room/today.unit);p.today_sellable_coins=p.today_sellable*today.unit
+    p.best_sellable=min(v.bag,room/best.unit);p.best_sellable_coins=p.best_sellable*best.unit
     return
 }
 
@@ -36,8 +39,8 @@ market_lot_copy :: proc(p:Market_Lot_Preview,vi:bool)->(timing,lot:string) {
         else if p.wait_days==0 {timing=fmt.tprintf("Giá %d ngày | Hôm nay đã có giá cao nhất.",p.count)}
         lot=fmt.tprintf("Lô %d: hôm nay %d xu; chờ giá cao nhất: +%d xu.",p.quantity,p.today_value,p.gain)
         if p.count==1 {lot=fmt.tprintf("Lô %d: hôm nay %d xu.",p.quantity,p.today_value)}
-        if p.today_over {lot=fmt.tprintf("%s Túi xu không đủ cho lô hôm nay.",lot)}
-        else if p.best_over {lot=fmt.tprintf("%s Túi xu thiếu chỗ ở giá cao nhất.",lot)}
+        if p.today_over {lot=fmt.tprintf("Cả lô nay/đỉnh %d/%d xu | Túi xu hôm nay: %d món, %d xu.",p.today_value,p.best_value,p.today_sellable,p.today_sellable_coins)}
+        else if p.best_over {lot=fmt.tprintf("Cả lô nay/đỉnh %d/%d xu | Giá đỉnh, túi không đổi: %d món, %d xu.",p.today_value,p.best_value,p.best_sellable,p.best_sellable_coins)}
     } else {
         dates:="Seven dates" if p.count==7 else fmt.tprintf("%d dates",p.count)
         timing=fmt.tprintf("%s | Best price in %d days.",dates,p.wait_days)
@@ -47,8 +50,8 @@ market_lot_copy :: proc(p:Market_Lot_Preview,vi:bool)->(timing,lot:string) {
         else if p.wait_days==0 {timing=fmt.tprintf("%s | Today already has the best price.",dates)}
         lot=fmt.tprintf("Bag lot x%d: %dc today; waiting gains %dc.",p.quantity,p.today_value,p.gain)
         if p.count==1 {lot=fmt.tprintf("Bag lot x%d: %dc today.",p.quantity,p.today_value)}
-        if p.today_over {lot=fmt.tprintf("%s Pouch too small for today's lot.",lot)}
-        else if p.best_over {lot=fmt.tprintf("%s Best-day lot exceeds pouch capacity.",lot)}
+        if p.today_over {lot=fmt.tprintf("Gross now/best %d/%dc | Today's pouch fits %d for %dc.",p.today_value,p.best_value,p.today_sellable,p.today_sellable_coins)}
+        else if p.best_over {lot=fmt.tprintf("Gross now/best %d/%dc | Best fits %d for %dc at same pouch.",p.today_value,p.best_value,p.best_sellable,p.best_sellable_coins)}
     }
     return
 }
@@ -63,7 +66,10 @@ test_market_lot :: proc() {
     fit:=market_lot_preview(&g,&v)
     g.coins+=1
     over:=market_lot_preview(&g,&v)
-    test_require(!fit.today_over && fit.best_over && over.today_over,"Market lot distinguishes exact payout capacity today from best-day overflow")
+    test_require(!fit.today_over && fit.best_over && over.today_over && fit.today_sellable==6 &&
+        fit.today_sellable_coins==fit.today_value && over.today_sellable==5 &&
+        over.today_sellable_coins==5*v.days[0].unit && over.best_sellable<6,
+        "Market lot distinguishes gross value, exact wallet-funded payout and one-coin overflow")
     for &row in v.days {row.unit=10};v.best=0
     flat:=market_lot_preview(&g,&v);v.bag=0;empty:=market_lot_preview(&g,&v)
     test_require(market_lot_best_quote(10,10) && !market_lot_best_quote(9,10) && !market_lot_best_quote(0,0) &&

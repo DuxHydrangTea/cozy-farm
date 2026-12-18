@@ -79,11 +79,12 @@ hud_notice_practice :: proc(g:^Game)->bool {
 hud_notice_geometry :: proc(g:^Game,sw,sh:f32)->(n:Hud_Notice) {
     if g==nil || g.notice_t<=0 || len(g.notice)==0 || sw<160 || sh<160 {return}
     n.vi,n.practice=hud_notice_use_vi(g),hud_notice_practice(g)
+    if g.save_feedback.active {n.vi,n.practice=g.vi_ui,false}
     n.padding=12 if n.practice else 18
     n.size=17 if n.vi else 20
     if n.practice {n.size=16 if n.vi else 18}
     text_max:=max(80,i32(sw)-2*n.padding-34)
-    text:=hud_notice_trim(g.notice)
+    text:=hud_notice_trim(save_feedback_display_text(g))
     largest:=i32(0)
     for text!="" && n.count<len(n.rows) {
         first,rest:=hud_notice_break(text,text_max,n.size,n.vi)

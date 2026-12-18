@@ -8,12 +8,7 @@ hud_hotbar_left :: proc(w:f32) -> f32 {return (w-HUD_TOOLBAR_WIDTH)*0.5}
 hud_hotbar_slot :: proc(w,h:f32,i:int) -> rl.Rectangle {
     return {hud_hotbar_left(w)+12+f32(i)*HUD_TOOLBAR_SLOT_W,hud_bottom_top(h)+9,44,38}
 }
-hud_save_status_rect :: proc(g:^Game)->rl.Rectangle {
-    if g.panel!=.None {return {}}
-    label:=save_status_label(g)
-    if label==nil {return {}}
-    return {16,112,f32(rl.MeasureText(label,15)+35),30}
-}
+hud_save_status_rect :: proc(g:^Game)->rl.Rectangle {return save_feedback_badge_bounds(g)}
 hud_intercepts :: proc(g:^Game,p:rl.Vector2) -> bool {
     w,h:=f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight())
     left:=hud_hotbar_left(w);top:=hud_bottom_top(h)
