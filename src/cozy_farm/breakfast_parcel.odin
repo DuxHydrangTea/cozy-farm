@@ -93,6 +93,10 @@ order_draw_breakfast :: proc(s:^Session,r:rl.Rectangle,p:Breakfast_Parcel,paper,
     en_title:="Breakfast basket: 1 bread + 1 milk"
     vi_title:="Giỏ bữa sáng: 1 bánh mì + 1 sữa"
     field_draft_text(g.vi_ui,en_title,vi_title,r.x+35,r.y+133,705,23,ink)
+    // Only milk is a verified icon. Keep the entire two-item caption in its
+    // original place, with a trailing milk image if there is enough room.
+    width:=vi_width(vi_title,23) if g.vi_ui else rl.MeasureText(fmt.ctprintf("%s",en_title),23)
+    if width+24<=705 {_=item_icon_draw(.Milk,r.x+43+f32(width),r.y+139)}
     if p.reward>0 {
         field_draft_text(g.vi_ui,fmt.tprintf("Earn %d coins | Selling separately: %d",p.reward,p.value),
             fmt.tprintf("Nhận %d xu | Bán riêng: %d xu",p.reward,p.value),r.x+37,r.y+168,700,18,ink)
