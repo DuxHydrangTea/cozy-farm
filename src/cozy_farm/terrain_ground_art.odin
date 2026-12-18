@@ -5,7 +5,7 @@ import "core:os"
 import "core:testing"
 import rl "vendor:raylib"
 
-Terrain_Ground_Art :: enum {Grass_1,Grass_2,Grass_3,Grass_4,Path,Farmland,Duck_Shore,Duck_Ripple,Gate_Pavement,Duck_Deck,Cloud_Silhouettes,Autumn_Wind}
+Terrain_Ground_Art :: enum {Grass_1,Grass_2,Grass_3,Grass_4,Path,Farmland,Duck_Shore,Duck_Ripple,Gate_Pavement,Duck_Deck,Cloud_Silhouettes,Autumn_Wind,Fountain_Stone}
 Terrain_Art_Sheet :: struct {path:cstring,width,height:i32}
 
 @(rodata) TERRAIN_GROUND_SHEETS := [Terrain_Ground_Art]Terrain_Art_Sheet{
@@ -21,6 +21,7 @@ Terrain_Art_Sheet :: struct {path:cstring,width,height:i32}
     .Duck_Deck={"assets/Tiles/Bridge/Bridge_Wood.png",144,64},
     .Cloud_Silhouettes={"assets/Weather effects/Clouds.png",128,128},
     .Autumn_Wind={"assets/Weather effects/Wind_Anim.png",224,16},
+    .Fountain_Stone={"assets/Tiles/Water/Water_Stone_Tile_1.png",48,80},
 }
 @(private) terrain_ground_atlases:[Terrain_Ground_Art]Character_Atlas
 
@@ -29,7 +30,7 @@ terrain_ground_assets_open :: proc()->int {
     for sheet,i in TERRAIN_GROUND_SHEETS {
         // The original opaque outside grass becomes transparent in memory
         // so the existing pen meadow/season remains visible at the corners.
-        key:=rl.Color{62,137,72,255} if i==.Duck_Shore else rl.Color{}
+        key:=rl.Color{62,137,72,255} if i==.Duck_Shore || i==.Fountain_Stone else rl.Color{}
         if character_atlas_open(&terrain_ground_atlases[i],sheet.path,sheet.width,sheet.height,key) {loaded+=1}
     }
     return loaded
