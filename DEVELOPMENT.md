@@ -62,6 +62,11 @@ Owned bees use four 16 x 16 flight frames from
 `assets/Animals/Bee/Bee_Flying_Animation.png` without changing their orbit or
 night shelter. `--qa-livestock-assets` reports `QA_BEE_SPRITE` separately; a
 missing bee sheet does not affect the other sprites or their readiness badges.
+An empty trough in the cow or sheep pen indicates that an existing animal
+can next be fed. It is not a watering station, source of feed or new target.
+The optional local `assets/Outdoor decoration/Water_Troughs.png` uses only the
+empty horizontal frame, and is omitted in high contrast, clean photos, or
+when the sheet is missing. Check with `--test-farm-world-access --qa-livestock-assets`.
 Use `--qa-livestock-assets` with a private Farm capture to compare load
 and fallback; no pack art is ever shipped.
 The farm and town use the full-tree frames of the oak,
