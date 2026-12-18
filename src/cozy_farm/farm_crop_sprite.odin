@@ -24,6 +24,9 @@ farm_crop_assets_open :: proc()->bool {
 farm_crop_asset_ready :: proc(crop:Crop)->bool {
     if crop==.Wheat {return wheat_crop_atlas.texture.id!=0}
     if crop==.Berry {return berry_crop_atlas.texture.id!=0}
+    art:=farm_crop_object_art(crop)
+    if art.sheet==.Main {return wheat_crop_atlas.texture.id!=0}
+    if art.sheet==.Lower {return berry_crop_atlas.texture.id!=0}
     return false
 }
 
@@ -50,9 +53,15 @@ farm_crop_sprite_draw :: proc(crop:Crop,growth:f32,ready:bool,x,y:f32)->bool {
         return character_atlas_draw(&wheat_crop_atlas,farm_wheat_sprite_rect(growth,ready),
             {x,y+BERRY_CROP_SOIL_Y},BERRY_CROP_SCALE,false,WHEAT_CROP_FEET)
     }
-    if crop!=.Berry {return false}
-    return character_atlas_draw(&berry_crop_atlas,farm_berry_sprite_rect(growth,ready),
-        {x,y+BERRY_CROP_SOIL_Y},BERRY_CROP_SCALE,false,BERRY_CROP_FEET)
+    if crop==.Berry {
+        return character_atlas_draw(&berry_crop_atlas,farm_berry_sprite_rect(growth,ready),
+            {x,y+BERRY_CROP_SOIL_Y},BERRY_CROP_SCALE,false,BERRY_CROP_FEET)
+    }
+    art:=farm_crop_object_art(crop)
+    if art.sheet==.None {return false}
+    atlas:=&wheat_crop_atlas if art.sheet==.Main else &berry_crop_atlas
+    return character_atlas_draw(atlas,farm_crop_object_rect(art,growth,ready),
+        {x,y+BERRY_CROP_SOIL_Y},BERRY_CROP_SCALE,false,art.feet)
 }
 
 test_farm_crop_sprite :: proc() {
