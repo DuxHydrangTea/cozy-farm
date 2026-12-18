@@ -1023,12 +1023,15 @@ art_hotbar_custom_icon :: proc(item:Item,x,y:f32,color:rl.Color) {
     art_round(x-6,y-9,12,3,0.32,color)
     art_center(mark,x,y-6,14,opposite)
 }
-art_hotbar_badge :: proc(g:^Game,x,y,w:f32,label:cstring) {
+art_hotbar_badge :: proc(g:^Game,x,y,w:f32,label:cstring,vi_label:string="") {
     fill:=art_gold
     ink:=art_ink
     if g.high_contrast {fill=SCENERY_HC_WHITE;ink=SCENERY_HC_INK}
     art_round(x,y,w,23,0.34,fill)
-    art_center(label,x+w/2,y+5,14,ink)
+    if g.vi_ui && vi_label!="" {
+        size:=hud_hotbar_vi_size(vi_label,i32(w)-6,14,10)
+        vi_draw(vi_label,i32(x)+(i32(w)-vi_width(vi_label,size))/2,i32(y)+1,size,ink)
+    } else {art_center(label,x+w/2,y+5,14,ink)}
 }
 art_hotbar_draw_slots :: proc(g:^Game,x,y,sw,sh:f32,pinned:bool) -> int {
     hover:=-1
@@ -1064,7 +1067,7 @@ art_hotbar_caption :: proc(g:^Game,x,y:f32,pinned:bool,hover:int) {
     preview:=g.bar_custom && !pinned && hover>=0 && hover!=g.slot
     if pinned {
         // Keep the original uncustomized BAG strip identical.
-        if g.bar_custom {art_hotbar_badge(g,x+13,y+53,36,"BAG")}
+        if g.bar_custom || g.vi_ui || g.high_contrast {art_hotbar_badge(g,x+13,y+53,36,"BAG","Túi")}
         else {
             art_round(x+13,y+53,36,23,0.34,art_gold)
             art_center("BAG",x+31,y+58,14,art_ink)
@@ -1077,6 +1080,15 @@ art_hotbar_caption :: proc(g:^Game,x,y:f32,pinned:bool,hover:int) {
         item_x=x+53
     }
     hud_hotbar_ink_caption(g,x,item_x,y,item,preview,pinned)
+    if g.vi_ui {
+        if g.bar_custom {art_hotbar_badge(g,x+249,y+53,66,"CUSTOM","Tùy chỉnh")}
+        left:=x+324 if g.bar_custom else x+310 if pinned else x+192
+        name_ink,_:=hud_hotbar_ink_palette(g.high_contrast)
+        hint:=hud_hotbar_hint_vi(g.bar_custom || pinned,pad_hint_ready())
+        size:=hud_hotbar_vi_size(hint,i32(x+453-left),14,11)
+        vi_draw(hint,i32(left),i32(y)+53+(14-size)/2,size,name_ink)
+        return
+    }
     if g.bar_custom {
         art_hotbar_badge(g,x+249,y+53,66,"CUSTOM")
         if pad_hint_ready() {art_text("Y BAG   X MAP",x+324,y+57,14,art_cream)}

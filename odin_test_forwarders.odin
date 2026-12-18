@@ -53,6 +53,9 @@ focus_direction_keycap_test :: proc(t:^testing.T) {game.focus_direction_keycap_t
 focus_locale_model_test :: proc(t:^testing.T) {game.focus_locale_model_test(t)}
 
 @(test)
+hotbar_localized_compact_test :: proc(t:^testing.T) {game.hotbar_localized_compact_test(t)}
+
+@(test)
 hotbar_scroll_notches_test :: proc(t:^testing.T) {game.hotbar_scroll_notches_test(t)}
 
 @(test)
