@@ -263,7 +263,7 @@ chest_draw :: proc(s:^Session) {
     r:=chest_rect();x,y:=i32(r.x),i32(r.y)
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{22,30,23,169})
     rl.DrawRectangleRounded(r,0.055,12,BAG_CREAM)
-    farm_chest_icon(r.x+51,r.y+52,42,g.high_contrast)
+    farm_chest_open_icon(r.x+51,r.y+52,42,g.high_contrast)
     chest_locale_caption(vi,"FARMHOUSE CHEST","RƯƠNG NÔNG TRẠI",x+89,y+25,25,700,BAG_INK)
     rl.DrawRectangleRounded(chest_filter_rect(r),0.23,8,BAG_SOFT)
     chest_locale_caption(vi,fmt.ctprintf("%s  |  Tab / RB: change filter",storage_filter_label(s.chest_filter)),
@@ -473,11 +473,26 @@ test_chest_precise_ui :: proc() {
 capture_chest :: proc(o:Options) {
     init_screen(o,true)
     defer rl.CloseWindow()
+    if o.qa_farm_structures {
+        _=farm_structure_assets_open()
+        fmt.printf("QA_CHEST_OPEN_ASSET=%v\n",farm_structure_atlases[.Chest].texture.id!=0)
+    }
+    defer farm_structure_assets_close()
     g:=new_game();g.player=FARM_CHEST_POS+{10,53};g.clock=183
     g.inv[.Wheat]=12;g.inv[.Egg]=4;g.stash[.Wheat]=50;g.stash[.Berry_Tart]=3
     s:=Session{game=g,camera=fit_camera(g.player,g.player,1),elapsed=3}
     qa_render_panel(&s,"qa-chest-world.png")
+    if o.qa_farm_structures {
+        farm_world_edge_frame(&s.game,farm_world_test_camera(FARM_CHEST_POS,1.5),
+            "qa-chest-closed-world.png",false,3)
+    }
     chest_open(&s)
+    if o.qa_farm_structures {
+        test_require(s.game.panel==.Chest && farm_chest_open_world(&s.game),
+            "Farm R5 open frame follows successful activation of the existing chest")
+        farm_world_edge_frame(&s.game,farm_world_test_camera(FARM_CHEST_POS,1.5),
+            "qa-chest-open-world.png",false,3)
+    }
     s.chest_qty=1
     qa_render_panel(&s,"qa-chest-store.png")
     s.chest_deposit=false;s.chest_qty=2;s.chest_filter=.Artisan

@@ -70,6 +70,10 @@ when the sheet is missing. Check with `--test-farm-world-access --qa-livestock-a
 Animal Care may use a single optional local `assets/Outdoor decoration/Hay_Bales.png`
 pictogram to identify the feed-stock line, not a new feed item. The accessible
 text and bag counts are authoritative; inspect with `--qa-animal-care --qa-livestock-assets`.
+The farmhouse chest uses the open frame from its existing `Chest_Anim.png`
+while its reachable storage panel is open. The anchor, bounds and target
+are unchanged. Check the closed and open world frames and the panel with
+`--qa-farm-chest --qa-farm-structures`.
 Use `--qa-livestock-assets` with a private Farm capture to compare load
 and fallback; no pack art is ever shipped.
 The farm and town use the full-tree frames of the oak,
