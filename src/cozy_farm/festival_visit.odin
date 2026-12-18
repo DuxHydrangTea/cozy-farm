@@ -78,9 +78,20 @@ festival_board_input :: proc(s:^Session) {
     if ui_accept() {festival_pin_plaza(&s.game)}
 }
 
+festival_bulletin_visible :: proc(p:rl.Vector2,view:Draw_View)->bool {
+    return draw_view_hits(view,p.x-22,p.y-40,p.x+22,p.y+13)
+}
+
 festival_bulletin_draw :: proc(g:^Game,view:Draw_View) {
     p:=FESTIVAL_PLAZA_POINT
-    if !draw_view_hits(view,p.x-22,p.y-29,p.x+22,p.y+13) {return}
+    if !festival_bulletin_visible(p,view) {return}
+    if town_bulletin_sprite(p,g.high_contrast) {
+        // Keep a small paper cue so this still reads as the notice board.
+        art_round(p.x-5,p.y-27,10,6,0.24,art_cream)
+        art_line(p.x-3,p.y-25,p.x+3,p.y-25,0.80,art_umber)
+        art_line(p.x-3,p.y-23,p.x+2,p.y-23,0.80,art_umber)
+        return
+    }
     dark,face:=art_umber,art_cream
     if g.high_contrast {dark,face=SCENERY_HC_INK,SCENERY_HC_WHITE}
     art_round(p.x-3,p.y-13,6,15,0.25,dark)

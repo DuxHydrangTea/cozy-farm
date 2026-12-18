@@ -3,7 +3,7 @@ package cozy_farm_runtime
 import "core:fmt"
 import rl "vendor:raylib"
 
-Town_Prop_Site :: enum {Stalls,Fountain,Planters,Waypost,Lanterns}
+Town_Prop_Site :: enum {Stalls,Fountain,Planters,Waypost,Lanterns,Bulletin}
 
 town_prop_site_parse :: proc(raw:string)->(Town_Prop_Site,bool) {
     switch raw {
@@ -12,6 +12,7 @@ town_prop_site_parse :: proc(raw:string)->(Town_Prop_Site,bool) {
     case "planters": return .Planters,true
     case "waypost": return .Waypost,true
     case "lanterns": return .Lanterns,true
+    case "bulletin": return .Bulletin,true
     }
     return {},false
 }
@@ -23,6 +24,7 @@ town_prop_test_open :: proc(site:Town_Prop_Site)->bool {
     case .Planters: return town_planter_assets_open()
     case .Waypost: return town_sign_assets_open()
     case .Lanterns: return town_lantern_assets_open()
+    case .Bulletin: return town_sign_assets_open()
     }
     return false
 }
@@ -34,6 +36,7 @@ town_prop_test_close :: proc(site:Town_Prop_Site) {
     case .Planters: town_planter_assets_close()
     case .Waypost: town_sign_assets_close()
     case .Lanterns: town_lantern_assets_close()
+    case .Bulletin: town_sign_assets_close()
     }
 }
 
@@ -44,6 +47,7 @@ town_prop_test_anchor :: proc(site:Town_Prop_Site)->rl.Vector2 {
     case .Planters: return TOWN_PLANTER_FEET[0]
     case .Waypost: return town_waypost_anchor()
     case .Lanterns: return STALL_POS[0]+{-32,-43}
+    case .Bulletin: return FESTIVAL_PLAZA_POINT
     }
     return {}
 }
@@ -56,6 +60,7 @@ town_prop_fixture_draw :: proc(site:Town_Prop_Site,g:^Game,camera:rl.Camera2D) {
     case .Planters: town_planters_draw(g,{})
     case .Waypost: town_waypost_draw(g,{})
     case .Lanterns:
+    case .Bulletin: festival_bulletin_draw(g,{})
     }
     rl.EndMode2D()
     if site==.Lanterns {art_lanterns(g,camera,0, g.clock)}

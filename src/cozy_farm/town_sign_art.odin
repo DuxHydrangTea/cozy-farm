@@ -5,6 +5,9 @@ import rl "vendor:raylib"
 TOWN_SIGN_SHEET_W :: 96
 TOWN_SIGN_SHEET_H :: 528
 TOWN_WAY_SIGN_WOOD :: rl.Rectangle{4,353,16,8}
+TOWN_BULLETIN_SIGN_SOURCE :: rl.Rectangle{2,152,27,40}
+TOWN_BULLETIN_SIGN_PIVOT :: rl.Vector2{10,39}
+TOWN_BULLETIN_SIGN_SCALE :: f32(0.92)
 @(private) town_sign_atlas:Character_Atlas
 
 town_sign_assets_open :: proc()->bool {
@@ -44,6 +47,30 @@ town_waypost_wood_draw :: proc(r:rl.Rectangle,contrast:bool) {
             rl.DrawTexturePro(town_sign_atlas.texture,source,dest,{},0,{128,116,111,255})
         }
     }
+}
+
+town_bulletin_sprite :: proc(p:rl.Vector2,contrast:bool)->bool {
+    return !contrast && character_atlas_draw(&town_sign_atlas,TOWN_BULLETIN_SIGN_SOURCE,
+        p,TOWN_BULLETIN_SIGN_SCALE,anchor=TOWN_BULLETIN_SIGN_PIVOT)
+}
+
+test_town_bulletin_art :: proc() {
+    g:=new_game();g.area=.Town;g.player=FESTIVAL_PLAZA_POINT
+    p:=g.player
+    test_require(TOWN_BULLETIN_SIGN_SOURCE=={2,152,27,40} &&
+        TOWN_BULLETIN_SIGN_PIVOT.x<TOWN_BULLETIN_SIGN_SOURCE.width/2 &&
+        TOWN_BULLETIN_SIGN_SCALE*TOWN_BULLETIN_SIGN_PIVOT.y<42,
+        "the notice face stays at the real Bulletin interaction point, not its off-center feet")
+    test_require(!festival_active(&g) && target_at(&g,p)==Target{.Festival_Board,0},
+        "the decorated bulletin is still an ordinary readable notice off festival days")
+    g.day=7;g.clock=FESTIVAL_OPEN
+    test_require(festival_active(&g) && target_at(&g,p)==Target{.Festival_Board,0} &&
+        walk_route_find(.Town,TOWN_START,p).found,
+        "festival opening does not change the reach, plaza route or bulletin interaction")
+    edge:=Draw_View{left=p.x-3,right=p.x+3,top=p.y-39,bottom=p.y-34,valid=true}
+    off:=Draw_View{left=p.x-3,right=p.x+3,top=p.y-51,bottom=p.y-43,valid=true}
+    test_require(festival_bulletin_visible(p,edge) && !festival_bulletin_visible(p,off),
+        "the longer hanging-board trim stays visible at the top edge and is culled beyond it")
 }
 
 test_town_waypost_wood :: proc() {
