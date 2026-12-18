@@ -23,6 +23,7 @@ Game :: struct {
     guide:Quest_Guide,
     notice:string,
     notice_t:f32,
+    recent_notices:Recent_Notices, // session-only copy; never part of progress
     save_feedback:Save_Feedback, // typed session feedback; not projected into a save
     photo_receipt:Photo_Receipt, // runtime only, never projected into progress
     panel:Panel,
@@ -60,7 +61,10 @@ spend :: proc(g:^Game,item:Item,n:int) -> bool {
     g.inv[item]-=n
     return true
 }
-tell :: proc(g:^Game,s:string) { g.notice=s; g.notice_t=3.5;g.save_feedback.active=false }
+tell :: proc(g:^Game,s:string) {
+    recent_notice_record(g,s)
+    g.notice=s; g.notice_t=3.5;g.save_feedback.active=false
+}
 advance_day :: proc(g:^Game) -> bool {
     next:=playable_day_after(g.day,1)
     if next<0 {return false}

@@ -69,6 +69,21 @@ test_pause_replay :: proc(o:Options) {
     click_back:=s.game.panel==.Pause && s.pause_index==prefs_index && !s.settings_saved
     test_require(opened && pad_back && click_open && click_back,
         "Options opens by mouse/pad and Back restores the exact Pause focus")
+    tell(&s.game,"Synthetic test notice.")
+    log_row:=pause_choice_rect(pause_rect(),int(Pause_Choice.Recent_Notices))
+    qa_click_screen(&s,commit_center(log_row))
+    log_clock,log_save_count:=s.game.clock,s.game.save_feedback.count
+    test_require(s.commit_ui.notices_open && s.game.panel==.Pause,"Pause notices open by click")
+    modal_keys(&s,.F5,.F2)
+    test_require(s.commit_ui.notices_open && !s.photo_requested && s.game.clock==log_clock &&
+        s.game.save_feedback.count==log_save_count,"read-only notices eat save and capture shortcuts without advancing time")
+    mock_button(&s,.RIGHT_FACE_RIGHT)
+    test_require(!s.commit_ui.notices_open && s.game.panel==.Pause &&
+        s.pause_index==int(Pause_Choice.Recent_Notices),"B returns to the same Pause row")
+    qa_press_key(&s,.ENTER)
+    qa_press_key(&s,.ESCAPE)
+    test_require(!s.commit_ui.notices_open && s.game.panel==.Pause && s.game.clock==log_clock,
+        "keyboard open then Esc closes only the notice view")
     s.pause_index=int(Pause_Choice.Guide)
     s.commit_ui.receipt_visible=false
     modal_keys(&s,.DOWN,.ENTER)

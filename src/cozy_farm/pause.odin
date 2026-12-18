@@ -3,10 +3,10 @@ package cozy_farm_runtime
 import "core:fmt"
 import rl "vendor:raylib"
 
-Pause_Choice :: enum {Resume, Guide, Save, Motion, Photo, Preferences, Quit}
-PAUSE_COUNT :: 7
+Pause_Choice :: enum {Resume, Guide, Save, Motion, Photo, Preferences, Quit, Recent_Notices}
+PAUSE_COUNT :: 8
 pause_rect :: proc() -> rl.Rectangle {
-    return {f32(rl.GetScreenWidth()-620)/2,f32(rl.GetScreenHeight()-474)/2,620,474}
+    return {f32(rl.GetScreenWidth()-620)/2,f32(rl.GetScreenHeight()-519)/2,620,519}
 }
 pause_choice_rect :: proc(p:rl.Rectangle,i:int) -> rl.Rectangle {
     return {p.x+26,p.y+95+f32(i)*45,568,40}
@@ -32,7 +32,7 @@ Commit_Modal_State :: struct {
     pointer:int,
     quit_failed,quit_discard_armed:bool,
     quit_choice:int,
-    quit_open, quit_confirm, receipt_visible:bool,
+    quit_open, quit_confirm, receipt_visible, notices_open:bool,
     receipt:Save_UI_Notice,
 }
 
@@ -70,6 +70,7 @@ pause_action :: proc(s:^Session,which:Pause_Choice) {
     case .Photo: g.panel=.None; s.photo_requested=true
     case .Preferences: options_open(s,true)
     case .Quit: commit_cancel_intent(s);s.commit_ui.quit_open=true
+    case .Recent_Notices: recent_notices_open(s)
     }
 }
 
@@ -183,7 +184,7 @@ pause_update :: proc(s:^Session,geometry_changed:bool) {
     }
 }
 pause_labels :: proc(s:^Session) -> [PAUSE_COUNT]cstring {
-    labels:=[PAUSE_COUNT]cstring{"Resume","Field Guide","Save progress","Reduced motion: off","Take local photo","Options","Save and quit"}
+    labels:=[PAUSE_COUNT]cstring{"Resume","Field Guide","Save progress","Reduced motion: off","Take local photo","Options","Save and quit","Recent notices"}
     if s.reduced_motion {labels[3]="Reduced motion: on"}
     if s.game.demo_mode {labels[2]="Save unavailable"; labels[6]="Quit demo"}
     else if s.game.save_locked {labels[2]="Save protected"; labels[6]="Quit without saving"}
@@ -198,6 +199,7 @@ pause_details :: proc(s:^Session) -> [PAUSE_COUNT]cstring {
         "Close this panel and keep a local game image.",
         "Adjust display and accessibility settings.",
         "Write progress and close the game.",
+        "Read the latest five notices while paused.",
     }
     if s.game.demo_mode {
         text[2]="Demo progress is never written."
@@ -261,7 +263,7 @@ pause_receipt_copy :: proc(kind:Save_UI_Notice,vi:bool)->string {
 pause_receipt_draw :: proc(s:^Session,r:rl.Rectangle,ink:rl.Color) {
     if !s.commit_ui.receipt_visible {return}
     copy:=pause_receipt_copy(s.commit_ui.receipt,s.game.vi_ui)
-    bedtime_draw_text(s.game.vi_ui,copy,i32(r.x)+26,i32(r.y)+410,14,ink)
+    bedtime_draw_text(s.game.vi_ui,copy,i32(r.x)+26,i32(r.y)+455,14,ink)
 }
 
 pause_failed_quit_size :: proc(vi:bool,label:string,available:i32)->i32 {
@@ -345,6 +347,7 @@ pause_draw :: proc(s:^Session) {
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{22,30,23,166})
     rl.DrawRectangleRounded(r,0.08,12,paper)
     if s.commit_ui.quit_open {pause_quit_draw(s,r,ink);return}
+    if s.commit_ui.notices_open {recent_notices_draw(s,r,ink);return}
     if s.game.vi_ui {pause_draw_vi_text(s,r,ink);return}
     rl.DrawText("COZY HOLLOW IS PAUSED",x+26,y+21,28,ink)
     subtitle:cstring="The farm clock waits here."
@@ -354,7 +357,7 @@ pause_draw :: proc(s:^Session) {
     labels,details:=pause_labels(s),pause_details(s)
     for i in 0..<PAUSE_COUNT {pause_draw_choice(s,pause_choice_rect(r,i),i,labels[i],details[i])}
     pause_receipt_draw(s,r,ink)
-    rl.DrawText("Arrows / D-pad   |   Enter / A   |   Esc / B to resume",x+26,y+435,16,ink)
+    rl.DrawText("Arrows / D-pad   |   Enter / A   |   Esc / B to resume",x+26,y+480,16,ink)
 }
 
 
@@ -375,7 +378,7 @@ Pause_VI_Copy :: struct {
 
 pause_vi_copy :: proc(s: ^Session) -> (copy: Pause_VI_Copy) {
     copy.subtitle="Đồng hồ nông trại đang dừng."
-    copy.labels={"Chơi tiếp","Hướng dẫn Việt","Lưu tiến trình","Giảm chuyển động","Chụp ảnh trên máy","Tùy chọn","Lưu và thoát"}
+    copy.labels={"Chơi tiếp","Hướng dẫn Việt","Lưu tiến trình","Giảm chuyển động","Chụp ảnh trên máy","Tùy chọn","Lưu và thoát","Thông báo gần đây"}
     copy.details={
         "Về trại, không đổi giờ.",
         "Mở hướng dẫn tiếng Việt.",
@@ -384,6 +387,7 @@ pause_vi_copy :: proc(s: ^Session) -> (copy: Pause_VI_Copy) {
         "Chụp ảnh và lưu trên máy.",
         "Đổi hiển thị và trợ năng.",
         "Lưu tiến trình rồi đóng trò chơi.",
+        "Xem lại 5 thông báo mới nhất.",
     }
     if s.reduced_motion do copy.details[3]="Đang bật. Tắt để hiện đủ hiệu ứng."
     if s.game.demo_mode {
@@ -407,7 +411,7 @@ pause_draw_vi_text :: proc(s:^Session,r:rl.Rectangle,ink:rl.Color) {
         pause_draw_choice(s,pause_choice_rect(r,i),i,nil,nil,copy.labels[i],copy.details[i])
     }
     pause_receipt_draw(s,r,ink)
-    vi_draw(PAUSE_VI_FOOTER,x+26,y+435,16,ink)
+    vi_draw(PAUSE_VI_FOOTER,x+26,y+480,16,ink)
 }
 
 pause_vi_fits :: proc(copy: Pause_VI_Copy, save_allowed: bool) -> bool {
