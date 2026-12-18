@@ -17,7 +17,7 @@ LIVESTOCK_FRAME :: 32
     .Chicken={},
     .Duck={"assets/Animals/Duck/Duck_01.png",256,640,{16,24},1.75,1,6,true},
     .Cow={"assets/Animals/Cow/Cow_01.png",256,480,{16,27},1.25,3,8,false},
-    .Sheep={},
+    .Sheep={"assets/Animals/Sheep/Sheep_01.png",256,480,{16,24},1.5,3,8,false},
     .Bee={},
 }
 @(private) livestock_atlases:[Beast]Character_Atlas
@@ -97,4 +97,18 @@ test_farm_livestock_cow :: proc() {
         (art.foot.y-5)*art.scale<=36 && (27-art.foot.y)*art.scale<=20 &&
         !art_farm_livestock_sprite(.Cow,{},1,0,true,0,false),
         "Farm R4 cow stays in the established art bounds and has an isolated missing-sheet fallback")
+}
+test_farm_livestock_sheep :: proc() {
+    pose,_:=farm_livestock_frame(.Sheep,0.28,0,true,0)
+    still,flip:=farm_livestock_frame(.Sheep,0,0,true,0)
+    night_pose,_:=farm_livestock_frame(.Sheep,0.28,0,false,1)
+    art:=LIVESTOCK_ART[.Sheep]
+    test_require(pose=={32,96,32,32} && still=={0,0,32,32} && night_pose==still && !flip,
+        "Farm R4 sheep uses its own walk and still rows without importing a cow or duck pose")
+    test_require(art.w==256 && art.h==480 && !art.swims &&
+        max(art.foot.x-5,25-art.foot.x)*art.scale<=18 &&
+        (art.foot.y-7)*art.scale<=36 && (24-art.foot.y)*art.scale<=20 &&
+        !art_farm_livestock_sprite(.Sheep,{},1,0,true,0,false) &&
+        !farm_livestock_asset_ready(.Chicken),
+        "Farm R4 sheep stays inside existing culling and leaves unrelated chicken art and fallback untouched")
 }
