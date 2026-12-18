@@ -4,8 +4,8 @@ import "core:fmt"
 import rl "vendor:raylib"
 
 test_item_icon_mapping :: proc() {
-    ids:=[11]Item{.Wheat,.Wheat_Seed,.Berry,.Berry_Seed,.Pumpkin,.Pumpkin_Seed,.Sunflower,.Sunflower_Seed,.Egg,.Milk,.Cheese}
-    origins:=[11]rl.Vector2{{0,48},{16,48},{0,176},{16,176},{0,96},{16,96},{0,128},{16,128},{96,16},{112,144},{96,128}}
+    ids:=[12]Item{.Wheat,.Wheat_Seed,.Berry,.Berry_Seed,.Melon,.Pumpkin,.Pumpkin_Seed,.Sunflower,.Sunflower_Seed,.Egg,.Milk,.Cheese}
+    origins:=[12]rl.Vector2{{0,48},{16,48},{0,176},{16,176},{96,112},{0,96},{16,96},{0,128},{16,128},{96,16},{112,144},{96,128}}
     found:=0
     for item in Item {
         r,ok:=item_icon_rect(item)
@@ -67,6 +67,11 @@ test_item_icon_ui :: proc(o:Options) {
         trade_row_icon_item(.Market,.None)==.None &&
         market_outlook(&s.game,s.outlook_item).item==.Milk,
         "Market art follows the offered item and the Outlook follows its own focus")
+    s.outlook_item=.Melon
+    qa_render_panel(&s,"qa-item-icons-melon.png")
+    _,seed_matches:=item_icon_rect(.Melon_Seed)
+    test_require(market_outlook(&s.game,s.outlook_item).item==.Melon && !seed_matches,
+        "the watermelon slice identifies only the harvested Melon, never its seeds")
     s.game.panel=.Chest;s.game.area=.Farm;s.game.player=BED_POS
     s.game.stash[.Egg]=34;s.game.stash[.Berry]=21
     s.chest_deposit=true;s.game.high_contrast=true
