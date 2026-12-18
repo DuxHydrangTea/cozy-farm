@@ -30,9 +30,21 @@ market_supply_buy :: proc(g:^Game)->bool {
     return true
 }
 
+market_supply_owner_caption :: proc(o:Market_Supply_Offer,vi:bool)->string {
+    if o.beast<=.None || o.beast>.Bee || o.item!=beast_product(o.beast) {return ""}
+    return fmt.tprintf("Nguồn: %s | Mỗi ngày mua một",care_beast_vi(o.beast)) if vi else
+        fmt.tprintf("Producer: %s | One purchase per day",beast_name(o.beast))
+}
+
+market_supply_icon_item :: proc(o:Market_Supply_Offer)->Item {
+    if o.item==.Egg && o.beast==.Chicken {return .Egg}
+    if o.item==.Milk && o.beast==.Cow {return .Milk}
+    return .None
+}
+
 market_supply_row :: proc(o:Market_Supply_Offer)->Trade_Row {
     return {fmt.ctprintf("Daily supply: %s",item_name(o.item)),
-        fmt.ctprintf("Own livestock to qualify | One purchase per day"),.None,.None,o.reason,
+        fmt.ctprintf("%s",market_supply_owner_caption(o,false)),.None,.None,o.reason,
         fmt.ctprintf("Buy 1 | %d g",o.price),1,nil,.Standard}
 }
 
@@ -44,12 +56,23 @@ test_market_supply :: proc() {
     g.level=4
     g.animals[1]={kind=.Duck};g.animals[2]={kind=.Cow};g.animals[3]={kind=.Sheep};g.animals[4]={kind=.Bee}
     fair:=true
+    model_identity:=true
+    producers_vi:=[5]string{"Gà","Vịt","Bò","Cừu","Ong"}
     for day in 1..=(4*DAYS_PER_SEASON) {
         g.day=day
         q:=market_supply_offer(&g)
         price:=market_quote(q.item,day)
         fair=fair && q.item!=.None && q.price==(price*5+3)/4 && q.price>price
+        producer:=producers_vi[(day-1)%len(producers_vi)]
+        vi:=market_supply_owner_caption(q,true)
+        row:=market_supply_row(q)
+        model_identity=model_identity && row.item==.None && row.reason==q.reason &&
+            vi==fmt.tprintf("Nguồn: %s | Mỗi ngày mua một",producer) && vi_supported(vi) && vi_width(vi,14)<=698 &&
+            market_supply_icon_item(q)==(q.item if q.item==.Egg || q.item==.Milk else .None)
     }
+    test_require(model_identity && market_supply_icon_item({item=.Egg,beast=.Duck})==.None &&
+        market_supply_owner_caption({},true)=="",
+        "Market supply names its actual producer on all five days without becoming a normal sale row")
     test_require(fair,"Market daily supply follows all five owned species and no same-day resale can profit")
     g.day=3
     o:=market_supply_offer(&g)
