@@ -72,17 +72,19 @@ advance_day :: proc(g:^Game) -> bool {
     g.timing.clock={}
     return true
 }
-world_step :: proc(g:^Game,dt:f32) {
+world_step :: proc(g:^Game,dt:f32) {world_step_precise(g,f64(dt))}
+
+world_step_precise :: proc(g:^Game,dt:f64) {
     if !(dt>0 && dt<1e8) {return}
     exact:=&g.timing.clock
     start:=timing_exact(exact,g.clock)
-    daylight:=min(f64(dt),max(0,f64(DUSK)-start))
+    daylight:=min(dt,max(0,f64(DUSK)-start))
     if daylight>0 {
         advance_plots(g,daylight)
         advance_rations(g,daylight)
     }
-    g.clock=timing_publish(exact,min(f64(DAY_LENGTH),start+f64(dt)))
-    npc_update(g,dt)
+    g.clock=timing_publish(exact,min(f64(DAY_LENGTH),start+dt))
+    npc_update(g,f32(dt))
 }
 
 
