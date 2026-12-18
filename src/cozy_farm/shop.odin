@@ -1034,7 +1034,28 @@ shop_update :: proc(g:^Game) -> (receipt:Trade_Receipt) {
     return trade_dispatch(g,&trade_view,&m,shown,want,click,enter_pressed,enter_down,mouse_row)
 }
 
-trade_draw_row :: proc(row:Trade_Row,r:rl.Rectangle,focused:bool,barter_vi:bool,wheat:int,bundle:Seed_Bundle_Offer,deed:Courier_Deed,supply:Market_Supply_Offer,vi:bool) {
+trade_row_icon_item :: proc(panel:Panel,item:Item)->Item {
+    if panel==.Seeds && seed_crop(item)!=.None {return item}
+    return .None
+}
+
+// Reserve a left-hand lane only when the current label and detail still fit
+// at their existing sizes. Never move the action rail or row hit box.
+trade_draw_row_icon :: proc(rails:^Trade_Copy_Rails,row:Trade_Row,r:rl.Rectangle,item:Item) {
+    if item==.None {return}
+    title_size:=trade_fitted_size(row.title,rails.title,18)
+    detail_size:=trade_fitted_size(row.detail,rails.detail,15)
+    if title_size<=0 || (row.detail!=nil && detail_size<=0) {return}
+    title_width:=rl.MeasureText(row.title,title_size)
+    detail_width:=rl.MeasureText(row.detail,detail_size) if detail_size>0 else 0
+    room:=min(rails.title-title_width,rails.detail-detail_width)
+    shift:=item_icon_caption_offset(item,rails.left,r.y+12,0,room)
+    rails.left+=shift
+    rails.title-=i32(shift)
+    rails.detail-=i32(shift)
+}
+
+trade_draw_row :: proc(row:Trade_Row,r:rl.Rectangle,focused:bool,barter_vi:bool,wheat:int,bundle:Seed_Bundle_Offer,deed:Courier_Deed,supply:Market_Supply_Offer,vi:bool,icon:Item) {
     hot:=rl.CheckCollisionPointRec(rl.GetMousePosition(),r)
     color:=rl.Color{231,219,186,255}
     if (hot || focused) && row.reason=="" { color={227,207,151,255} }
@@ -1090,6 +1111,7 @@ trade_draw_row :: proc(row:Trade_Row,r:rl.Rectangle,focused:bool,barter_vi:bool,
         field_draft_text(true,"",action,rails.right-f32(rails.action),r.y+7,f32(rails.action),14,TRADE_PINE)
         return
     }
+    trade_draw_row_icon(&rails,row,r,icon)
     trade_fit_text(row.title,rails.left,r.y+7,rails.title,18,TRADE_INK)
     trade_fit_text(row.detail,rails.left,r.y+28,rails.detail,15,TRADE_INK)
     label:=row.action
@@ -1240,7 +1262,8 @@ shop_draw :: proc(g:^Game) {
         trade_draw_row(row,trade_row_rect(r,i),focused,g.vi_ui && g.panel==.Seeds && row.item==.Wheat,g.inv[.Wheat],
             seed_bundle_offer(g) if g.vi_ui && g.panel==.Seeds && row.item==.None else Seed_Bundle_Offer{},
             courier_deed_quote(g) if g.vi_ui && g.panel==.Tools && row.item!=.None else Courier_Deed{},
-            market_supply_offer(g) if g.vi_ui && g.panel==.Market && row.item==.None else Market_Supply_Offer{},g.vi_ui)
+            market_supply_offer(g) if g.vi_ui && g.panel==.Market && row.item==.None else Market_Supply_Offer{},
+            g.vi_ui,trade_row_icon_item(g.panel,row.item))
     }
     if m.count==0 {
         empty:cstring="No produce to sell. Harvest something first."
