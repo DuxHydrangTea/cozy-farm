@@ -178,7 +178,7 @@ test_town_details_native :: proc(s:^Session) {
     encoded,status:=save_payload(&s.game)
     defer if encoded!=nil {delete(encoded)}
     reopened:=Session{game=new_game()}
-    test_require(status==.OK && SAVE_VERSION==5 && save_apply(&reopened.game,encoded)==.OK &&
+    test_require(status==.OK && SAVE_VERSION==6 && save_apply(&reopened.game,encoded)==.OK &&
         reopened.journey.count==0 && reopened.game.animals==s.game.animals &&
         !strings.contains(string(encoded),"Animal_Rehomed") && !strings.contains(string(encoded),"Animal_Arrived"),
         "V5 round-trip retains actual roster state but does not serialize journal notes")

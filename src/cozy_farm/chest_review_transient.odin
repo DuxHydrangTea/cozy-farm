@@ -45,7 +45,7 @@ test_chest_review_transient :: proc() {
     defer delete(payload)
     test_require(accepted && g.quests.records[0][0].status == .Active && quest_due_reserve(&g).ready == 1 &&
         order.item == .Wheat && order.amount == 4 && order_offer(&g).status == .Ready &&
-        receipt.kind == .Sell && status == .OK, "chest review fixture has real ready neighbor/Courier orders, a prior receipt, and V5 bytes")
+        receipt.kind == .Sell && status == .OK, "chest review fixture has real ready neighbor/Courier orders, a prior receipt, and V6 bytes")
 
     small := chest_units(&s, .Wheat)
     impact := chest_transfer_impact(&s.game, .Wheat, small, true)
@@ -96,12 +96,12 @@ test_chest_review_transient :: proc() {
     fresh := Session{game = new_game()}
     test_require(save_apply(&fresh.game, payload) == .OK && fresh.chest_review == {} &&
         fresh.game.quests == g.quests && chest_review_payload_same(&fresh.game, payload),
-        "V5 round-trip while a review is armed cannot replay transient transfer permission")
-    forged, owned := strings.replace_all(string(payload), "\"version\": 5", "\"version\": 5, \"chest_review\": {}")
+        "V6 round-trip while a review is armed cannot replay transient transfer permission")
+    forged, owned := strings.replace_all(string(payload), "\"version\": 6", "\"version\": 6, \"chest_review\": {}")
     defer if owned { delete(forged) }
     test_require(owned && save_apply(&fresh.game, transmute([]byte)forged) == .Invalid &&
         chest_review_payload_same(&fresh.game, payload),
-        "invalid V5 with a forged review field cannot change a freshly loaded game")
+        "invalid V6 with a forged review field cannot change a freshly loaded game")
 
     authorized := chest_review_request(&s, .Wheat, large)
     test_require(authorized && s.chest_review == {} &&

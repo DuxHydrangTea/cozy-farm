@@ -62,7 +62,7 @@ test_festival_visit_model :: proc() {
     point,_,ok:=quest_waypoint_target(g)
     destination,goal:=quest_landmark(g,.Plaza)
     fresh:=new_game()
-    test_require(state==.OK && state_after==.OK && string(snapshot)==string(after) && SAVE_VERSION==5 &&
+    test_require(state==.OK && state_after==.OK && string(snapshot)==string(after) && SAVE_VERSION==6 &&
         save_apply(&fresh,after)==.OK && fresh.guide.pin==.None && ok && point==GATE_FARM &&
         destination==.Town && goal==FESTIVAL_PLAZA_POINT && walk_route_open(.Town,goal),
         "Plaza pin uses the Farm gate then the reachable ground; adding its runtime ordinal changes no V5 bytes")

@@ -22,8 +22,8 @@ test_save_migration :: proc() {
     g.inv[.Snow_Turnip_Seed] = 3; g.inv[.Sunflower] = 2; g.inv[.Moon_Plum] = 1
     g.inv[.Berry_Tart] = 2
     g.plots[35] = {.Moon_Plum, 0.8, true}
-    test_require(save_progress_guarded(&g, MIGRATION_PATH, &token) == .OK, "deliberate guarded V1 save writes V5")
-    test_require(read_same_save_health(MIGRATION_PATH + ".bak", fixture), "first V5 rotation keeps the untouched V1 bytes")
+    test_require(save_progress_guarded(&g, MIGRATION_PATH, &token) == .OK, "deliberate guarded V1 save writes V6")
+    test_require(read_same_save_health(MIGRATION_PATH + ".bak", fixture), "first V6 rotation keeps the untouched V1 bytes")
     test_require(load_backup(&g, MIGRATION_PATH) == .OK && g.coins == 303 && g.inv[.Moon_Plum] == 0 && new_goods_empty(&g), "V1 backup remains independently readable")
     fmt.println("QA_TEST_PASS")
 }
@@ -49,7 +49,7 @@ new_goods_empty :: proc(g: ^Game) -> bool {
 
 test_save_migration_read :: proc() {
     g := new_game()
-    test_require(load_game(&g, MIGRATION_PATH) == .OK, "fresh process loads V5 upgraded from V1")
+    test_require(load_game(&g, MIGRATION_PATH) == .OK, "fresh process loads V6 upgraded from V1")
     test_require(g.day == 3 && g.coins == 303 && g.level == 4 && g.inv[.Egg] == 11, "ordinary progress preserved through rewrite")
     test_require(g.inv[.Snow_Turnip_Seed] == 3 && g.inv[.Sunflower] == 2 && g.inv[.Moon_Plum] == 1, "fresh process reads three rare inventory entries")
     test_require(g.plots[35].crop == .Moon_Plum && g.plots[35].fertilized && g.plots[35].growth == 0.8 && g.inv[.Berry_Tart] == 2, "rare crop stage, fertilizer and V3 dish restored")
@@ -71,10 +71,10 @@ test_save_migration_v2 :: proc() {
     test_save_migration_v2_forgery(fixture)
     g.inv[.Berry_Tart] = 7; g.inv[.Sunflower_Crunch] = 8; g.inv[.Moon_Preserve] = 9
     g.inv[.Moon_Plum] = 3
-    test_require(save_progress_guarded(&g, MIGRATION_V2_PATH, &token) == .OK, "deliberate guarded save writes V5 with all new goods")
+    test_require(save_progress_guarded(&g, MIGRATION_V2_PATH, &token) == .OK, "deliberate guarded save writes V6 with all new goods")
     health = inspect_save_health(MIGRATION_V2_PATH, token)
-    test_require(health.primary == .Valid_V5 && health.backup == .Valid_V2 && !health.conflict, "health distinguishes the V5 primary from its V2 backup")
-    test_require(read_same_save_health(MIGRATION_V2_PATH + ".bak", fixture), "first V5 rotation keeps the untouched V2 bytes")
+    test_require(health.primary == .Valid_V6 && health.backup == .Valid_V2 && !health.conflict, "health distinguishes the V6 primary from its V2 backup")
+    test_require(read_same_save_health(MIGRATION_V2_PATH + ".bak", fixture), "first V6 rotation keeps the untouched V2 bytes")
     test_require(load_backup(&g, MIGRATION_V2_PATH) == .OK && g.coins == 303 && g.inv[.Egg] == 11 && new_goods_empty(&g), "V2 backup remains independently readable")
     fmt.println("QA_TEST_PASS")
 }
@@ -97,8 +97,8 @@ test_save_migration_v2_forgery :: proc(fixture: []byte) {
 test_save_migration_v2_read :: proc() {
     g := new_game()
     token: Progress_Stamp
-    test_require(load_progress_guarded(&g, MIGRATION_V2_PATH, &token) == .OK, "fresh process loads V5 upgraded from V2")
-    test_require(inspect_save_health(MIGRATION_V2_PATH, token).primary == .Valid_V5, "fresh process verifies V5 primary")
+    test_require(load_progress_guarded(&g, MIGRATION_V2_PATH, &token) == .OK, "fresh process loads V6 upgraded from V2")
+    test_require(inspect_save_health(MIGRATION_V2_PATH, token).primary == .Valid_V6, "fresh process verifies V6 primary")
     test_require(g.day == 3 && g.clock == 512 && g.coins == 303 && g.inv[.Egg] == 11 && g.inv[.Moon_Plum] == 3, "fresh process preserves legacy and rare values")
     test_require(g.inv[.Berry_Tart] == 7 && g.inv[.Sunflower_Crunch] == 8 && g.inv[.Moon_Preserve] == 9, "fresh process reads all three V3 goods")
     fmt.println("QA_TEST_PASS")
@@ -134,8 +134,8 @@ test_save_migration_v3 :: proc() {
     g.order_claim_day = g.day
     test_require(save_progress_guarded(&g, MIGRATION_V3_PATH, &token) == .OK, "explicit guarded save writes claimed order in V4")
     health = inspect_save_health(MIGRATION_V3_PATH, token)
-    test_require(health.primary == .Valid_V5 && health.backup == .Valid_V3 && health.comparable && !health.conflict, "V5 primary and untouched V3 backup are distinguished")
-    test_require(read_same_save_health(MIGRATION_V3_PATH + ".bak", fixture), "V5 rotation keeps the exact original V3 bytes")
+    test_require(health.primary == .Valid_V6 && health.backup == .Valid_V3 && health.comparable && !health.conflict, "V6 primary and untouched V3 backup are distinguished")
+    test_require(read_same_save_health(MIGRATION_V3_PATH + ".bak", fixture), "V6 rotation keeps the exact original V3 bytes")
     backup := g
     test_require(load_backup(&backup, MIGRATION_V3_PATH) == .OK && backup.order_claim_day == 0 && backup.inv[.Berry_Tart] == 7, "V3 backup remains loadable and not falsely claimed")
     test_v4_claim_rejections(&g)
@@ -153,21 +153,21 @@ test_v4_claim_rejections :: proc(g: ^Game) {
         forged, owned := strings.replace_all(string(payload), `"order_claim_day": 3`, replacement)
         defer if owned { delete(forged) }
         candidate := g^
-        test_require(owned && save_apply(&candidate, transmute([]byte)forged) == .Invalid && candidate.order_claim_day == 3, "V5 rejects a forged type or invalid claim range without mutation")
+        test_require(owned && save_apply(&candidate, transmute([]byte)forged) == .Invalid && candidate.order_claim_day == 3, "V6 rejects a forged type or invalid claim range without mutation")
     }
     absent, owned := strings.replace_all(string(payload), `"order_claim_day": 3,`, "")
     defer if owned { delete(absent) }
     candidate := g^
-    test_require(owned && save_apply(&candidate, transmute([]byte)absent) == .Invalid && candidate.order_claim_day == 3, "V5 requires its claim field")
+    test_require(owned && save_apply(&candidate, transmute([]byte)absent) == .Invalid && candidate.order_claim_day == 3, "V6 requires its claim field")
 }
 
 test_save_migration_v3_read :: proc() {
     g := new_game()
     token: Progress_Stamp
-    test_require(load_progress_guarded(&g, MIGRATION_V3_PATH, &token) == .OK, "fresh process loads V5 migrated from V3")
+    test_require(load_progress_guarded(&g, MIGRATION_V3_PATH, &token) == .OK, "fresh process loads V6 migrated from V3")
     test_require(g.day == 3 && g.order_claim_day == 3 && g.inv[.Berry_Tart] == 7 && g.inv[.Moon_Preserve] == 9, "fresh process remembers the claimed day and inventory")
     health := inspect_save_health(MIGRATION_V3_PATH, token)
-    test_require(health.primary == .Valid_V5 && health.backup == .Valid_V3 && !health.conflict, "fresh process sees stable V5 token and retained V3 backup")
+    test_require(health.primary == .Valid_V6 && health.backup == .Valid_V3 && !health.conflict, "fresh process sees stable V6 token and retained V3 backup")
     g.day += 1
     payload, status := save_payload(&g)
     defer delete(payload)
@@ -213,11 +213,11 @@ test_save_migration_v4 :: proc() {
 
     g.inv[.Egg] = INV_LIMIT; g.stash[.Egg] = STASH_ITEM_LIMIT
     g.stash[.Berry_Tart] = 4; g.stash[.Moon_Preserve] = 21
-    test_require(save_progress_guarded(&g, MIGRATION_V4_PATH, &token) == .OK, "explicit guarded V5 save accepts independent full bag and chest stacks")
+    test_require(save_progress_guarded(&g, MIGRATION_V4_PATH, &token) == .OK, "explicit guarded V6 save accepts independent full bag and chest stacks")
     health = inspect_save_health(MIGRATION_V4_PATH, token)
-    test_require(health.primary == .Valid_V5 && health.backup == .Valid_V4 && health.comparable && !health.conflict,
-                 "V5 primary and untouched V4 backup are distinguished")
-    test_require(read_same_save_health(MIGRATION_V4_PATH + ".bak", fixture), "V5 rotation keeps the exact original V4 bytes")
+    test_require(health.primary == .Valid_V6 && health.backup == .Valid_V4 && health.comparable && !health.conflict,
+                 "V6 primary and untouched V4 backup are distinguished")
+    test_require(read_same_save_health(MIGRATION_V4_PATH + ".bak", fixture), "V6 rotation keeps the exact original V4 bytes")
     backup := g
     test_require(load_backup(&backup, MIGRATION_V4_PATH) == .OK && backup.order_claim_day == 3 && migration_chest_is_empty(&backup),
                  "untouched V4 backup still loads with its claim and an empty chest")
@@ -228,7 +228,7 @@ test_save_migration_v4 :: proc() {
 
 test_v5_chest_schema :: proc(g: ^Game) {
     payload, status := save_read(MIGRATION_V4_PATH)
-    test_require(status == .OK, "read valid V5 fixture for strict chest checks")
+    test_require(status == .OK, "read valid V6 fixture for strict chest checks")
     defer delete(payload)
     rejected := [5]string{"-1", "1000", "4.0", "\"4\"", "null"}
     for v in rejected {
@@ -238,17 +238,17 @@ test_v5_chest_schema :: proc(g: ^Game) {
         defer if owned { delete(forged) }
         candidate := g^
         test_require(owned && save_apply(&candidate, transmute([]byte)forged) == .Invalid && candidate.stash[.Berry_Tart] == 4,
-                     "V5 rejects invalid chest type or amount without mutation")
+                     "V6 rejects invalid chest type or amount without mutation")
     }
     missing, owned := strings.replace_all(string(payload), `"Berry_Tart": 4,`, "")
     defer if owned { delete(missing) }
     candidate := g^
     test_require(owned && save_apply(&candidate, transmute([]byte)missing) == .Invalid && candidate.stash[.Berry_Tart] == 4,
-                 "V5 requires every chest inventory key")
+                 "V6 requires every chest inventory key")
     unknown, owns_unknown := strings.replace_all(string(payload), `"Berry_Tart": 4`, `"Unknown_Chest_Good": 4`)
     defer if owns_unknown { delete(unknown) }
     test_require(owns_unknown && save_apply(&candidate, transmute([]byte)unknown) == .Invalid,
-                 "V5 rejects an unknown chest key even when field count matches")
+                 "V6 rejects an unknown chest key even when field count matches")
 }
 
 test_v5_named_chest_write :: proc(source: ^Game) {
@@ -272,12 +272,12 @@ test_v5_named_chest_write :: proc(source: ^Game) {
 test_save_migration_v4_read :: proc() {
     g := new_game()
     token: Progress_Stamp
-    test_require(load_progress_guarded(&g, MIGRATION_V4_PATH, &token) == .OK, "fresh process loads V5 migrated from V4")
+    test_require(load_progress_guarded(&g, MIGRATION_V4_PATH, &token) == .OK, "fresh process loads V6 migrated from V4")
     test_require(g.day == 3 && g.order_claim_day == 3 && g.inv[.Egg] == INV_LIMIT && g.stash[.Egg] == STASH_ITEM_LIMIT &&
                  g.stash[.Berry_Tart] == 4 && g.stash[.Moon_Preserve] == 21 && g.stash[.None] == 0,
                  "fresh process preserves independent chest, bag and order claim")
     health := inspect_save_health(MIGRATION_V4_PATH, token)
-    test_require(health.primary == .Valid_V5 && health.backup == .Valid_V4 && !health.conflict, "fresh process has stable V5 token and retained V4 backup")
+    test_require(health.primary == .Valid_V6 && health.backup == .Valid_V4 && !health.conflict, "fresh process has stable V6 token and retained V4 backup")
     named := new_game()
     named.save_profile = "r20-chest"
     primary := named_save_path(MIGRATION_V4_PROFILES, named.save_profile)

@@ -48,7 +48,7 @@ class DiagnosticFixtureTest(unittest.TestCase):
 
     def mock_persistence(self, unexpected=None):
         seen = []
-        fixture = b'{"version":5,"farm":{"day":3,"clock":512,"coins":303}}'
+        fixture = b'{"version":6,"farm":{"day":3,"clock":512,"coins":303,"market_supply_day":0}}'
 
         def run(argv, work, log, _timeout):
             self.marker("persistence")
@@ -65,7 +65,7 @@ class DiagnosticFixtureTest(unittest.TestCase):
             return "PASS synthetic step\nQA_TEST_PASS\n", .01
         return run, seen, fixture
 
-    def test_persistence_checks_generated_v5_and_unchanged_fresh_read(self):
+    def test_persistence_checks_generated_v6_and_unchanged_fresh_read(self):
         run, seen, fixture = self.mock_persistence()
         with patch.object(qa, "run_logged", side_effect=run):
             result = qa.persistence_case(Path("candidate.exe"), self.work, 1)

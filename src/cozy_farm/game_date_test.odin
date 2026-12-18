@@ -35,7 +35,7 @@ test_final_day_legacy_order :: proc() {
     defer if raw!=nil {delete(raw)}
     loaded:=new_game()
     test_require(status==.OK && save_apply(&loaded,raw)==.OK && loaded.quests==g.quests &&
-        loaded.day==LAST_PLAYABLE_DAY && SAVE_VERSION==5,
+        loaded.day==LAST_PLAYABLE_DAY && SAVE_VERSION==6,
         "A legacy V5 final-day order with an over-cap deadline still loads verbatim")
     p:=quest_daily_plan(&loaded)
     pin,line:=quest_journal_guide(&loaded)

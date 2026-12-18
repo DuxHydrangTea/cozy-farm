@@ -3,7 +3,7 @@ package cozy_farm_runtime
 import "core:encoding/json"
 import "core:fmt"
 
-Save_Health_Status :: enum { Missing, Valid_V1, Valid_V2, Malformed, Unsupported, Unavailable, Valid_V3, Valid_V4, Valid_V5 }
+Save_Health_Status :: enum { Missing, Valid_V1, Valid_V2, Malformed, Unsupported, Unavailable, Valid_V3, Valid_V4, Valid_V5, Valid_V6 }
 
 Save_Health_Summary :: struct {
     primary, backup: Save_Health_Status,
@@ -46,7 +46,7 @@ combine_save_health :: proc(primary, backup: Save_Health_Entry, expected: Progre
 }
 
 save_health_usable :: proc(status: Save_Health_Status) -> bool {
-    return status == .Valid_V1 || status == .Valid_V2 || status == .Valid_V3 || status == .Valid_V4 || status == .Valid_V5
+    return status == .Valid_V1 || status == .Valid_V2 || status == .Valid_V3 || status == .Valid_V4 || status == .Valid_V5 || status == .Valid_V6
 }
 
 inspect_save_entry :: proc(path: string) -> Save_Health_Entry {
@@ -94,6 +94,7 @@ inspect_valid_save_version :: proc(payload: []byte) -> Save_Health_Status {
     case 3: return .Valid_V3
     case 4: return .Valid_V4
     case 5: return .Valid_V5
+    case 6: return .Valid_V6
     }
     return .Unsupported
 }

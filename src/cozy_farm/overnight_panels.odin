@@ -154,6 +154,7 @@ save_health_label :: proc(status:Save_Health_Status)->cstring {
     case .Valid_V3: return "Readable V3"
     case .Valid_V4: return "Readable V4"
     case .Valid_V5: return "Readable V5"
+    case .Valid_V6: return "Readable V6"
     case .Malformed: return "Unreadable / malformed"
     case .Unsupported: return "Newer or unsupported format"
     case .Unavailable: return "Could not inspect"
@@ -216,6 +217,7 @@ save_health_vi_label :: proc(status: Save_Health_Status) -> string {
     case .Valid_V3: return "Đọc được V3"
     case .Valid_V4: return "Đọc được V4"
     case .Valid_V5: return "Đọc được V5"
+    case .Valid_V6: return "Đọc được V6"
     case .Malformed: return "Dữ liệu không hợp lệ"
     case .Unsupported: return "Định dạng chưa được hỗ trợ"
     case .Unavailable: return "Không kiểm tra được"
@@ -257,7 +259,7 @@ save_health_vi_fits :: proc(text: string, size: i32) -> bool {
 }
 
 test_locale_save_health :: proc() {
-    versions := [5]Save_Health_Status{.Valid_V1, .Valid_V2, .Valid_V3, .Valid_V4, .Valid_V5}
+    versions := [6]Save_Health_Status{.Valid_V1, .Valid_V2, .Valid_V3, .Valid_V4, .Valid_V5, .Valid_V6}
     for status, i in versions {
         version := fmt.tprintf("V%d", i+1)
         loc := save_health_vi_copy({primary = status, backup = status}, true, false)

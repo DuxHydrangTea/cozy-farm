@@ -27,7 +27,7 @@ matrix_save_order_chest :: proc() -> bool {
 
     bytes, status := save_payload(&origin)
     defer delete(bytes)
-    if status != .OK || !strings.contains(string(bytes), `"version": 5`) { return false }
+    if status != .OK || !strings.contains(string(bytes), `"version": 6`) { return false }
     other := new_game()
     other.save_profile = "matrix-greenhouse"
     other.stash[.Berry_Tart] = 99

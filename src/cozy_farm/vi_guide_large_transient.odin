@@ -89,13 +89,13 @@ test_vi_guide_large_transient :: proc() {
     test_require(save_apply(&fresh.game, before) == .OK && !fresh.vi_large && fresh.vi_page == 0 && fresh.vi_chunk == 0 &&
         fresh.game.quests == g.quests && fresh.game.inv == g.inv && fresh.game.stash == g.stash &&
         vi_guide_large_payload_same(&fresh.game, before),
-        "fresh V5 restores progress and quest records, but not reader size, topic, or sub-page")
-    forged, owned := strings.replace_all(string(before), "\"version\": 5",
-        "\"version\": 5, \"vi_large\": true, \"vi_chunk\": 3")
+        "fresh V6 restores progress and quest records, but not reader size, topic, or sub-page")
+    forged, owned := strings.replace_all(string(before), "\"version\": 6",
+        "\"version\": 6, \"vi_large\": true, \"vi_chunk\": 3")
     defer if owned { delete(forged) }
     test_require(owned && save_apply(&fresh.game, transmute([]byte)forged) == .Invalid &&
         vi_guide_large_payload_same(&fresh.game, before),
-        "strict V5 rejects a forged large-reader field, atomically preserving progress")
+        "strict V6 rejects a forged large-reader field, atomically preserving progress")
 }
 
 vi_guide_large_transient_unchanged :: proc(s, original: ^Session, expected: []byte) -> bool {

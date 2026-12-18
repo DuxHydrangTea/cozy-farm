@@ -76,7 +76,7 @@ test_rehome_full_to_honey :: proc() {
     raw,status_save:=save_payload(&g);defer if raw!=nil {delete(raw)}
     fresh:=new_game()
     test_require(g.inv[.Wheat]==0 && g.inv[.Honey]==1 && g.inv[.Fertilizer]==1 &&
-        status_save==.OK && save_apply(&fresh,raw)==.OK && SAVE_VERSION==5 &&
+        status_save==.OK && save_apply(&fresh,raw)==.OK && SAVE_VERSION==6 &&
         fresh.animals==g.animals && fresh.inv==g.inv && !strings.contains(string(raw),"roster_revision"),
         "A full-farm rehome can genuinely produce honey and round-trip through unchanged V5 data")
     test_last_slot_notice()

@@ -58,7 +58,7 @@ test_journal_summary_transient :: proc() {
     test_require(accepted && status == .OK && receipt.kind == .Sell && receipt.count == 2 &&
         s.game.coins == g.coins+receipt.total && s.game.inv[.Wheat] == 10 &&
         s.journey.truncated && s.journey.head == 11 && s.journey.count == len(s.journey.rows),
-        "Daybook fixture uses a wrapped recent journal, real sale receipt, and valid V5 bytes")
+        "Daybook fixture uses a wrapped recent journal, real sale receipt, and valid V6 bytes")
 
     other := s
     other.game.panel = .Inventory
@@ -116,13 +116,13 @@ test_journal_summary_transient :: proc() {
         fresh.game.panel == .None && fresh.game.coins == g.coins+receipt.total &&
         fresh.game.inv == s.game.inv && fresh.game.stash == g.stash &&
         journal_summary_payload_same(&fresh.game, before),
-        "fresh V5 restores sale proceeds and actual progress but not a visit's journal or selection")
-    forged, owned := strings.replace_all(string(before), "\"version\": 5",
-        "\"version\": 5, \"journal_yesterday\": true, \"journey\": {}")
+        "fresh V6 restores sale proceeds and actual progress but not a visit's journal or selection")
+    forged, owned := strings.replace_all(string(before), "\"version\": 6",
+        "\"version\": 6, \"journal_yesterday\": true, \"journey\": {}")
     defer if owned { delete(forged) }
     test_require(owned && save_apply(&fresh.game, transmute([]byte)forged) == .Invalid &&
         journal_summary_payload_same(&fresh.game, before),
-        "strict V5 rejects forged journal UI state without changing the destination")
+        "strict V6 rejects forged journal UI state without changing the destination")
 }
 
 journal_summary_transient_unchanged :: proc(s, origin: ^Session, market: Trade_View, expected: []byte) -> bool {

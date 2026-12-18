@@ -15,7 +15,7 @@ save_review_copy :: proc(h:Save_Health_Summary,demo:bool)->(top,bottom:cstring) 
         case .Malformed: top="Primary data is invalid; no farm details are shown."
         case .Unsupported: top="Primary version is unsupported; no farm details are shown."
         case .Unavailable: top="The primary could not be inspected."
-        case .Valid_V1,.Valid_V2,.Valid_V3,.Valid_V4,.Valid_V5: top=""
+        case .Valid_V1,.Valid_V2,.Valid_V3,.Valid_V4,.Valid_V5,.Valid_V6: top=""
         }
     }
 
@@ -27,7 +27,7 @@ save_review_copy :: proc(h:Save_Health_Summary,demo:bool)->(top,bottom:cstring) 
     case .Malformed: bottom="Backup data is invalid; no details or restore offer."
     case .Unsupported: bottom="Backup version is unsupported; no details or restore offer."
     case .Unavailable: bottom="The backup could not be inspected; no restore offer."
-    case .Valid_V1,.Valid_V2,.Valid_V3,.Valid_V4,.Valid_V5:
+    case .Valid_V1,.Valid_V2,.Valid_V3,.Valid_V4,.Valid_V5,.Valid_V6:
         bottom="The backup is readable, but a restore is not offered."
     }
     return
