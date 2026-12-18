@@ -31,10 +31,7 @@ breakfast_turn_in :: proc(g:^Game)->bool {
     return true
 }
 
-order_select_other :: proc(s:^Session) {
-    s.order_breakfast=!s.order_breakfast
-    s.order_armed=false
-}
+order_select_other :: proc(s:^Session) {order_step_selection(s,1)}
 
 breakfast_accept :: proc(s:^Session) {
     g:=&s.game
@@ -59,7 +56,14 @@ order_draw_switch :: proc(s:^Session,r:rl.Rectangle,paper,deep:rl.Color) {
     rl.DrawRectangleRounded(b,0.25,8,deep)
     en:="Left/Right or click: breakfast basket"
     vi:="Trái/phải hoặc bấm: giỏ bữa sáng"
-    if s.order_breakfast {
+    if s.game.level>=SPECIALTY_ORDER_LEVEL {
+        pick:=order_pick_index(s)
+        next:=(pick+1)%3
+        options_en:=[3]string{"crop","breakfast","specialty"}
+        options_vi:=[3]string{"nông sản","bữa sáng","đặc sản"}
+        en=fmt.tprintf("Offer %d/3 | Next: %s",pick+1,options_en[next])
+        vi=fmt.tprintf("Đơn %d/3 | Tiếp: %s",pick+1,options_vi[next])
+    } else if s.order_breakfast {
         en="Left/Right or click: daily crop"
         vi="Trái/phải hoặc bấm: đơn nông sản"
     }
