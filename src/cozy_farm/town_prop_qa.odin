@@ -3,11 +3,12 @@ package cozy_farm_runtime
 import "core:fmt"
 import rl "vendor:raylib"
 
-Town_Prop_Site :: enum {Stalls}
+Town_Prop_Site :: enum {Stalls,Fountain}
 
 town_prop_site_parse :: proc(raw:string)->(Town_Prop_Site,bool) {
     switch raw {
     case "stalls": return .Stalls,true
+    case "fountain": return .Fountain,true
     }
     return {},false
 }
@@ -15,6 +16,7 @@ town_prop_site_parse :: proc(raw:string)->(Town_Prop_Site,bool) {
 town_prop_test_open :: proc(site:Town_Prop_Site)->bool {
     switch site {
     case .Stalls: return town_stall_assets_open()
+    case .Fountain: return town_fountain_object_assets_open()
     }
     return false
 }
@@ -22,12 +24,14 @@ town_prop_test_open :: proc(site:Town_Prop_Site)->bool {
 town_prop_test_close :: proc(site:Town_Prop_Site) {
     switch site {
     case .Stalls: town_stall_assets_close()
+    case .Fountain: town_fountain_object_assets_close()
     }
 }
 
 town_prop_test_anchor :: proc(site:Town_Prop_Site)->rl.Vector2 {
     switch site {
     case .Stalls: return STALL_POS[0]
+    case .Fountain: return FOUNTAIN_POS
     }
     return {}
 }
@@ -36,6 +40,7 @@ town_prop_fixture_draw :: proc(site:Town_Prop_Site,g:^Game,camera:rl.Camera2D) {
     rl.BeginMode2D(camera)
     switch site {
     case .Stalls: town_stall_object(STALL_POS[0],0,g.high_contrast)
+    case .Fountain: art_town_plaza(FOUNTAIN_POS.x,FOUNTAIN_POS.y,0.2,g.high_contrast)
     }
     rl.EndMode2D()
 }
@@ -73,6 +78,11 @@ test_town_prop_art :: proc(o:Options) {
     g:=new_game();g.demo_mode=true;g.area=.Town;g.day=2;g.clock=DUSK
     before:=g
     site:=o.qa_town_prop
+    if site==.Fountain && o.qa_town_prop_expected {
+        _=terrain_ground_assets_open()
+        test_require(terrain_ground_texture(.Fountain_Stone).id!=0,"fountain QA holds the existing basin texture loaded before the first comparison")
+    }
+    defer {if site==.Fountain {terrain_ground_assets_close()}}
     reference:=town_prop_test_pixels(target,site,&g)
     g.high_contrast=true
     reference_hc:=town_prop_test_pixels(target,site,&g)
@@ -87,7 +97,8 @@ test_town_prop_art :: proc(o:Options) {
     test_require(g==before && qa_window_is_hidden(),"rendering local art changes no simulation or window focus")
     test_require((probe.all!=reference.all)==found && reference_hc==probe_hc,
         "normal sprite pixels change only when the asset loads; high contrast stays on original art")
+    if site==.Fountain {test_require(probe.border==reference.border,"the existing basin perimeter and plaza pixels are identical outside the central object")}
     test_require(town_prop_test_pixels(target,site,&g)==reference,"closing the atlas restores every fallback pixel")
-    fmt.printf("QA_TOWN_PROP=%v PRIVATE_FIXTURE=%v\\n",site,found)
+    fmt.printf("QA_TOWN_PROP=%v PRIVATE_FIXTURE=%v\n",site,found)
     fmt.println("QA_TEST_PASS")
 }

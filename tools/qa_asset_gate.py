@@ -69,9 +69,19 @@ REVIEWED_RUNTIME = {
        'assets/Buildings/Buildings/Unique_Buildings/Blacksmith_House/Blacksmith_House_Red.png'),
       ()),),
     # End reviewed Farm object sprite sites.
+    'src/cozy_farm/town_fountain_object.odin': (
+        ((
+            ('@atlas_type_declarations', '1'),
+            ('town_fountain_object_assets_close', 'd09e7909126bcbf47cb19c6c0d538d7e6344f722991c119635aaccf6ef2ea812'),
+            ('town_fountain_object_assets_open', 'e9a4c3b3c5ccd96fe3d184f9909d60a53379782230039ddf2c10a339380094ec'),
+            ('town_fountain_sprite', '78a89a8fdc6e2aea8dbbf3639a684283cffffefbb7e40f450a972476e6b7e14e'),
+        ), (
+            'assets/Outdoor decoration/Outdoor_Decor_Animations/Other_Animations/Fountain_Anim.png',
+        ), ()),
+    ),
     'src/cozy_farm/town_prop_qa.odin': (
         ((
-            ('test_town_prop_art', '8c1192f5f04006cc8b800b196d58d9405b37594f486b68d3d903efe1fcbda8d9'),
+            ('test_town_prop_art', '110c50ea9057868a7e4d1104b6a69824bebaa79e1d8bc53832f6664d00ed9f3e'),
             ('town_prop_test_pixels', '7f45bdda9061b959ce60a604dc1b5c1a65822b7a7da93a7fa1fef149fe1c389a'),
         ), (
         ), ('BeginTextureMode', 'EndTextureMode', 'LoadImageFromTexture', 'LoadRenderTexture', 'UnloadImage', 'UnloadRenderTexture')),
