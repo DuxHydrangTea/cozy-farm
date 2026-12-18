@@ -5,7 +5,7 @@ import "core:os"
 import "core:testing"
 import rl "vendor:raylib"
 
-Farm_Structure_Art :: enum {House,Workshop,Chest,Coop,Barn,Hive,Sheep_Shelter}
+Farm_Structure_Art :: enum {House,Workshop,Chest,Coop,Barn,Hive,Sheep_Shelter,Chimney_Smoke}
 Farm_Structure_Sprite :: struct {
     path:cstring,
     width,height:i32,
@@ -29,6 +29,8 @@ Farm_Structure_Sprite :: struct {
         {3,1,11,14},{5.5,14},2.8,-11},
     .Sheep_Shelter={"assets/Buildings/Buildings/Unique_Buildings/Shed/Shed_Green_Blue.png",96,112,
         {13,6,70,93},{35,93},1,-8},
+    .Chimney_Smoke={"assets/Buildings/House_Decor/Chimney_smoke_Anim.png",160,32,
+        {0,0,32,32},{16,20},0.9,0},
 }
 @(private) farm_structure_atlases:[Farm_Structure_Art]Character_Atlas
 
@@ -57,13 +59,15 @@ farm_structure_bounds :: proc(kind:Farm_Structure_Art,p:rl.Vector2)->rl.Rectangl
             s.source.width*s.scale,s.source.height*s.scale}
 }
 
-farm_structure_draw :: proc(kind:Farm_Structure_Art,p:rl.Vector2,contrast:bool,view:Draw_View)->bool {
+farm_structure_draw :: proc(kind:Farm_Structure_Art,p:rl.Vector2,contrast:bool,view:Draw_View,frame:=i32(0))->bool {
     atlas:=&farm_structure_atlases[kind]
     if contrast || atlas.texture.id==0 {return false}
     s:=FARM_STRUCTURE_ART[kind]
     r:=farm_structure_bounds(kind,p)
     if !draw_view_hits(view,r.x,r.y,r.x+r.width,r.y+r.height) {return true}
-    return character_atlas_draw(atlas,s.source,p+{0,s.y_offset},s.scale,anchor=s.foot)
+    frame_source:=s.source
+    if kind==.Chimney_Smoke {frame_source.x+=f32(clamp(frame,0,4))*frame_source.width}
+    return character_atlas_draw(atlas,frame_source,p+{0,s.y_offset},s.scale,anchor=s.foot)
 }
 
 farm_structure_frame_valid :: proc(s:Farm_Structure_Sprite)->bool {
@@ -82,6 +86,7 @@ farm_structure_art_headless_test :: proc(t:^testing.T) {
     test_farm_barn_sprite_access(t)
     test_farm_hive_sprite_access(t)
     test_sheep_shelter_access(t)
+    test_farmhouse_chimney_smoke(t)
     p:=BED_POS
     r:=farm_structure_bounds(.House,p)
     testing.expect(t,r.x>=p.x-40 && r.x+r.width<=p.x+40 &&

@@ -35,11 +35,11 @@ draw_view_hits :: proc(v:Draw_View,left,top,right,bottom:f32)->bool {
         left<=v.right+DRAW_VIEW_GUARD && top<=v.bottom+DRAW_VIEW_GUARD
 }
 
-scenery_view_test_draw :: proc(g:^Game,cam:rl.Camera2D,path:cstring,full:bool,elapsed:f32) {
+scenery_view_test_draw :: proc(g:^Game,cam:rl.Camera2D,path:cstring,full:bool,elapsed:f32,clean:=true) {
     for _ in 0..<8 {
         rl.BeginDrawing()
         rl.ClearBackground({43,58,46,255})
-        render_world(g,cam,elapsed,clean=true,full_view=full)
+        render_world(g,cam,elapsed,clean=clean,full_view=full,precision=true)
         rl.EndDrawing()
     }
     qa_write_png(path)
@@ -80,6 +80,11 @@ test_scenery_view_ui :: proc(o:Options) {
         scenery_view_test_draw(&g,cam,"qa-view-sheep-shelter-cull.png",false,2.40)
         test_require(scenery_png_equal("qa-view-sheep-shelter-full.png","qa-view-sheep-shelter-cull.png"),
             "Farm sheep shelter culling is pixel exact")
+        g.clock=DUSK;g.player=BED_POS+{0,-45};cam.target=g.player;cam.zoom=2.45
+        scenery_view_test_draw(&g,cam,"qa-view-chimney-full.png",true,0,clean=false)
+        scenery_view_test_draw(&g,cam,"qa-view-chimney-cull.png",false,0,clean=false)
+        test_require(scenery_png_equal("qa-view-chimney-full.png","qa-view-chimney-cull.png"),
+            "Reduced-motion farmhouse smoke has exact full and culled pixels")
     }
     g.area=.Town;g.day=7;g.clock=235;g.player={730,461};cam.target=g.player;cam.zoom=1.65
     scenery_view_test_draw(&g,cam,"qa-view-town-full.png",true,3.15)

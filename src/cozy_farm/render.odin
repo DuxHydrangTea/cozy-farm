@@ -496,6 +496,7 @@ art_farm_scene :: proc(g: ^Game, t: f32, view:Draw_View={},clean:=false) {
         scenery_farmhouse(BED_POS)
     } else {
         farm_world_sign(.Farmhouse,BED_POS.x,BED_POS.y+5,g.vi_ui,g.high_contrast)
+        farmhouse_chimney_draw(g,t,view,clean)
     }
     if !farm_structure_draw(.Workshop,PROCESS_POS,g.high_contrast,view) {
         art_mill(PROCESS_POS.x,PROCESS_POS.y,art_umber,nil)
