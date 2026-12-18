@@ -180,6 +180,11 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
     defer {frame_pointer_guard=old_pointer_guard}
     if launch_window_notice_input(&s.launch_notice,g.vi_ui) {return}
     if s.studio.active {s.practice.offer={};s.practice.offer_pointer=0;studio_step(s,dt);return}
+    if g.panel==.Pause && s.commit_ui.notices_open {
+        if rl.IsKeyPressed(.F11) {_=capture_window_toggle(s);s.commit_ui.pointer=0;return}
+        recent_notices_input(s,viewport_changed)
+        return
+    }
     if g.panel==.Practice {
         // Stay modal: unrelated shortcuts cannot steal a pending lesson confirmation.
         if rl.IsKeyPressed(.F11) {

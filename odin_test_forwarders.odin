@@ -116,6 +116,9 @@ profile_picker_page_navigation_test :: proc(t:^testing.T) {game.profile_picker_p
 profile_picker_slug_feedback_test :: proc(t:^testing.T) {game.profile_picker_slug_feedback_test(t)}
 
 @(test)
+recent_notice_history_test :: proc(t:^testing.T) {game.recent_notice_history_test(t)}
+
+@(test)
 replay_view_matrix_headless_test :: proc(t:^testing.T) {game.replay_view_matrix_headless_test(t)}
 
 @(test)
