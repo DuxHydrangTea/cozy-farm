@@ -117,8 +117,10 @@ care_rehome_update :: proc(s:^Session,viewport_changed:bool) {
         if !rl.CheckCollisionPointRec(point,button) {return}
     } else if !ui_accept() {return}
     if m.consent.armed {
+        species:=m.consent.species
         m.feedback=animal_rehome_confirm(g,&m.consent)
         if m.feedback==.Done {
+            log_stock_rehoming(s,species)
             tell(g,care_rehome_status_copy(.Done,g.vi_ui))
             m.focus=clamp(m.focus,0,max(0,roster.count-2))
         }

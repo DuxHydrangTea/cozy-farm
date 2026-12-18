@@ -266,20 +266,33 @@ profile_picker_frame_admission :: proc(was_focused,focused:bool,painted,current:
     return true,painted==current && current[0]>0 && current[1]>0
 }
 
-run_profile_picker :: proc(o:^Options)->(string,Launch_Language,bool) {
+run_profile_picker :: proc(o:^Options,failed:^bool=nil)->(string,Launch_Language,bool) {
     pad_enabled=!o.no_gamepad
+    if failed!=nil {failed^=false}
     notice:=init_screen(o^)
+    if !rl.IsWindowReady() {
+        if failed!=nil {failed^=true}
+        launch_graphics_unavailable(o.language)
+        return "",o.language,false
+    }
     defer rl.CloseWindow()
+    if !launch_wait_drawable() {
+        if failed!=nil {failed^=true}
+        launch_graphics_unavailable(o.language)
+        return "",o.language,false
+    }
     s:=Profile_Picker{catalog=profile_catalog_read(),vi_ui=launch_language_vietnamese(o.language,false),launch_notice=notice}
     launch_window_notice_log(notice,s.vi_ui)
     was_focused:=false
     painted:[2]i32
     for !rl.WindowShouldClose() && !s.closed && !s.accepted {
-        focused:=rl.IsWindowFocused() && !rl.IsWindowMinimized()
-        current:=[2]i32{rl.GetScreenWidth(),rl.GetScreenHeight()}
+        v:=capture_current_viewport()
+        drawable:=frame_viewport_drawable(v,rl.IsWindowMinimized())
+        focused:=drawable && rl.IsWindowFocused()
+        current:=[2]i32{v.w,v.h}
         admitted,absolute_pointer:=profile_picker_frame_admission(was_focused,focused,painted,current)
         if admitted {profile_picker_step(&s,absolute_pointer)}
-        if !rl.IsWindowMinimized() {profile_picker_draw(&s)}
+        if drawable {profile_picker_draw(&s)}
         else {rl.PollInputEvents();rl.WaitTime(FRAME_PACER_IDLE_PERIOD)}
         was_focused=focused
         painted=current if focused else [2]i32{}

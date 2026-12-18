@@ -943,7 +943,7 @@ quest_map_route :: proc(g: ^Game, views: [2]rl.Rectangle) {
     }
 }
 
-quest_draw_map :: proc(g: ^Game, r: rl.Rectangle) {
+quest_draw_map :: proc(g: ^Game, r: rl.Rectangle, temporary:=Farm_Chore_Marker{}) {
     views := quest_map_views(r)
     for view, i in views {
         if int(g.area) == i do rl.DrawRectangleRounded({view.x-2,view.y-2,view.width+4,view.height+4},0.18,7,Q_GOLD)
@@ -954,7 +954,7 @@ quest_draw_map :: proc(g: ^Game, r: rl.Rectangle) {
     farm,town := views[0],views[1]
     locale_ui_text(g.vi_ui,"FARM","NÔNG TRẠI",i32(farm.x)+11,i32(farm.y)+(6 if g.vi_ui else 10),15,Q_INK)
     locale_ui_text(g.vi_ui,"SHOP TOWN","PHỐ CHỢ",i32(town.x)+11,i32(town.y)+(6 if g.vi_ui else 10),15,Q_INK)
-    map_view_marks(g,views)
+    map_view_marks(g,views,temporary)
 }
 
 quest_forecast_line :: proc(buf: []byte, day: int, clock: f32) -> string {
@@ -993,12 +993,13 @@ quest_walk_guide_help :: proc(controller: bool) -> cstring {
         "Map: M. N toggles pin line in play. J: Pantry."
 }
 
-quest_draw_journal :: proc(g: ^Game, r: rl.Rectangle) {
+quest_draw_journal :: proc(g: ^Game, r: rl.Rectangle, temporary:=Farm_Chore_Marker{}) {
     plan := quest_daily_plan(g)
     map_journal_header_draw(g,r)
     map_legend_draw(g,r)
     map_toggle_help_draw(g,r,pad_hint_ready())
-    quest_draw_map(g,r)
+    quest_draw_map(g,r,temporary)
+    farm_chores_map_chrome(g,r,temporary)
     map_route_draw(g,r)
     for person, npc in QUEST_NPCS {
         w := (r.width-62)/2
@@ -1029,7 +1030,7 @@ quest_draw_journal :: proc(g: ^Game, r: rl.Rectangle) {
     locale_ui_text(g.vi_ui,en,vi,i32(r.x)+24,i32(r.y)+(488 if g.vi_ui else 494),14,Q_MUTED)
 }
 
-npc_panel_draw :: proc(g: ^Game) {
+npc_panel_draw :: proc(g: ^Game, temporary:=Farm_Chore_Marker{}) {
     if g.panel != .NPC && g.panel != .Map do return
     r := quest_panel_rect(g.panel == .Map)
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{43,58,46,125})
@@ -1038,7 +1039,7 @@ npc_panel_draw :: proc(g: ^Game) {
     if g.panel == .Map {
         if g.guide.show_roadmap {
             quest_draw_roadmap(g,r)
-            quest_button(quest_guide_tab_rect(r),"Map")
+            map_button(g,quest_guide_tab_rect(r),"Map","Bản đồ")
         } else if g.guide.show_help {
             if g.guide.show_profile_help {
                 quest_draw_profile_help(g,r)
@@ -1058,7 +1059,7 @@ npc_panel_draw :: proc(g: ^Game) {
             }
             quest_button(quest_guide_tab_rect(r),"Map")
         } else {
-            quest_draw_journal(g,r)
+            quest_draw_journal(g,r,temporary)
             map_button(g,quest_guide_tab_rect(r),"Help","Trợ giúp")
         }
         road_label: cstring = "R  Roadmap"
@@ -1772,12 +1773,14 @@ Quest_Milestone_Route :: struct {
     blend:Compost_Blend,
 }
 
-Quest_Milestone_Need :: struct {item: Item, required, owned, missing, held: int}
+Quest_Milestone_Need :: struct {item: Item, required, owned, missing, held, spendable, short, chest, seek:int}
+Quest_Milestone_Sale :: struct {unit,gain,remaining,bulk,single:int}
 Quest_Milestone :: struct {
     next_level, quote, coins_missing: int,
     title: cstring,
     needs: [3]Quest_Milestone_Need,
     route: Quest_Milestone_Route,
+    sale:Quest_Milestone_Sale,
 }
 
 quest_milestone_crop_route :: proc(g: ^Game, item: Item) -> Quest_Milestone_Route {
@@ -1888,8 +1891,9 @@ quest_milestone_surplus :: proc(g: ^Game, reserve: [Item]int, gap: int) -> (rout
     for item in Item {
         spare := g.inv[item]-reserve[item]
         quote := sell_price(g,item)
-        if spare<=0 || quote<=0 do continue
-        n := min(spare,(Q_COINS_MAX-g.coins)/quote,(gap+quote-1)/quote)
+        if spare<=0 || quote<=0 || gap<=0 do continue
+        limits:=trade_stock_limits(g,item,quote)
+        n := min(spare,limits.room,1+(gap-1)/quote)
         if n<=0 || n*quote<=best do continue
         best = n*quote
         route = {action=.Sell,pin=.Market,item=item,count=n}
@@ -1908,16 +1912,19 @@ quest_milestone :: proc(g: ^Game) -> (m: Quest_Milestone) {
     for material,i in u.materials {
         if material.item==.None do continue
         item := material.item
-        owned := g.inv[item]
-        m.needs[i] = {item,material.count,owned,max(0,material.count-owned),protected[item]}
-        reserve[item] += min(material.count,owned-protected[item])
+        owned,held := g.inv[item],protected[item]
+        spendable:=max(0,owned-held)
+        short:=max(0,material.count-spendable)
+        chest:=quest_roadmap_chest(g,item,short).count
+        m.needs[i] = {item=item,required=material.count,owned=owned,missing=max(0,material.count-owned),
+            held=held,spendable=spendable,short=short,chest=chest,seek=short-chest}
+        reserve[item] += min(material.count,spendable)
     }
     all_ready := true
     for need in m.needs {
-        if need.item==.None || need.owned-need.held>=need.required do continue
+        if need.item==.None || need.short==0 do continue
         all_ready=false
-        missing:=need.required-max(0,need.owned-need.held)
-        route := quest_milestone_source(g,need.item,reserve,false,missing)
+        route := quest_milestone_source(g,need.item,reserve,false,need.short)
         if quest_milestone_rank(route.action)<quest_milestone_rank(m.route.action) do m.route=route
     }
     if all_ready && m.coins_missing==0 {
@@ -1929,6 +1936,7 @@ quest_milestone :: proc(g: ^Game) -> (m: Quest_Milestone) {
         cash := quest_milestone_surplus(g,reserve,m.coins_missing)
         if cash.action!=.None do m.route=cash
     }
+    m.sale=quest_milestone_sale(g,m.route,m.coins_missing)
     return
 }
 
@@ -1942,88 +1950,8 @@ quest_pin_roadmap :: proc(g: ^Game, route: Quest_Milestone_Route) {
     g.guide.roadmap_pin = route
 }
 
-quest_roadmap_action_label :: proc(route: Quest_Milestone_Route) -> cstring {
-    switch route.action {
-    case .None: return "No viable source right now. Check stock or let the farm grow."
-    case .Upgrade: return "All materials and coins are ready. Visit the Tools stall."
-    case .Deliver: return "Finish the reserved order first. This upgrade can wait."
-    case .Harvest: return fmt.ctprintf("Harvest ripe %s for the upgrade.",item_name(route.item))
-    case .Plant: return fmt.ctprintf("Plant %s in an open plot.",item_name(route.supply))
-    case .Grow: return fmt.ctprintf("Check your growing %s when it ripens.",item_name(route.item))
-    case .Seeds: return fmt.ctprintf("Buy %s at the Seeds stall.",item_name(route.supply))
-    case .Collect: return fmt.ctprintf("Collect %s at the %s enclosure.",item_name(route.item),beast_name(route.beast))
-    case .Feed: return fmt.ctprintf("Equip spare %s before feeding %s.",item_name(route.supply),beast_name(route.beast))
-    case .Await_Pen: return fmt.ctprintf("Check the fed %s for %s after some daylight.",beast_name(route.beast),item_name(route.item))
-    case .Buy_Animal: return fmt.ctprintf("Buy a %s to produce %s.",beast_name(route.beast),item_name(route.item))
-    case .Kitchen: return fmt.ctprintf("Make %s in the Farm kitchen.",item_name(route.item))
-    case .Fetch_Ingredient: return fmt.ctprintf("Take %d %s from the farmhouse chest.",route.count,item_name(route.item))
-    case .Compost: return fmt.ctprintf("At the workshop, press K to make %d %s batch%s.",route.count,
-        compost_recipe(route.blend).title,"" if route.count==1 else "es")
-    case .Sell: return fmt.ctprintf("Sell %d spare %s at the Market.",route.count,item_name(route.item))
-    }
-    return nil
-}
-
 quest_roadmap_tab_rect :: proc(r: rl.Rectangle) -> rl.Rectangle {
     return {r.x+r.width-145,r.y+486,121,31}
-}
-
-quest_roadmap_draw_need :: proc(need: Quest_Milestone_Need, x,y,w: f32) {
-    if need.item==.None do return
-    fill := Q_READY if need.missing==0 && need.owned-need.held>=need.required else Q_PARCHMENT
-    rl.DrawRectangleRounded({x,y,w,47},0.21,6,fill)
-    quest_text(item_name(need.item),x+12,y+7,17,Q_INK)
-    if need.held>0 {
-        quest_textf(x+12,y+26,14,Q_MUTED,"%d/%d in bag | %d missing | %d held for orders",
-            need.owned,need.required,need.missing,need.held)
-    } else {
-        quest_textf(x+12,y+26,14,Q_MUTED,"%d/%d in bag | %d missing",need.owned,need.required,need.missing)
-    }
-}
-
-quest_draw_roadmap_levels :: proc(g: ^Game, r: rl.Rectangle, x,w: f32) {
-    quest_text("FARM MILESTONES",x+2,r.y+92,16,Q_MUTED)
-    pens := [4]cstring{"Duck pond","Dairy barn","Sheepfold","Apiary"}
-    for u,i in TRADE_UPGRADES {
-        level := i+1
-        y := r.y+115+f32(i)*49
-        fill := Q_PARCHMENT
-        if level<=g.level do fill=Q_READY
-        if level==g.level+1 do fill=Q_GOLD
-        rl.DrawRectangleRounded({x,y,w,43},0.21,6,fill)
-        quest_textf(x+11,y+6,15,Q_INK,"L%d  %s",level,u.title)
-        state:=land_plan_level_copy(level,g.level,g.vi_ui)
-        if g.vi_ui {
-            vi_draw(fmt.tprintf("%d ô | %s",plot_capacity(level),state),i32(x+11),i32(y+20),14,Q_INK)
-        } else {
-            quest_textf(x+11,y+24,14,Q_INK,"%d plots | %s | %s",plot_capacity(level),pens[i],state)
-        }
-    }
-}
-
-quest_draw_roadmap :: proc(g: ^Game, r: rl.Rectangle) {
-    m := quest_milestone(g)
-    quest_text("Farm roadmap",r.x+24,r.y+21,30,Q_INK)
-    quest_text("Expansion goals are separate from today's chores.",r.x+24,r.y+57,16,Q_MUTED)
-    x,w := r.x+24,(r.width-65)*0.51
-    right_x,right_w := x+w+17,r.width-w-65
-    quest_draw_roadmap_levels(g,r,right_x,right_w)
-    quest_draw_artisan_progress(g,r,right_x,right_w)
-    if m.next_level==0 {
-        quest_text("All four expansions are unlocked.",x,r.y+121,21,Q_DARK)
-        return
-    }
-    quest_text("NEXT LEVEL",x,r.y+92,16,Q_MUTED)
-    quest_textf(x,r.y+120,24,Q_INK,"L%d  %s",m.next_level,m.title)
-    quest_textf(x,r.y+158,16,Q_DARK,"%d of %d coins  |  %d missing",g.coins,m.quote,m.coins_missing)
-    for need,i in m.needs {
-        quest_roadmap_draw_need(need,x,r.y+201+f32(i)*53,w)
-    }
-    y := r.y+414
-    rl.DrawRectangleRounded({x,y,r.width-48,51},0.23,6,Q_DARK)
-    quest_text(quest_roadmap_action_label(m.route),x+13,y+17,16,Q_CREAM)
-    quest_button(quest_roadmap_route_rect(r),"Pin route",m.route.pin!=.None)
-    quest_text("Enter / A  Pin route    R / L3  Back    Esc / B  Close",x,r.y+492,15,Q_MUTED)
 }
 
 quest_roadmap_route_rect :: proc(r: rl.Rectangle) -> rl.Rectangle {
@@ -2165,16 +2093,21 @@ quest_artisan_button_rect :: proc(r: rl.Rectangle) -> rl.Rectangle {
 
 quest_draw_artisan_progress :: proc(g: ^Game, r: rl.Rectangle, x,w: f32) {
     progress := quest_artisan_progress(g)
-    quest_text("ARTISAN GOODS  |  J Pantry",x+2,r.y+321,14,Q_MUTED)
-    pin_label: cstring = "V  Pin kitchen"
-    if pad_hint_ready() do pin_label="RB  Pin kitchen"
-    quest_button(quest_artisan_button_rect(r),pin_label,progress.craftable!=.None)
+    pad:=pad_hint_ready()
+    pin:=quest_artisan_button_rect(r)
+    field_draft_text(g.vi_ui,"ARTISAN GOODS | J Pantry","MÓN CHẾ BIẾN | J Kho bếp",
+        x+2,r.y+321,pin.x-x-8,14,Q_MUTED)
+    map_button(g,pin,"RB Pin kitchen" if pad else "V Pin kitchen",
+        "RB Ghim bếp" if pad else "V Ghim bếp",progress.craftable!=.None)
     for row,i in progress.rows[:progress.count] {
         y := r.y+344+f32(i)*21
         fill := Q_READY if row.status==.Ready else Q_PARCHMENT
         rl.DrawRectangleRounded({x,y,w,19},0.42,5,fill)
-        quest_textf(x+7,y+3,14,Q_INK,"L%d  %s",row.recipe.level,item_name(row.recipe.output))
-        quest_text(quest_artisan_label(row),x+w-151,y+3,14,Q_DARK)
+        width:=w*0.64
+        field_draft_text(g.vi_ui,fmt.tprintf("L%d %s",row.recipe.level,item_name(row.recipe.output)),
+            fmt.tprintf("C%d %s",row.recipe.level,chest_vi_item(row.recipe.output)),x+7,y+3,width-13,14,Q_INK)
+        field_draft_text(g.vi_ui,string(quest_artisan_label(row)),roadmap_artisan_vi(row),
+            x+width,y+3,w-width-7,14,Q_DARK)
     }
 }
 

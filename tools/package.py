@@ -796,19 +796,41 @@ def clean_room_environment(work: Path) -> tuple[dict[str, str], tuple[Path, ...]
     return env, (roaming, local, temp)
 
 
+def clean_room_unpack(archive: Path, run: Path, hashes: dict[str, str]) -> tuple[Path, Path]:
+    require(archive.is_file() and not archive.is_symlink() and
+            0 < archive.stat().st_size <= sum(PORTABLE_LIMITS.values()) + 1024 * 1024,
+            "Clean-room ZIP is missing, redirected, or exceeds the portable archive budget")
+    with zipfile.ZipFile(archive, "r") as bundle:
+        require(bundle.namelist() == [NAME, DOC_NAME], "Clean-room ZIP contains nonportable content")
+        for member in bundle.infolist():
+            require(0 < member.file_size <= PORTABLE_LIMITS[member.filename],
+                    f"Clean-room member exceeds its uncompressed byte budget: {member.filename}")
+        work = Path(tempfile.mkdtemp(prefix="clean-room-", dir=run))
+        unpacked = work / "extracted"
+        unpacked.mkdir()
+        for member in bundle.infolist():
+            name = member.filename
+            stage = unpacked / (name + ".extracting")
+            found = hashlib.sha256()
+            remaining = member.file_size
+            with bundle.open(member, "r") as incoming, stage.open("xb") as written:
+                while remaining > 0:
+                    block = incoming.read(min(1024 * 1024, remaining))
+                    require(bool(block), f"Clean-room ZIP has a truncated member: {name}")
+                    found.update(block)
+                    written.write(block)
+                    remaining -= len(block)
+                require(not incoming.read(1), f"Clean-room ZIP member exceeded its declared length: {name}")
+            require(found.hexdigest() == hashes[name], f"Clean-room ZIP SHA mismatch for {name}")
+            stage.rename(unpacked / name)
+    return work, unpacked
+
+
 def clean_room_smoke(archive: Path, run: Path, executable_sha: str, readme_sha: str,
                      version: str, *, require_locale: bool = False) -> dict:
     """Run a Windows executable after extracting only the two verified ZIP members."""
-    work = Path(tempfile.mkdtemp(prefix="clean-room-", dir=run))
-    unpacked = work / "extracted"
-    unpacked.mkdir()
     hashes = {NAME: executable_sha, DOC_NAME: readme_sha}
-    with zipfile.ZipFile(archive, "r") as bundle:
-        require(bundle.namelist() == [NAME, DOC_NAME], "Clean-room ZIP contains nonportable content")
-        for name, expected in hashes.items():
-            extracted = bundle.read(name)
-            require(sha256(extracted) == expected, f"Clean-room ZIP SHA mismatch for {name}")
-            (unpacked / name).write_bytes(extracted)
+    work, unpacked = clean_room_unpack(archive, run, hashes)
     env, private = clean_room_environment(work)
     argv = str(unpacked / NAME)
     output = {}

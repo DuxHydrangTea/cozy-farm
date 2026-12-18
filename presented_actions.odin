@@ -2,7 +2,7 @@ package cozy_farm
 
 import rl "vendor:raylib"
 
-Presented_HUD :: struct {notice:rl.Rectangle,viewport:[2]i32,area:Area,day:int,known:bool}
+Presented_HUD :: struct {notice:rl.Rectangle,viewport:[2]i32,area:Area,day:int,known:bool,chore:rl.Rectangle}
 
 hud_active_notice_rect :: proc(g:^Game,w,h:f32)->rl.Rectangle {
     if photo_receipt_current(g) {
@@ -12,18 +12,28 @@ hud_active_notice_rect :: proc(g:^Game,w,h:f32)->rl.Rectangle {
     return hud_notice_geometry(g,w,h).rect
 }
 
-record_presented_hud :: proc(s:^Session)->Presented_HUD {
+record_presented_hud :: proc(s:^Session,chore:=rl.Rectangle{})->Presented_HUD {
     g:=&s.game
     if g.panel!=.None || s.focus_active || s.fade>0 || s.window_pause.blocked {return {}}
     w,h:=rl.GetScreenWidth(),rl.GetScreenHeight()
-    return {hud_active_notice_rect(g,f32(w),f32(h)),{w,h},g.area,g.day,true}
+    return {notice=hud_active_notice_rect(g,f32(w),f32(h)),viewport={w,h},area=g.area,day=g.day,known=true,chore=chore}
+}
+
+presented_hud_for_scene :: proc(s:^Session)->^Presented_HUD {
+    v:=&s.presented_hud
+    viewport:=[2]i32{rl.GetScreenWidth(),rl.GetScreenHeight()}
+    if v.known && v.area==s.game.area && v.day==s.game.day && v.viewport==viewport {return v}
+    return nil
 }
 
 presented_notice :: proc(s:^Session)->^rl.Rectangle {
-    v:=&s.presented_hud
-    viewport:=[2]i32{rl.GetScreenWidth(),rl.GetScreenHeight()}
-    if v.known && v.area==s.game.area && v.day==s.game.day && v.viewport==viewport {return &v.notice}
-    return nil
+    v:=presented_hud_for_scene(s)
+    return &v.notice if v!=nil else nil
+}
+
+presented_chore_hit :: proc(s:^Session,at:rl.Vector2)->bool {
+    v:=presented_hud_for_scene(s)
+    return v!=nil && v.chore.width>0 && rl.CheckCollisionPointRec(at,v.chore)
 }
 
 Farm_Pointer_Intent :: struct {
@@ -68,7 +78,9 @@ farm_pointer_intent :: proc(g:^Game,t:Target)->(plan:Farm_Pointer_Intent) {
 // than growth floats, steady progress never prevents an ordinary fresh click.
 prepare_farm_pointer :: proc(s:^Session,geometry_changed:bool)->Farm_Pointer_Intent {
     if geometry_changed || s.game.area!=.Farm || !frame_mouse_pressed(.LEFT) {return {}}
-    t,_,_:=inspect_world_pointer(&s.game,s.camera,rl.GetMousePosition(),shown_notice=presented_notice(s))
+    at:=rl.GetMousePosition()
+    if presented_chore_hit(s,at) {return {}}
+    t,_,_:=inspect_world_pointer(&s.game,s.camera,at,shown_notice=presented_notice(s))
     return farm_pointer_intent(&s.game,t)
 }
 

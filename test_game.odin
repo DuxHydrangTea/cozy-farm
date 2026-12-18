@@ -10,6 +10,7 @@ test_require :: proc(ok:bool,label:string) {
     os.exit(1)
 }
 test_game :: proc() {
+    test_frame_viewport_and_quit_policy()
     test_presented_policy()
     test_world_timing()
     test_market_outlook_model()
@@ -99,6 +100,7 @@ test_game :: proc() {
     test_growth_round_four()
     test_weather()
     test_journey_log()
+    test_town_details_pure()
     test_pad_unit()
     test_planting_calendar()
     test_compost()
@@ -113,6 +115,7 @@ test_game :: proc() {
     test_starter_route_budget()
     test_farm_dusk_report()
     test_farm_chores()
+    test_farm_follow()
     fmt.println("QA_TEST_PASS")
 }
 test_save_write :: proc() {

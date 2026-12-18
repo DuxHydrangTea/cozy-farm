@@ -20,6 +20,8 @@ test_runtime_frames :: proc(o:Options) {
     test_runtime_replacement_atomic()
     test_presented_save_commands()
     test_capture_intent_lifetime()
+    test_companion_publication_runtime()
+    test_guarded_quit_runtime()
     test_runtime_capture_latch()
     test_runtime_studio_phase()
     test_runtime_hidden_poll()

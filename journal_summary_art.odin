@@ -101,8 +101,12 @@ journal_summary_cards :: proc(r:rl.Rectangle,v:^Journal_Day_Summary,vi,contrast:
     events:=journal_summary_art_rect(r,3)
     events_ink:=journal_summary_art_title(events,"RECORDED EVENTS","MỤC ĐÃ GHI",vi,contrast)
     journal_summary_art_fit(fmt.tprintf("%d",v.events),events.x+13,events.y+36,events.width-26,32,vi,events_ink)
-    journal_summary_art_fit("Entries still in this daybook" if !vi else "Các mục còn trong nhật ký",
-        events.x+13,events.y+84,events.width-26,14,vi,events_ink)
+    history:="Entries still in this daybook" if !vi else "Các mục còn trong nhật ký"
+    if v.animals_arrived+v.animals_rehomed>0 {
+        history=fmt.tprintf("Về trại: %d | Tìm nhà mới: %d",v.animals_arrived,v.animals_rehomed) if vi else
+            fmt.tprintf("Animals arrived: %d | Rehomed: %d",v.animals_arrived,v.animals_rehomed)
+    }
+    journal_summary_art_fit(history,events.x+13,events.y+84,events.width-26,14,vi,events_ink)
 }
 
 test_journal_summary_art :: proc() {

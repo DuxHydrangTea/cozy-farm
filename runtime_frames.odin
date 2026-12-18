@@ -40,9 +40,17 @@ capture_stable_frame :: proc(state:^Capture_Frame_State,v:Capture_Viewport,block
     state.latest=v;state.seen=fresh
     return fresh && same && !state.changed
 }
-capture_window_toggle :: proc(s:^Session) {
+capture_window_toggle :: proc(s:^Session)->bool {
+    if !rl.IsWindowState({.BORDERLESS_WINDOWED_MODE}) {
+        w,h:=borderless_display_units()
+        if !borderless_layout_allowed(false,w,h) {
+            tell(&s.game,borderless_refused_copy(s.game.vi_ui))
+            return false
+        }
+    }
     s.capture.changed=true
     rl.ToggleBorderlessWindowed()
+    return true
 }
 
 capture_draw_ready :: proc(s:^Session)->bool {

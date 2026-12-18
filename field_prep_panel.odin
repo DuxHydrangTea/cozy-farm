@@ -15,6 +15,10 @@ field_prep_entry_rect :: proc(g:^Game)->rl.Rectangle {
         r:=calendar_window()
         return {r.x+r.width-190,r.y+56,164,32}
     }
+    if g.panel==.Chest {
+        r:=chest_rect()
+        return {r.x+r.width-194,r.y+12,167,30}
+    }
     r:=trade_rect()
     return {r.x+r.width-258,r.y+19,183,32}
 }
@@ -44,23 +48,41 @@ field_prep_draw_keep :: proc(s:^Session) {
     field_prep_button(&s.game,field_prep_keep_rect(field_draft_rect()),en,vi,field_prep_keepable(&s.field_draft))
 }
 field_prep_entry_scope :: proc(s:^Session)->bool {
-    return s.field_prep.kept && (s.game.panel==.Calendar || s.game.panel==.Seeds)
+    if !s.field_prep.kept {return false}
+    if s.game.panel==.Chest {
+        return farm_chest_near(&s.game) && !s.chest_review.armed
+    }
+    return s.game.panel==.Calendar || s.game.panel==.Seeds
 }
 field_prep_try_open :: proc(s:^Session)->bool {
-    if !field_prep_entry_scope(s) {return false}
+    g:=&s.game
+    if !s.field_prep.kept || (g.panel!=.Calendar && g.panel!=.Seeds && g.panel!=.Chest) {return false}
     clicked:=frame_mouse_pressed(.LEFT)
     if clicked {
-        if !rl.CheckCollisionPointRec(rl.GetMousePosition(),field_prep_entry_rect(&s.game)) {return false}
+        if !rl.CheckCollisionPointRec(rl.GetMousePosition(),field_prep_entry_rect(g)) {return false}
     } else if !rl.IsKeyPressed(.T) && !pad_press(.LEFT_TRIGGER_2) {return false}
+    if !field_prep_entry_scope(s) {
+        // An attempted Prep open during a review neither destroys the armed
+        // quote nor combines with an A/Enter on the same frame to commit it.
+        return g.panel==.Chest && s.chest_review.armed
+    }
     field_prep_show(s)
     return true
 }
+field_prep_entry_copy :: proc(g:^Game,p:^Field_Prep,pad,vi:bool)->string {
+    en,local:="Prep list","Chuẩn bị gieo"
+    if g.panel==.Calendar && p.kept && playable_day(g.day) && playable_day(p.day) {
+        if p.day<g.day {en,local="Prep: Past","Gieo: quá ngày"}
+        else if p.day==g.day {en,local="Prep: Today","Gieo: hôm nay"}
+        else if p.day==playable_day_after(g.day,1) {en,local="Prep: Tomorrow","Gieo: ngày mai"}
+        else {en,local="Prep: Later","Gieo: sắp tới"}
+    }
+    return fmt.tprintf("%s / %s",local if vi else en,"LT" if pad else "T")
+}
 field_prep_draw_entry :: proc(s:^Session) {
     if !field_prep_entry_scope(s) {return}
-    using_pad:=pad_hint_ready()
-    en,vi:="Prep list / T","Chuẩn bị gieo / T"
-    if using_pad {en,vi="Prep list / LT","Chuẩn bị gieo / LT"}
-    field_prep_button(&s.game,field_prep_entry_rect(&s.game),en,vi)
+    g:=&s.game;p:=&s.field_prep;pad:=pad_hint_ready()
+    field_prep_button(g,field_prep_entry_rect(g),field_prep_entry_copy(g,p,pad,false),field_prep_entry_copy(g,p,pad,true))
 }
 field_prep_input :: proc(s:^Session) {
     r:=field_prep_rect();click:=frame_mouse_pressed(.LEFT);pt:=rl.GetMousePosition()
@@ -92,7 +114,12 @@ field_prep_buy_copy :: proc(g:^Game,v:Field_Prep_View,row:Field_Prep_Row,vi:bool
     if row.harvest<row.plots {
         return fmt.tprintf("Harvest reachable: %d/%d",row.harvest,row.plots) if !vi else fmt.tprintf("Kịp thu: %d/%d ô",row.harvest,row.plots)
     }
-    if row.buy==0 {return "No purchase needed" if !vi else "Không cần mua"}
+    if row.buy==0 {
+        if row.fetch>0 {
+            return fmt.tprintf("Lấy %d hạt từ rương",row.fetch) if vi else fmt.tprintf("Fetch %d from chest",row.fetch)
+        }
+        return "Đủ hạt trong túi" if vi else "Ready in bag"
+    }
     if row.buy_day==g.day {
         return fmt.tprintf("Now: %d for %d coins",row.buy,row.cost) if !vi else fmt.tprintf("Hôm nay: %d hạt, %d xu",row.buy,row.cost)
     }
@@ -119,7 +146,7 @@ field_prep_draw :: proc(s:^Session) {
         "Chỉ tính đồ đang có. Không lấy đồ, mua hay gieo.",x,y+88,875,14,ink)
     field_draft_text(g.vi_ui,"CROP / PLAN","CÂY / Ô DỰ KIẾN",x+9,y+109,220,14,ink)
     field_draft_text(g.vi_ui,"BAG | FROM CHEST","TÚI | LẤY TỪ RƯƠNG",x+248,y+109,223,14,ink)
-    field_draft_text(g.vi_ui,"CONDITIONAL QUOTES" if v.blocked else "SEED SHOP","GIÁ THAM KHẢO" if v.blocked else "QUẦY HẠT",x+471,y+109,252,14,ink)
+    field_draft_text(g.vi_ui,"CHECK FIRST" if v.blocked else "NEXT STEP","KIỂM TRA TRƯỚC" if v.blocked else "VIỆC CẦN LÀM",x+471,y+109,252,14,ink)
     field_draft_text(g.vi_ui,"BASKET NOW","GIỎ HÔM NAY",x+747,y+109,108,14,ink)
 
     i:=0

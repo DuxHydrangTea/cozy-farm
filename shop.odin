@@ -298,7 +298,7 @@ Trade_Receipt_Kind :: enum {None, Buy, Sell, Stock, Craft, Upgrade}
 Trade_Receipt :: struct {
     kind: Trade_Receipt_Kind,
     item: Item,
-    beast: Beast,
+    beast,blocked_species: Beast,
     count, unit, total, stock, level: int,
 }
 Trade_Market_Filter :: enum { All,Harvest,Pen,Prepared }
@@ -818,9 +818,11 @@ trade_activate_receipt :: proc(g:^Game,row:Trade_Row) -> Trade_Receipt {
         if !buy_seed(g,row.item,row.count) { return {} }
         r.kind=.Buy
     case .Animals:
+        missing:=animal_last_slot_missing(g,row.beast)
         if !buy_animal(g,row.beast) { return {} }
         r.kind=.Stock
         r.stock=beast_count(g,row.beast)
+        r.blocked_species=missing
     case .Market:
         if !sell(g,row.item,row.count) { return {} }
         r.kind=.Sell
@@ -858,14 +860,14 @@ trade_receipt_label :: proc(r:Trade_Receipt) -> cstring {
     return nil
 }
 
-trade_dispatch :: proc(g:^Game,view:^Trade_View,menu:^Trade_Menu,shown,want:int,clicked,enter_pressed,enter_down:bool,mouse_row:int) {
+trade_dispatch :: proc(g:^Game,view:^Trade_View,menu:^Trade_Menu,shown,want:int,clicked,enter_pressed,enter_down:bool,mouse_row:int) -> (receipt:Trade_Receipt) {
     enter:=enter_pressed && !view.enter_held
     view.enter_held=enter_down || enter_pressed
     target:=trade_activation(clicked,enter,mouse_row,view.focus,menu.count)
     if target<0 { return }
     trade_focus_select(view,menu,target,g.level)
     row:=menu.rows[target]
-    receipt:=trade_activate_receipt(g,row)
+    receipt=trade_activate_receipt(g,row)
     if receipt.kind!=.None {
         view.receipt=receipt
         view.refusal=""
@@ -874,6 +876,7 @@ trade_dispatch :: proc(g:^Game,view:^Trade_View,menu:^Trade_Menu,shown,want:int,
     }
     after:=trade_menu(g,want,view.filter)
     trade_focus_reconcile(view,&after,shown,g.level)
+    return
 }
 
 trade_filter_set :: proc(view:^Trade_View,g:^Game,shown,want:int,filter:Trade_Market_Filter) {
@@ -899,7 +902,7 @@ trade_needs_menu :: proc(click,accept,direction:bool,scroll:int)->bool {
     return click || accept || direction || scroll!=0
 }
 
-shop_update :: proc(g:^Game) {
+shop_update :: proc(g:^Game) -> (receipt:Trade_Receipt) {
     if trade_view.panel!=g.panel { trade_view={panel=g.panel,focus=-1} }
     want:=trade_modifier()
     r:=trade_rect()
@@ -946,7 +949,7 @@ shop_update :: proc(g:^Game) {
         trade_view.refusal=TRADE_QUANTITY_CHANGED
         return
     }
-    trade_dispatch(g,&trade_view,&m,shown,want,click,enter_pressed,enter_down,mouse_row)
+    return trade_dispatch(g,&trade_view,&m,shown,want,click,enter_pressed,enter_down,mouse_row)
 }
 
 trade_draw_row :: proc(row:Trade_Row,r:rl.Rectangle,focused:bool) {
@@ -1005,6 +1008,16 @@ trade_quote_focus_item :: proc(g:^Game,view:^Trade_View,m:^Trade_Menu,r:rl.Recta
     return trade_tip_item(m,r,shown,offset,-1,pointer)
 }
 
+trade_stock_receipt_copy :: proc(r:Trade_Receipt)->(en,vi:string) {
+    en=fmt.tprintf("Bought %s | Cost %d g | %d in pen",beast_name(r.beast),abs(r.total),r.stock)
+    vi=fmt.tprintf("Đã mua %s | %d xu | %d trong khu nuôi",care_beast_vi(r.beast),abs(r.total),r.stock)
+    if care_beast_valid(r.blocked_species) {
+        en=fmt.tprintf("%s | Farm full: no room for %s",en,beast_name(r.blocked_species))
+        vi=fmt.tprintf("%s | Trại đầy, hết chỗ cho %s",vi,care_beast_vi(r.blocked_species))
+    }
+    return
+}
+
 trade_draw_history :: proc(g:^Game,m:^Trade_Menu,r:rl.Rectangle) {
     if trade_view.panel==g.panel && trade_view.refusal!="" {
         rl.DrawRectangleRounded({r.x+20,r.y+55,r.width-40,24},0.30,5,{241,215,195,255})
@@ -1021,7 +1034,10 @@ trade_draw_history :: proc(g:^Game,m:^Trade_Menu,r:rl.Rectangle) {
     if trade_view.panel==g.panel { receipt=trade_receipt_label(trade_view.receipt) }
     if receipt!=nil {
         rl.DrawRectangleRounded({r.x+20,r.y+55,r.width-40,24},0.3,5,{215,225,176,255})
-        trade_text(receipt,r.x+27,r.y+60,15,TRADE_PINE)
+        if trade_view.receipt.kind==.Stock {
+            en,vi:=trade_stock_receipt_copy(trade_view.receipt)
+            field_draft_text(g.vi_ui,en,vi,r.x+27,r.y+60,r.width-58,14,TRADE_PINE)
+        } else {trade_text(receipt,r.x+27,r.y+60,15,TRADE_PINE)}
     } else {
         trade_text(m.flavor,r.x+24,r.y+62,16,TRADE_INK)
     }

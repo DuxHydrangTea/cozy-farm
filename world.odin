@@ -94,13 +94,17 @@ move_player :: proc(g:^Game,dt:f32) {
     else {g.avatar_dir=.South if moved.y>0 else .North}
 }
 fit_camera :: proc(target,player:rl.Vector2,dt:f32,overview:=false,still:=false) -> rl.Camera2D {
-    w,h:=f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight())
+    return fit_camera_in_view(target,player,dt,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()),overview,still)
+}
+
+fit_camera_in_view :: proc(target,player:rl.Vector2,dt,w,h:f32,overview:=false,still:=false)->rl.Camera2D {
+    if !(w>0 && w<=1e6 && h>0 && h<=1e6) {return {}}
     normal:=max(w/1280,h/720)
     z:=max(max(w/WORLD_W,h/WORLD_H),normal*(0.78 if overview else 1))
     xlim,ylim:=min(WORLD_W/2,w/(2*z)),min(WORLD_H/2,h/(2*z))
     x,y:=clamp(player.x,xlim,WORLD_W-xlim),clamp(player.y,ylim,WORLD_H-ylim)
     if still {return {offset={w/2,h/2},target={x,y},zoom=z}}
-    a:=f32(1)-math.exp(-10*max(0,dt))
+    a:=f32(1)-math.exp(-10*dt) if dt>0 && dt<1e6 else 0
     return {offset={w/2,h/2},target={clamp(target.x+(x-target.x)*a,xlim,WORLD_W-xlim),clamp(target.y+(y-target.y)*a,ylim,WORLD_H-ylim)},zoom=z}
 }
 

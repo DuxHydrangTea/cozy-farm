@@ -4,9 +4,9 @@ import "core:fmt"
 import "core:strings"
 
 Journal_Source :: enum {Farm,Trade,Quest,Travel}
-Journal_Kind :: enum {Item,Coins,Level,Sleep,Gate,Season,Quest_Accepted,Quest_Delivered,Quest_Expired,Courier_Delivered}
+Journal_Kind :: enum {Item,Coins,Level,Sleep,Gate,Season,Quest_Accepted,Quest_Delivered,Quest_Expired,Courier_Delivered,Animal_Arrived,Animal_Rehomed}
 Journal_Filter :: enum {All,Farm,Trade,Quest}
-Journal_Event :: struct {kind:Journal_Kind,source:Journal_Source,item:Item,delta,day,minute,neighbor:int}
+Journal_Event :: struct {kind:Journal_Kind,source:Journal_Source,item:Item,delta,day,minute,neighbor:int,beast:Beast}
 Journey_Log :: struct {rows:[36]Journal_Event,head,count,offset:int,filter:Journal_Filter,truncated:bool}
 Journal_Probe :: struct {stock:[Item]int,coins,level,day:int,area:Area,quests:Quest_State}
 log_probe :: proc(g:^Game)->Journal_Probe {return {stock=g.inv,coins=g.coins,level=g.level,day=g.day,area=g.area,quests=g.quests}}
@@ -65,6 +65,16 @@ log_courier_delivery :: proc(s:^Session,offer:Order_Offer) {
     log_entry(&s.journey,{kind=.Courier_Delivered,source=.Quest,item=offer.item,
         delta=offer.amount,day=s.game.day,minute=log_minute(&s.game)})
 }
+log_stock_arrival :: proc(s:^Session,r:Trade_Receipt) {
+    if r.kind!=.Stock || !care_beast_valid(r.beast) {return}
+    log_entry(&s.journey,{kind=.Animal_Arrived,source=.Trade,beast=r.beast,
+        day=s.game.day,minute=log_minute(&s.game)})
+}
+log_stock_rehoming :: proc(s:^Session,species:Beast) {
+    if !care_beast_valid(species) {return}
+    log_entry(&s.journey,{kind=.Animal_Rehomed,source=.Farm,beast=species,
+        day=s.game.day,minute=log_minute(&s.game)})
+}
 log_visible :: proc(log:^Journey_Log)->([36]Journal_Event,int) {
     result:[36]Journal_Event
     n:=0
@@ -89,6 +99,8 @@ log_event_text :: proc(e:Journal_Event)->cstring {
     case .Quest_Delivered: return fmt.ctprintf("%s: delivered %d %s",log_neighbor_label(e.neighbor),e.delta,item_name(e.item))
     case .Quest_Expired: return fmt.ctprintf("%s: %s order expired",log_neighbor_label(e.neighbor),item_name(e.item))
     case .Courier_Delivered: return fmt.ctprintf("Courier: delivered %d %s",e.delta,item_name(e.item))
+    case .Animal_Arrived: return fmt.ctprintf("Arrived on the farm: %s",beast_name(e.beast))
+    case .Animal_Rehomed: return fmt.ctprintf("Found a new home: %s",beast_name(e.beast))
     }
     return ""
 }
@@ -105,6 +117,8 @@ log_event_text_vi :: proc(e:Journal_Event)->string {
     case .Quest_Delivered: return fmt.tprintf("%s: giao %d %s",log_neighbor_label(e.neighbor),e.delta,chest_vi_item(e.item))
     case .Quest_Expired: return fmt.tprintf("%s: đơn %s hết hạn",log_neighbor_label(e.neighbor),chest_vi_item(e.item))
     case .Courier_Delivered: return fmt.tprintf("Giao hàng: gửi %d %s",e.delta,chest_vi_item(e.item))
+    case .Animal_Arrived: return fmt.tprintf("Về nông trại: %s",care_beast_vi(e.beast))
+    case .Animal_Rehomed: return fmt.tprintf("Đã tìm nhà mới: %s",care_beast_vi(e.beast))
     }
     return ""
 }

@@ -10,6 +10,7 @@ import math
 import os
 import re
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -223,7 +224,45 @@ def unfilter(kind: int, row: bytearray, previous: bytearray, stride: int) -> Non
         raise QAFailure(f"Invalid PNG row filter {kind}")
 
 
+PNG_MAX_PIXELS = 16 * 1024 * 1024
+PNG_EXTRA_BYTES = 1024 * 1024
+
+
+def png_encoded_budget(expected: tuple[int, int]) -> int:
+    w, h = expected
+    if type(w) is not int or type(h) is not int or w <= 0 or h <= 0 or w * h > PNG_MAX_PIXELS:
+        raise QAFailure("PNG expected viewport exceeds the capture dimensions budget")
+    # RGBA scanlines plus zlib overhead, chunk framing and bounded metadata.
+    return h * (4 * w + 1) + PNG_EXTRA_BYTES
+
+
+def png_payload(path: Path, expected: tuple[int, int]) -> bytes:
+    maximum = png_encoded_budget(expected)
+    try:
+        known = path.lstat()
+        if not stat.S_ISREG(known.st_mode) or path.is_symlink():
+            raise QAFailure(f"Screenshot is not a regular file: {path.name}")
+        if not 0 < known.st_size <= maximum:
+            raise QAFailure(f"Screenshot exceeds encoded byte budget or is empty: {path.name}")
+        with path.open("rb") as handle:
+            current = os.fstat(handle.fileno())
+            if not stat.S_ISREG(current.st_mode) or not 0 < current.st_size <= maximum:
+                raise QAFailure(f"Screenshot is not a bounded regular file: {path.name}")
+            payload = handle.read(maximum + 1)
+        if len(payload) != current.st_size or len(payload) > maximum:
+            raise QAFailure(f"Screenshot changed or exceeded its encoded byte budget: {path.name}")
+        return payload
+    except OSError as exc:
+        raise QAFailure(f"Cannot read screenshot {path.name}: {exc}") from exc
+
+
+def read_png_file(path: Path, expected: tuple[int, int]) -> tuple[int, int, int, bytes]:
+    return read_png(png_payload(path, expected), expected)
+
+
 def read_png(blob: bytes, expected: tuple[int, int]) -> tuple[int, int, int, bytes]:
+    if len(blob) > png_encoded_budget(expected):
+        raise QAFailure("PNG exceeds encoded byte budget")
     if not blob.startswith(PNG_SIGNATURE):
         raise QAFailure("Missing PNG signature")
     at = len(PNG_SIGNATURE)
@@ -284,7 +323,7 @@ def read_png(blob: bytes, expected: tuple[int, int]) -> tuple[int, int, int, byt
 def inspect_png(path: Path, expected: tuple[int, int]) -> ImageMetrics:
     if not path.is_file():
         raise QAFailure(f"Missing screenshot: {path.name}")
-    width, height, stride, raw = read_png(path.read_bytes(), expected)
+    width, height, stride, raw = read_png_file(path, expected)
     scan = width * stride
     previous = bytearray(scan)
     pixels = hashlib.sha256()
@@ -512,8 +551,8 @@ def vi_guide_page_evidence(output: str, workspace: Path, size: tuple[int, int]) 
     x0, x1 = px + 35, px + 35 + wrap
     y0, y1 = py + 145, py + 374
     first, second = (workspace / name for name in VI_GUIDE_LARGE_IMAGES[:2])
-    _, _, bpp, a = read_png(first.read_bytes(), size)
-    _, _, bpp_b, b = read_png(second.read_bytes(), size)
+    _, _, bpp, a = read_png_file(first, size)
+    _, _, bpp_b, b = read_png_file(second, size)
     if bpp != bpp_b:
         raise QAFailure("Large Guide pages use different pixel formats")
     scan = w * bpp
@@ -1346,8 +1385,8 @@ def route_replay_case(executable: Path, work: Path, timeout: float) -> dict:
 def scene_pixel_delta(marked: Path, plain: Path, size: tuple[int, int],
                       y_limit: int | None = None) -> tuple[int, float, list[int]]:
     """Independent same-scene RGB difference, optionally limited to world pixels above a HUD."""
-    w, h, bpp, raw = read_png(marked.read_bytes(), size)
-    _, _, comparison_bpp, comparison = read_png(plain.read_bytes(), size)
+    w, h, bpp, raw = read_png_file(marked, size)
+    _, _, comparison_bpp, comparison = read_png_file(plain, size)
     if bpp != comparison_bpp:
         raise QAFailure("Paired scene captures use different pixel formats")
     scan = w * bpp
@@ -2057,8 +2096,8 @@ def focus_precision_world_rows(height: int) -> int:
 
 def focus_palette_delta(active: Path, plain: Path, expected: tuple[int, int]) -> tuple[list, list, list]:
     """Track one explicit gold cue and restoration of the former ordinary marker in the same viewport."""
-    w, h, a_stride, a = read_png(active.read_bytes(), expected)
-    _, _, b_stride, b = read_png(plain.read_bytes(), expected)
+    w, h, a_stride, a = read_png_file(active, expected)
+    _, _, b_stride, b = read_png_file(plain, expected)
     if a_stride != b_stride:
         raise QAFailure("Precision cue image pair has differing pixel formats")
     scan = w * a_stride
@@ -2793,7 +2832,7 @@ def render_frame_parity_logic(executable: Path, work: Path, timeout: float) -> d
 
 def read_dismiss_marker(path: Path, size: tuple[int, int], panel: tuple[int, int]) -> dict:
     # Clip to the real centered 34 x 32 hitbox, sampled well within its edges.
-    w, h, channels, raw = read_png(path.read_bytes(), size)
+    w, h, channels, raw = read_png_file(path, size)
     pw, ph = panel
     cx, cy = (w + pw) // 2 - 41, (h - ph) // 2 + 36
     stride = w * channels

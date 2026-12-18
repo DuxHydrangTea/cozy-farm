@@ -202,7 +202,7 @@ python tools/qa.py --round7 kiểm tương tác giờ đi ngủ, save lúc sang 
 
 ## Tạm dừng và bản Windows độc lập
 
-Ngoài thế giới, nhấn **Esc** hoặc **B / Circle** để mở Pause. Menu có Resume, Guide, Save, Photo, Reduced motion và Save & Quit. Thời gian và di chuyển dừng khi menu mở. **F11** bật/tắt cửa sổ không viền. Chế độ demo vẫn không lưu tiến trình.
+Ngoài thế giới, nhấn **Esc** hoặc **B / Circle** để mở Pause. Menu có Resume, Guide, Save, Photo, Reduced motion và Save & Quit. Thời gian và di chuyển dừng khi menu mở. **F11** bật/tắt cửa sổ không viền. Chế độ demo vẫn không lưu tiến trình. Nếu **Save & Quit** không lưu được, game vẫn mở để bạn thử lại hoặc chủ động chọn thoát không lưu.
 
 Lệnh python tools/qa.py --round8 thêm replay Pause, ảnh menu ở 960×600, phòng ghi đè save khi xác nhận ngủ, và thêm bài chạy 600 khung hình giới hạn 60 FPS ở 1080p. p95 có ngưỡng 24 ms; p99 và khung chậm nhất được ghi riêng nếu có.
 

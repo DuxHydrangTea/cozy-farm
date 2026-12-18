@@ -103,7 +103,7 @@ write_photo_to_directory :: proc(directory: string, day: int, area: Area, compos
     status := prepare_photo_directory(directory)
     if status != .OK { return "", status }
     anchor := fmt.tprintf("%s/cozy.png", directory)
-    return save_stage(anchor, photo_filename_pattern(day, area, composed), payload)
+    return publish_companion(anchor, photo_filename_pattern(day, area, composed), payload)
 }
 
 // No graphics, personal screenshot root or gameplay save access in this fixture.

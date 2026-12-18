@@ -51,7 +51,7 @@ export_save_snapshot :: proc(g: ^Game, primary_path: string, written: ^Progress_
     defer delete(payload)
     pattern := fmt.aprintf("%s.snapshot-*.json", os.stem(primary_path))
     defer delete(pattern)
-    path, result := save_stage(primary_path, pattern, payload)
+    path, result := publish_companion(primary_path, pattern, payload)
     if written != nil && result == .OK { written^ = progress_stamp(payload) }
     return path, result
 }
@@ -200,7 +200,7 @@ save_archive_invalid_primary :: proc(path: string, review: Backup_Review, stale:
     if status != .Invalid { return status }
     pattern := fmt.aprintf("%s.corrupt-*.json", os.base(path))
     defer delete(pattern)
-    archive_path, archive_status := save_stage(path, pattern, original)
+    archive_path, archive_status := publish_companion(path, pattern, original)
     defer delete(archive_path)
     return archive_status
 }

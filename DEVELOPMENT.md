@@ -1299,3 +1299,11 @@ Check the strict current bilingual launch contract alone with
 `python tools/qa.py --focused localized-launch --exe <test-executable>`. It
 works without graphics or a staged release and uses a throwaway two-file bundle
 in the QA workspace. Historical package verification remains unchanged.
+
+### Drawable startup, safe quit and artifact budgets
+
+Normal Play and the profile picker require a usable framebuffer before touching farm data. A frame with no drawable viewport polls events without consuming gameplay commands, changing the last good camera, or carrying an old capture or confirmation into the next drawable frame. The pointer gate tracks the viewport actually painted, not the size before F11. Entering borderless requires a 960x600 logical display area; leaving it is always possible.
+
+Save & Quit completes one guarded save before closing. If it fails, stay in Pause and offer a retry or a separate double-confirmed Quit Without Saving. Ordinary OS close retains its guarded workflow. New photos, protected snapshots and corrupt archives publish complete synced files using same-directory non-replacement; primary and backup writers are unchanged.
+
+PNG QA bounds encoded bytes before reading or decoding; ZIP clean-room extraction checks limits and hashes while streaming. Run cozy_farm.exe --probe-native-dpi --width=960 --height=600 only in a coordinated graphics environment. It does not change display settings or open farm data. Same logical and physical dimensions report unavailable, not a verified or release-eligible fractional-DPI result.

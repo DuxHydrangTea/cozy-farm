@@ -77,7 +77,7 @@ def _decoded_digest(payload: bytes, expected: tuple[int, int], qa: ModuleType) -
 
 def _image_digest(path: Path, expected: tuple[int, int], qa: ModuleType) -> tuple[str, int]:
     try:
-        return _decoded_digest(path.read_bytes(), expected, qa)
+        return _decoded_digest(qa.png_payload(path, expected), expected, qa)
     except (OSError, qa.QAFailure) as exc:
         raise qa.QAFailure(f"R50 parity {path.name}: {exc}") from exc
 

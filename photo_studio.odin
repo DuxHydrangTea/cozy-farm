@@ -11,7 +11,7 @@ Studio_State :: struct {
     anchor, anchor_next, light: int,
     anchor_label:cstring,
     sky:Studio_Weather,
-    feedback, weather_elapsed: f32,
+    feedback, weather_elapsed,window_refused: f32,
 }
 
 STUDIO_LABELS :: [5]cstring{"Live light","Dawn","Noon","Dusk","Night"}
@@ -44,9 +44,14 @@ studio_step :: proc(s:^Session,dt:f32) {
     fresh_shot:=rl.IsKeyPressed(.F2) || pad_press(.RIGHT_FACE_DOWN)
     w,h:=f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight())
     if rl.IsKeyPressed(.F11) {
+        if !capture_window_toggle(s) {
+            q.window_refused=3.8
+            q.shot=false
+            return
+        }
+        q.window_refused=0
         if q.toggle_bookmark_valid {q.camera=q.toggle_bookmark;q.toggle_bookmark_valid=false}
         else {q.toggle_bookmark=q.camera;q.toggle_bookmark_valid=true}
-        capture_window_toggle(s)
         studio_bound(&q.camera,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()))
         // This F11 may defer a fresh F2 into its expected viewport. A request
         // waiting for an earlier framing never crosses a second explicit toggle.
@@ -83,6 +88,7 @@ studio_step :: proc(s:^Session,dt:f32) {
     if reframed {q.toggle_bookmark_valid=false}
     studio_capture_intent(q,fresh_shot,reframed || q.light!=old_light || q.sky!=old_sky)
     q.feedback=max(0,q.feedback-dt)
+    q.window_refused=max(0,q.window_refused-dt)
     q.weather_elapsed=studio_weather_tick(q.weather_elapsed,dt,s.reduced_motion)
 }
 
@@ -135,10 +141,26 @@ studio_render :: proc(s:^Session,ready_to_capture:=true) {
         else if q.anchor>=0 && q.anchor<4 {label=studio_anchors(&s.game)[q.anchor].label} // synthetic direct-set captures
         photo_overlay_draw(&s.game,q.camera,label,lights[q.light],q.sky)
     }
-    if q.feedback>0 {photo_receipt_draw(&s.game,f32(rl.GetScreenWidth()),84)}
+    if q.window_refused>0 {studio_window_refusal_draw(&s.game)}
+    else if q.feedback>0 {photo_receipt_draw(&s.game,f32(rl.GetScreenWidth()),84)}
     window_pause_draw(s)
     rl.EndDrawing()
     free_all(context.temp_allocator)
+}
+
+studio_window_refusal_draw :: proc(g:^Game) {
+    w:=min(650,f32(rl.GetScreenWidth())-36)
+    if w<180 {return}
+    x:=(f32(rl.GetScreenWidth())-w)*0.5
+    art_round(x,84,w,40,0.29,SCENERY_HC_INK)
+    text:=borderless_refused_copy(g.vi_ui)
+    if g.vi_ui {
+        size:=i32(16)
+        for size>11 && vi_width(text,size)>i32(w)-18 {size-=1}
+        vi_draw(text,i32(x)+(i32(w)-vi_width(text,size))/2,91,size,SCENERY_HC_WHITE)
+    } else {
+        art_center("Borderless needs a display area of at least 960x600.",x+w*0.5,96,16,SCENERY_HC_WHITE)
+    }
 }
 
 test_studio_camera :: proc() {

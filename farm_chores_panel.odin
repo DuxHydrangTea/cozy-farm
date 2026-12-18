@@ -11,7 +11,7 @@ FARM_CHORES_ENTRY_PAD :: rl.GamepadButton.RIGHT_TRIGGER_2
 @(rodata) FARM_CHORES_STATE_EN := [Farm_Chore_Plot_State]string{.Locked="LOCKED",.Empty="EMPTY",.Growing="GROWING",.Ready="RIPE",.Blocked="BAG FULL"}
 @(rodata) FARM_CHORES_STATE_VI := [Farm_Chore_Plot_State]string{.Locked="ĐÃ KHÓA",.Empty="Ô TRỐNG",.Growing="ĐANG LỚN",.Ready="ĐÃ CHÍN",.Blocked="ĐẦY TÚI"}
 
-farm_chores_bounds :: proc(w,h:i32)->rl.Rectangle {return {f32(w-884)*0.5,f32(h-524)*0.5,884,524}}
+farm_chores_bounds :: proc(w,h:i32)->rl.Rectangle {return {f32(w-884)*0.5,f32(h-550)*0.5,884,550}}
 farm_chores_rect :: proc()->rl.Rectangle {return farm_chores_bounds(rl.GetScreenWidth(),rl.GetScreenHeight())}
 farm_chores_chip :: proc(r:rl.Rectangle)->rl.Rectangle {return {r.x+497,r.y+78,127,33}}
 farm_chores_tab :: proc(r:rl.Rectangle,f:Farm_Chore_Filter)->rl.Rectangle {
@@ -63,6 +63,10 @@ farm_chores_input :: proc(s:^Session) {
     // An actual pointer hit, even on a disabled tile, owns the frame. Moving
     // or changing filters never combines with A to mark an unshown target.
     if click {
+        if rl.CheckCollisionPointRec(point,farm_chores_direct_rect(r)) {
+            _=farm_chores_exit_to_field(s)
+            return
+        }
         if rl.CheckCollisionPointRec(point,farm_chores_nearest_rect(r)) {farm_chores_jump_nearest(s);return}
         if rl.CheckCollisionPointRec(point,farm_chores_marker_rect(r)) {farm_chores_toggle_marker(s);return}
         if rl.CheckCollisionPointRec(point,farm_chores_clear_rect(r)) {d.marker={};return}
@@ -80,6 +84,10 @@ farm_chores_input :: proc(s:^Session) {
                 return
             }
         }
+        return
+    }
+    if rl.IsKeyPressed(.SPACE) || farm_chores_press_lone_rt() {
+        _=farm_chores_exit_to_field(s)
         return
     }
     if rl.IsKeyPressed(.TAB) || pad_press(.RIGHT_TRIGGER_1) {
@@ -368,7 +376,11 @@ farm_chores_draw :: proc(s:^Session) {
     farm_chores_button(g,farm_chores_marker_rect(r),en,vi,true,marking)
     farm_chores_button(g,farm_chores_clear_rect(r),"Clear marker / X" if pad else "Clear marker / Del",
         "Xóa dấu tạm / X" if pad else "Xóa dấu tạm / Del",false,d.marker.target.kind!=.None)
-    en="D-pad: select | RB: tabs | B: back" if pad else "Arrows: select | Tab: tabs | Esc: back"
-    vi="D-pad: chọn | RB: đổi thẻ | B: về" if pad else "Mũi tên: chọn | Tab: đổi thẻ | Esc: về"
-    field_draft_text(g.vi_ui,en,vi,x+451,y+486,407,14,ink)
+    _,marked:=farm_chores_marker_point(g,d.marker)
+    farm_chores_button(g,farm_chores_direct_rect(r),
+        "Back to farm / RT" if pad else "Back to farm / Space",
+        "Về cảnh trại / RT" if pad else "Về cảnh trại / Space",false,marked)
+    en="D-pad: select | RB: tabs | B: Daybook" if pad else "Arrows: select | Tab: tabs | Esc: Daybook"
+    vi="D-pad: chọn | RB: đổi thẻ | B: về nhật ký" if pad else "Mũi tên: chọn | Tab: đổi thẻ | Esc: về nhật ký"
+    field_draft_text(g.vi_ui,en,vi,x+22,y+523,835,14,ink)
 }

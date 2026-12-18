@@ -1,5 +1,6 @@
 package cozy_farm
 
+import "core:fmt"
 import rl "vendor:raylib"
 
 Pause_Choice :: enum {Resume, Guide, Save, Motion, Photo, Preferences, Quit}
@@ -14,8 +15,23 @@ pause_save_allowed :: proc(s:^Session) -> bool {
     return !s.game.demo_mode && !s.game.save_locked
 }
 // Pointer actions commit only on a matching press and release in the same modal.
+In_Game_Quit :: enum {OS_Close,Save_Complete,Without_Saving}
+Quit_Save_Attempt :: proc(g:^Game)->Save_UI_Notice
+Quit_Exit_Write :: proc(g:^Game)->Save_Status
+
+finish_game_exit :: proc(s:^Session,normal_exit:Quit_Exit_Write=save_after_exit)->Save_Status {
+    switch s.quit_handled {
+    case .Save_Complete: return .OK
+    case .Without_Saving: return .Protected
+    case .OS_Close: return normal_exit(&s.game)
+    }
+    return .IO_Error
+}
+
 Commit_Modal_State :: struct {
     pointer:int,
+    quit_failed,quit_discard_armed:bool,
+    quit_choice:int,
     quit_open, quit_confirm, receipt_visible:bool,
     receipt:Save_UI_Notice,
 }
@@ -36,6 +52,9 @@ commit_cancel_intent :: proc(s:^Session) {
     s.commit_ui.pointer=0
     s.commit_ui.quit_open=false
     s.commit_ui.quit_confirm=false
+    s.commit_ui.quit_failed=false
+    s.commit_ui.quit_discard_armed=false
+    s.commit_ui.quit_choice=0
 }
 
 pause_action :: proc(s:^Session,which:Pause_Choice) {
@@ -50,7 +69,7 @@ pause_action :: proc(s:^Session,which:Pause_Choice) {
     case .Motion: s.reduced_motion=!s.reduced_motion
     case .Photo: g.panel=.None; s.photo_requested=true
     case .Preferences: options_open(s,true)
-    case .Quit: s.commit_ui.quit_open=true;s.commit_ui.quit_confirm=false
+    case .Quit: commit_cancel_intent(s);s.commit_ui.quit_open=true
     }
 }
 
@@ -62,6 +81,38 @@ modal_pair_hit :: proc(left,right:rl.Rectangle,point:rl.Vector2)->int {
     if rl.CheckCollisionPointRec(point,left) {return 1}
     if rl.CheckCollisionPointRec(point,right) {return 2}
     return 0
+}
+
+pause_quit_failure_button :: proc(r:rl.Rectangle,i:int)->rl.Rectangle {
+    return {r.x+26+f32(i)*192,r.y+235,182,58}
+}
+
+pause_finish_quit :: proc(s:^Session,outcome:In_Game_Quit) {
+    s.quit_handled=outcome
+    s.quit_requested=true
+    commit_cancel_intent(s)
+}
+
+pause_try_save_and_quit :: proc(s:^Session,attempt:Quit_Save_Attempt=manual_save) {
+    if s.quit_requested {return}
+    outcome:=attempt(&s.game) // One guarded write attempt; close does not run the writer again.
+    s.commit_ui.receipt=outcome
+    s.commit_ui.receipt_visible=true
+    if outcome==.Save_Succeeded {pause_finish_quit(s,.Save_Complete);return}
+    s.commit_ui.quit_open=true
+    s.commit_ui.quit_failed=true
+    s.commit_ui.quit_choice=0
+    s.commit_ui.quit_discard_armed=false
+}
+
+pause_quit_failure_action :: proc(s:^Session,which:int) {
+    switch which {
+    case 1: commit_cancel_intent(s)
+    case 2: pause_try_save_and_quit(s)
+    case 3:
+        if s.commit_ui.quit_discard_armed {pause_finish_quit(s,.Without_Saving)}
+        else {s.commit_ui.quit_choice=2;s.commit_ui.quit_discard_armed=true}
+    }
 }
 
 pause_update :: proc(s:^Session,geometry_changed:bool) {
@@ -80,7 +131,11 @@ pause_update :: proc(s:^Session,geometry_changed:bool) {
     if move_up || move_down {
         s.commit_ui.pointer=0
         if s.commit_ui.quit_open {
-            if dir!=0 {s.commit_ui.quit_confirm=dir>0}
+            s.commit_ui.quit_discard_armed=false
+            if dir!=0 {
+                if s.commit_ui.quit_failed {s.commit_ui.quit_choice=clamp(s.commit_ui.quit_choice+dir,0,2)}
+                else {s.commit_ui.quit_confirm=dir>0}
+            }
         } else {
             s.pause_index=(clamp(s.pause_index,0,PAUSE_COUNT-1)+dir+PAUSE_COUNT)%PAUSE_COUNT
         }
@@ -94,6 +149,14 @@ pause_update :: proc(s:^Session,geometry_changed:bool) {
         s.commit_ui.pointer=0
         return
     }
+    if s.commit_ui.quit_failed {
+        target:=0
+        for i in 0..<3 {if rl.CheckCollisionPointRec(cursor,pause_quit_failure_button(r,i)) {target=i+1;break}}
+        clicked:=commit_pointer_now(s,target)
+        if accept {s.commit_ui.pointer=0;clicked=clamp(s.commit_ui.quit_choice,0,2)+1}
+        if clicked>0 {pause_quit_failure_action(s,clicked)}
+        return
+    }
     if s.commit_ui.quit_open {
         stay,quit:=pause_quit_buttons(r)
         clicked:=commit_pointer_now(s,modal_pair_hit(stay,quit,cursor))
@@ -102,7 +165,10 @@ pause_update :: proc(s:^Session,geometry_changed:bool) {
             clicked=2 if s.commit_ui.quit_confirm else 1
         }
         if clicked==1 {commit_cancel_intent(s)}
-        else if clicked==2 {s.quit_requested=true;commit_cancel_intent(s)}
+        else if clicked==2 {
+            if s.game.demo_mode || s.game.save_locked {pause_finish_quit(s,.Without_Saving)}
+            else {pause_try_save_and_quit(s)}
+        }
         return
     }
     target:=0
@@ -120,7 +186,7 @@ pause_labels :: proc(s:^Session) -> [PAUSE_COUNT]cstring {
     labels:=[PAUSE_COUNT]cstring{"Resume","Field Guide","Save progress","Reduced motion: off","Take local photo","Options","Save and quit"}
     if s.reduced_motion {labels[3]="Reduced motion: on"}
     if s.game.demo_mode {labels[2]="Save unavailable"; labels[6]="Quit demo"}
-    else if s.game.save_locked {labels[2]="Save protected"; labels[6]="Quit without replacing the save"}
+    else if s.game.save_locked {labels[2]="Save protected"; labels[6]="Quit without saving"}
     return labels
 }
 pause_details :: proc(s:^Session) -> [PAUSE_COUNT]cstring {
@@ -147,7 +213,7 @@ commit_chevron :: proc(x,y:f32,ink:rl.Color) {
     art_line(x+4,y,x,y+4,1.6,ink)
 }
 
-commit_button :: proc(b:rl.Rectangle,vi,contrast,focused,hover,held:bool,label:string,focus_marker:=true) {
+commit_button :: proc(b:rl.Rectangle,vi,contrast,focused,hover,held:bool,label:string,focus_marker:=true,font_size:=i32(16)) {
     fill,ink:=options_row_palette(focused || held,contrast)
     rl.DrawRectangleRounded(b,0.23,8,fill)
     if hover || contrast {
@@ -155,8 +221,8 @@ commit_button :: proc(b:rl.Rectangle,vi,contrast,focused,hover,held:bool,label:s
         art_rect_outline({b.x+2,b.y+2,b.width-4,b.height-4},weight,ink)
     }
     if focused && focus_marker {commit_chevron(b.x+12,b.y+0.5*b.height,ink)}
-    label_y:=i32(b.y+b.height*0.5)-12
-    bedtime_draw_text(vi,label,i32(b.x)+24,label_y,16,ink)
+    label_y:=i32(b.y+b.height*0.5)-12+(16-font_size)/2
+    bedtime_draw_text(vi,label,i32(b.x)+24,label_y,font_size,ink)
 }
 
 pause_draw_choice :: proc(s:^Session,row:rl.Rectangle,i:int,label,details:cstring,vi_label: string="",vi_detail: string="") {
@@ -198,7 +264,41 @@ pause_receipt_draw :: proc(s:^Session,r:rl.Rectangle,ink:rl.Color) {
     bedtime_draw_text(s.game.vi_ui,copy,i32(r.x)+26,i32(r.y)+410,14,ink)
 }
 
+pause_failed_quit_size :: proc(vi:bool,label:string,available:i32)->i32 {
+    for size:=i32(16);size>12;size-=1 {
+        width:=vi_width(label,size) if vi else rl.MeasureText(fmt.ctprintf("%s",label),size)
+        if width<=available {return size}
+    }
+    return 12
+}
+
+pause_quit_failed_draw :: proc(s:^Session,r:rl.Rectangle,ink:rl.Color) {
+    vi,contrast:=s.game.vi_ui,s.game.high_contrast
+    title,remain,discard:="COULD NOT SAVE","The game is still open. Retry or stay to resolve the save.",
+        "Leaving without saving loses unsaved changes."
+    labels:=[3]string{"Stay","Retry Save","Quit Without Saving"}
+    if vi {
+        title="Không lưu được"
+        remain="Trò chơi vẫn mở. Hãy thử lại hoặc ở lại để xử lý bản lưu."
+        discard="Thoát mà không lưu sẽ mất thay đổi chưa lưu."
+        labels={"Ở lại","Thử lưu lại","Thoát không lưu"}
+    }
+    if s.commit_ui.quit_discard_armed {labels[2]="Xác nhận thoát" if vi else "Confirm Quit"}
+    x,y:=i32(r.x)+26,i32(r.y)
+    bedtime_draw_text(vi,title,x,y+32,28,ink)
+    bedtime_draw_text(vi,pause_receipt_copy(s.commit_ui.receipt,vi),x,y+99,16,ink)
+    bedtime_draw_text(vi,remain,x,y+141,15,ink)
+    bedtime_draw_text(vi,discard,x,y+174,16,ink)
+    point:=rl.GetMousePosition()
+    for label,i in labels {
+        b:=pause_quit_failure_button(r,i)
+        commit_button(b,vi,contrast,s.commit_ui.quit_choice==i,rl.CheckCollisionPointRec(point,b),
+                      s.commit_ui.pointer==i+1,label,font_size=pause_failed_quit_size(vi,label,i32(b.width)-34))
+    }
+}
+
 pause_quit_draw :: proc(s:^Session,r:rl.Rectangle,ink:rl.Color) {
+    if s.commit_ui.quit_failed {pause_quit_failed_draw(s,r,ink);return}
     x,y:=i32(r.x),i32(r.y)
     vi,contrast:=s.game.vi_ui,s.game.high_contrast
     locale_ui_text(vi,"LEAVE THE FARM?","RỜI NÔNG TRẠI?",x+26,y+30,29,ink)
@@ -211,8 +311,8 @@ pause_quit_draw :: proc(s:^Session,r:rl.Rectangle,ink:rl.Color) {
         yes="Quit demo"
     } else if s.game.save_locked {
         subtitle="The protected save will not be overwritten."
-        detail="The game may keep a separate snapshot."
-        yes="Quit (keep original)"
+        detail="Stay and use F6 if you want a separate copy."
+        yes="Quit without saving"
     }
     if vi {
         subtitle="Trò chơi sẽ thử lưu trước khi đóng."
@@ -224,8 +324,8 @@ pause_quit_draw :: proc(s:^Session,r:rl.Rectangle,ink:rl.Color) {
             yes="Thoát chơi thử"
         } else if s.game.save_locked {
             subtitle="Không ghi đè bản lưu được bảo vệ."
-            detail="Trò chơi có thể giữ một bản sao riêng."
-            yes="Thoát (giữ bản gốc)"
+            detail="Ở lại và dùng F6 nếu muốn giữ bản sao."
+            yes="Thoát không lưu"
         }
     }
     bedtime_draw_text(vi,subtitle,x+26,y+101,18,ink)

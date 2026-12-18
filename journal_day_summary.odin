@@ -2,7 +2,7 @@ package cozy_farm
 
 Journal_Day_Summary :: struct {
     day,events,coin_in,coin_out,gates,rests,levels,seasons:int,
-    accepted,delivered,expired,courier:int,
+    accepted,delivered,expired,courier,animals_arrived,animals_rehomed:int,
     sources:[Journal_Source]int,
     items:Journal_Day_Items,
     limited:bool,
@@ -20,7 +20,7 @@ journal_day_summary :: proc(log:^Journey_Log,day:int)->Journal_Day_Summary {
     for i in 0..<log.count {
         row:=log.rows[(log.head+capacity-1-i)%capacity]
         if row.day!=day || int(row.kind)<int(Journal_Kind.Item) ||
-            int(row.kind)>int(Journal_Kind.Courier_Delivered) {continue}
+            int(row.kind)>int(Journal_Kind.Animal_Rehomed) {continue}
         result.events+=1
         if int(row.source)>=0 && int(row.source)<len(result.sources) {
             result.sources[row.source]+=1
@@ -38,6 +38,8 @@ journal_day_summary :: proc(log:^Journey_Log,day:int)->Journal_Day_Summary {
         case .Quest_Delivered: result.delivered+=1
         case .Quest_Expired: result.expired+=1
         case .Courier_Delivered: result.courier+=1
+        case .Animal_Arrived: result.animals_arrived+=1
+        case .Animal_Rehomed: result.animals_rehomed+=1
         }
     }
     result.items=journal_day_items(log,day)
