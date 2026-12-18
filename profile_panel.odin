@@ -2,32 +2,126 @@ package cozy_farm
 import rl "vendor:raylib"
 import "core:fmt"
 
-profile_panel_label :: proc(g:^Game)->cstring {
-    return "Main farm" if g.save_profile=="" || g.save_profile=="main" else fmt.ctprintf("Profile: %s",g.save_profile)
+profile_panel_rect :: proc()->rl.Rectangle {
+    return {f32((rl.GetScreenWidth()-732)/2),f32((rl.GetScreenHeight()-451)/2),732,451}
 }
+
+profile_health_button :: proc(r:rl.Rectangle)->rl.Rectangle {
+    return {r.x+r.width-239,r.y+r.height-45,214,34}
+}
+
+profile_panel_update :: proc(s:^Session) {
+    r:=profile_panel_rect()
+    if rl.IsMouseButtonPressed(.LEFT) {
+        p:=rl.GetMousePosition()
+        if rl.CheckCollisionPointRec(p,read_panel_close_rect(r)) {s.game.panel=.None;return}
+        if rl.CheckCollisionPointRec(p,profile_health_button(r)) {show_save_health(s);return}
+    }
+    if pad_press(.RIGHT_TRIGGER_1) {show_save_health(s)}
+}
+
+profile_panel_safe_label :: proc(g:^Game,vi:bool)->string {
+    info:=quest_profile_help_info(g)
+    valid:=info.name!="named farm"
+    if vi {
+        switch info.mode {
+        case .Main: return "Nông trại chính"
+        case .Named: return fmt.tprintf("Hồ sơ: %s",info.name) if valid else "Hồ sơ đã đặt tên"
+        case .Demo:
+            if info.name=="main" || !valid {return "Nông trại chơi thử"}
+            return fmt.tprintf("Chơi thử: %s",info.name)
+        }
+    } else {
+        switch info.mode {
+        case .Main: return "Main farm"
+        case .Named: return fmt.tprintf("Profile: %s",info.name) if valid else "Named farm"
+        case .Demo:
+            if info.name=="main" || !valid {return "Demo farm"}
+            return fmt.tprintf("Demo farm: %s",info.name)
+        }
+    }
+    return ""
+}
+
+Profile_Panel_Preview :: struct {day,plots,pens,bag:string}
+
+profile_panel_preview :: proc(info:Farm_Profile_Summary,vi:bool)->Profile_Panel_Preview {
+    if vi {
+        return {
+            fmt.tprintf("Ngày %d / %s %d/%d / Cấp nông trại %d",info.day,LOCALE_FARM_SEASONS[info.season_index],
+                info.season_day,DAYS_PER_SEASON,info.level),
+            fmt.tprintf("Ruộng: %d đã gieo, %d chín, %d trống trong %d ô; %d ô còn khóa",
+                info.plots_planted,info.plots_ripe,info.plots_open,info.plot_capacity,info.plots_future),
+            fmt.tprintf("Chuồng: %d/%d con, %d đói, %d chỗ trống",
+                info.animals_housed,info.animal_capacity,info.animals_hungry,info.animals_open),
+            fmt.tprintf("Túi: %d loại, %d loại đã đầy",info.inventory_distinct,info.inventory_full_stacks),
+        }
+    }
+    return {
+        fmt.tprintf("Day %d / %s %d/%d / Farm level %d",info.day,season_name(info.season_index),
+            info.season_day,DAYS_PER_SEASON,info.level),
+        fmt.tprintf("Plots: %d planted, %d ripe, %d open of %d active; %d still locked",
+            info.plots_planted,info.plots_ripe,info.plots_open,info.plot_capacity,info.plots_future),
+        fmt.tprintf("Pens: %d/%d housed, %d hungry, %d actual spaces",info.animals_housed,
+            info.animal_capacity,info.animals_hungry,info.animals_open),
+        fmt.tprintf("Bag: %d item types, %d stacks full",info.inventory_distinct,info.inventory_full_stacks),
+    }
+}
+
+profile_panel_species :: proc(kind:Beast,row:Farm_Profile_Animal,vi:bool)->(title,detail:string) {
+    name:=care_beast_vi(kind) if vi else string(beast_name(kind))
+    if !row.unlocked {
+        fmtstr:="Locked / farm level %d"
+        if vi {fmtstr="Chưa mở / cấp %d"}
+        return name,fmt.tprintf(fmtstr,row.unlock_level)
+    }
+    title=fmt.tprintf("%s: %d/%d",name,row.housed,row.capacity)
+    if vi {detail=fmt.tprintf("Đói %d / Đã ăn %d / Sẵn %d / Trống %d",row.hungry,row.producing,row.ready,row.open)}
+    else {detail=fmt.tprintf("Hungry %d / Fed %d / Ready %d / Open %d",row.hungry,row.producing,row.ready,row.open)}
+    return
+}
+
+profile_panel_put :: proc(vi:bool,text:string,x,y,size:i32,ink:rl.Color) {
+    if vi {vi_draw(text,x,y,size,ink)}
+    else {rl.DrawText(fmt.ctprintf("%s",text),x,y+4,size,ink)}
+}
+
 profile_panel_draw :: proc(s:^Session) {
     g:=&s.game
     info:=farm_profile_summary(g)
-    x,y:=(rl.GetScreenWidth()-732)/2,(rl.GetScreenHeight()-451)/2
+    r:=profile_panel_rect()
+    x,y:=i32(r.x),i32(r.y)
+    colors:=save_ui_palette(g.high_contrast)
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{22,30,23,164})
-    rl.DrawRectangleRounded({f32(x),f32(y),732,451},0.08,12,BAG_CREAM)
-    rl.DrawText("FARM PROFILE",x+26,y+21,29,BAG_INK)
-    rl.DrawText(profile_panel_label(g),x+27,y+61,19,BAG_DEEP)
-    rl.DrawText(fmt.ctprintf("Day %d - %s - Farm level %d",info.day,season_name(info.season_index),info.level),x+27,y+99,17,BAG_INK)
-    rl.DrawText(fmt.ctprintf("Plots: %d planted / %d ripe / %d open",info.plots_planted,info.plots_ripe,info.plots_open),x+27,y+132,17,BAG_INK)
-    rl.DrawText(fmt.ctprintf("Pens: %d housed / %d hungry / %d spaces",info.animals_housed,info.animals_hungry,info.animals_open),x+27,y+164,17,BAG_INK)
-    rl.DrawText(fmt.ctprintf("Bag: %d item types / %d full stacks",info.inventory_distinct,info.inventory_full_stacks),x+27,y+194,17,BAG_INK)
+    art_round(r.x,r.y,r.width,r.height,0.08,colors.paper)
+    locale_ui_text(g.vi_ui,"FARM PROFILE","HỒ SƠ NÔNG TRẠI",x+26,y+20,27,colors.ink)
+    profile_panel_put(g.vi_ui,profile_panel_safe_label(g,g.vi_ui),x+27,y+60,19,colors.muted)
+    read_panel_dismiss_art(read_panel_close_rect(r),rl.GetMousePosition(),g.high_contrast)
+    preview:=profile_panel_preview(info,g.vi_ui)
+    profile_panel_put(g.vi_ui,preview.day,x+27,y+100,17,colors.ink)
+    profile_panel_put(g.vi_ui,preview.plots,x+27,y+131,16,colors.ink)
+    profile_panel_put(g.vi_ui,preview.pens,x+27,y+162,16,colors.ink)
+    profile_panel_put(g.vi_ui,preview.bag,x+27,y+193,16,colors.ink)
     for i in 1..=int(Beast.Bee) {
-        kind:=Beast(i);row:=info.species[kind]
-        px:=x+27+i32((i-1)%2)*336;py:=y+239+i32((i-1)/2)*31
-        if row.unlocked {rl.DrawText(fmt.ctprintf("%s: %d/%d | %d hungry",beast_name(kind),row.housed,row.capacity,row.hungry),px,py,15,BAG_INK)}
-        else {rl.DrawText(fmt.ctprintf("%s: farm level %d",beast_name(kind),row.unlock_level),px,py,15,BAG_INK)}
+        kind:=Beast(i)
+        title,detail:=profile_panel_species(kind,info.species[kind],g.vi_ui)
+        px,py:=x+27+i32((i-1)%2)*341,y+231+i32((i-1)/2)*43
+        art_round(f32(px),f32(py),318,40,0.22,colors.soft)
+        profile_panel_put(g.vi_ui,title,px+9,py,15,colors.ink)
+        profile_panel_put(g.vi_ui,detail,px+9,py+18,13,colors.muted)
     }
-    hint:cstring="A named profile has its own progress, backup and copies."
-    if g.demo_mode {hint="Demo preview never opens or creates progress files."}
-    rl.DrawText(hint,x+27,y+363,16,BAG_INK)
-    rl.DrawText("F10 or Esc/B: close    |    F12: read-only save health",x+27,y+413,16,BAG_INK)
+    if g.demo_mode {
+        locale_ui_text(g.vi_ui,"Demo never reads or creates progress files.",
+            "Chơi thử không đọc hay tạo bản lưu.",x+27,y+369,15,colors.muted)
+    } else {
+        locale_ui_text(g.vi_ui,"Profiles keep separate progress, backups and copies.",
+            "Mỗi hồ sơ có bản lưu, bản dự phòng và bản sao riêng.",x+27,y+369,15,colors.muted)
+    }
+    locale_ui_text(g.vi_ui,"F10 / Esc / B: Close","F10 / Esc / B: Đóng",x+27,y+415,15,colors.ink)
+    save_ui_button(profile_health_button(r),g.vi_ui,g.high_contrast,
+        "Save health (F12/RB)","Bản lưu (F12/RB)")
 }
+
 capture_profile_panel :: proc(o:Options) {
     init_screen(o,true)
     defer rl.CloseWindow()

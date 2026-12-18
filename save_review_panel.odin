@@ -23,7 +23,7 @@ save_review_value :: proc(n:int,available,claim:bool)->cstring {
 
 SAVE_REVIEW_VI_TITLE :: "SO SÁNH TIẾN ĐỘ (CHỈ XEM)"
 SAVE_REVIEW_VI_INTRO :: "Phiên hiện tại có thể có thay đổi chưa lưu."
-SAVE_REVIEW_VI_FOOTER :: "Tab/RB: tình trạng bản lưu  |  F12 hoặc Esc/B: đóng bảng"
+SAVE_REVIEW_VI_FOOTER :: "F12 hoặc Esc/B: đóng bảng"
 SAVE_REVIEW_VI_UNAVAILABLE :: "Không rõ"
 SAVE_REVIEW_VI_UNCLAIMED :: "Chưa giao"
 SAVE_REVIEW_VI_CONFIRM :: "Đóng bảng. F8 kiểm tra bản dự phòng; nhấn F8 lại nếu có lời nhắc."
@@ -71,9 +71,13 @@ save_review_vi_value :: proc(n: int, available, claim: bool) -> string {
     return fmt.tprintf("%d", n)
 }
 
-save_review_draw_value :: proc(vi: bool, n: int, available, claim: bool, x, y: i32) {
-    if vi { vi_draw(save_review_vi_value(n, available, claim), x, y, 17, BAG_INK) }
-    else { rl.DrawText(save_review_value(n, available, claim), x, y, 17, BAG_INK) }
+save_review_draw_value :: proc(vi: bool, n: int, available, claim: bool, x, y: i32, ink:rl.Color) {
+    if vi {vi_draw(save_review_vi_value(n,available,claim),x,y,17,ink)}
+    else {rl.DrawText(save_review_value(n,available,claim),x,y,17,ink)}
+}
+
+save_review_value_differs :: proc(live,primary:bool,live_n,primary_n:int)->bool {
+    return live && primary && live_n!=primary_n
 }
 
 save_review_vi_fits :: proc(label: string, font, width: i32) -> bool {
@@ -133,44 +137,64 @@ save_review_draw :: proc(s:^Session) {
     g:=&s.game
     live:=save_review_project(g)
     h:=s.save_health
+    if g.demo_mode || !s.save_health_checked {h={}}
+    colors:=save_ui_palette(g.high_contrast)
     x,y:=(rl.GetScreenWidth()-830)/2,(rl.GetScreenHeight()-488)/2
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{22,30,23,165})
     r:=rl.Rectangle{f32(x),f32(y),830,488}
-    rl.DrawRectangleRounded(r,0.05,12,BAG_CREAM)
-    locale_ui_text(g.vi_ui,"COMPARE PROGRESS (READ ONLY)",SAVE_REVIEW_VI_TITLE,x+23,y+18,25,BAG_INK)
-    locale_ui_text(g.vi_ui,"The current session may contain changes you haven't saved yet.",SAVE_REVIEW_VI_INTRO,x+24,y+59,17,BAG_DEEP)
+    rl.DrawRectangleRounded(r,0.05,12,colors.paper)
+    locale_ui_text(g.vi_ui,"COMPARE PROGRESS (READ ONLY)",SAVE_REVIEW_VI_TITLE,x+23,y+18,25,colors.ink)
+    locale_ui_text(g.vi_ui,"The current session may contain changes you haven't saved yet.",SAVE_REVIEW_VI_INTRO,x+24,y+50,17,colors.muted)
     icon0:=Review_Icon.Session
     icon1:=Review_Icon.Primary if h.primary_detail.valid else Review_Icon.Unavailable
     icon2:=Review_Icon.Backup if h.backup_detail.valid else Review_Icon.Unavailable
     save_review_badge(r.x+279,r.y+93,28,icon0,g.high_contrast)
     save_review_badge(r.x+469,r.y+93,28,icon1,g.high_contrast)
     save_review_badge(r.x+644,r.y+93,28,icon2,g.high_contrast)
-    locale_ui_text(g.vi_ui,"This session",SAVE_REVIEW_VI_COLUMNS[0],x+301,y+85,18,BAG_INK)
-    locale_ui_text(g.vi_ui,"Primary file",SAVE_REVIEW_VI_COLUMNS[1],x+492,y+85,18,BAG_INK)
-    locale_ui_text(g.vi_ui,"Backup file",SAVE_REVIEW_VI_COLUMNS[2],x+666,y+85,18,BAG_INK)
+    locale_ui_text(g.vi_ui,"This session",SAVE_REVIEW_VI_COLUMNS[0],x+301,y+85,18,colors.ink)
+    locale_ui_text(g.vi_ui,"Primary file",SAVE_REVIEW_VI_COLUMNS[1],x+492,y+85,18,colors.ink)
+    locale_ui_text(g.vi_ui,"Backup file",SAVE_REVIEW_VI_COLUMNS[2],x+666,y+85,18,colors.ink)
     rows:=save_review_rows(live,h.primary_detail,h.backup_detail)
+    difference:=false
     for row,i in rows {
         py:=y+113+i32(i)*33
-        rl.DrawRectangleRounded({r.x+24,f32(py),782,29},0.22,8,BAG_SOFT)
-        locale_ui_text(g.vi_ui,row.label,SAVE_REVIEW_VI_ROWS[i],x+36,py+7,17,BAG_INK)
-        save_review_draw_value(g.vi_ui,row.session,live.valid,i==7,x+305,py+7)
-        if live.valid && h.primary_detail.valid && row.primary!=row.session {
-            rl.DrawRectangleRounded({r.x+479,f32(py+4),138,22},0.26,7,BAG_CREAM)
+        if g.high_contrast {
+            art_round(r.x+24,f32(py),782,29,0.22,colors.ink)
+            art_round(r.x+25,f32(py+1),780,27,0.22,colors.paper)
+        } else {art_round(r.x+24,f32(py),782,29,0.22,colors.soft)}
+        label_y:=py+3
+        locale_ui_text(g.vi_ui,row.label,SAVE_REVIEW_VI_ROWS[i],x+36,label_y,17,colors.ink)
+        save_review_draw_value(g.vi_ui,row.session,live.valid,i==7,x+305,label_y,colors.ink)
+        value_ink:=colors.ink
+        if save_review_value_differs(live.valid,h.primary_detail.valid,row.session,row.primary) {
+            difference=true
+            fill:=BAG_CREAM
+            if g.high_contrast {fill,value_ink=SCENERY_HC_INK,SCENERY_HC_WHITE}
+            art_round(r.x+476,f32(py+2),141,25,0.24,fill)
+            rl.DrawRectangle(x+483,py+8,2,7,value_ink)
+            rl.DrawRectangle(x+483,py+17,2,2,value_ink)
         }
-        save_review_draw_value(g.vi_ui,row.primary,h.primary_detail.valid,i==7,x+492,py+7)
-        save_review_draw_value(g.vi_ui,row.backup,h.backup_detail.valid,i==7,x+666,py+7)
+        save_review_draw_value(g.vi_ui,row.primary,h.primary_detail.valid,i==7,x+492,label_y,value_ink)
+        save_review_draw_value(g.vi_ui,row.backup,h.backup_detail.valid,i==7,x+666,label_y,colors.ink)
     }
     if g.vi_ui {
         first,second:=save_review_vi_copy(h,g.demo_mode)
-        vi_draw(first,x+25,y+388,16,BAG_DEEP)
-        vi_draw(second,x+25,y+418,16,BAG_DEEP)
-        vi_draw(SAVE_REVIEW_VI_FOOTER,x+25,y+453,16,BAG_INK)
+        if !g.demo_mode && !s.save_health_checked {first,second=SAVE_HEALTH_VI_UNCHECKED,""}
+        vi_draw(first,x+25,y+388,16,colors.muted)
+        vi_draw(second,x+25,y+418,16,colors.muted)
+        vi_draw(SAVE_REVIEW_VI_FOOTER,x+25,y+453,16,colors.ink)
     } else {
         first,second:=save_review_copy(h,g.demo_mode)
-        rl.DrawText(first,x+25,y+388,16,BAG_DEEP)
-        rl.DrawText(second,x+25,y+418,16,BAG_DEEP)
-        rl.DrawText("Tab / RB: health summary  |  F12 or Esc/B: return to farm",x+25,y+453,16,BAG_INK)
+        if !g.demo_mode && !s.save_health_checked {first,second="Save files have not been checked.",""}
+        rl.DrawText(first,x+25,y+388,16,colors.muted)
+        rl.DrawText(second,x+25,y+418,16,colors.muted)
+        rl.DrawText("F12 or Esc/B: return to farm",x+25,y+453,16,colors.ink)
     }
+    if difference {
+        locale_ui_text(g.vi_ui,"! Primary differs from this session","! Tệp chính khác phiên này",
+            x+330,y+453,13,colors.muted)
+    }
+    save_health_toggle_draw(s)
 }
 
 test_save_review_ui :: proc(o:Options) {
@@ -181,8 +205,16 @@ test_save_review_ui :: proc(o:Options) {
     s.game.panel=.Save_Health
     s.save_health_checked=true
     s.save_health=Save_Health_Summary{primary=.Valid_V5,backup=.Valid_V4,primary_detail={valid=true,day=3,coins=44},backup_detail={valid=true,day=2,coins=30}}
+    snapshot:=s.save_health
+    hint1:=save_health_toggle_rect(false,rl.GetScreenWidth(),rl.GetScreenHeight())
+    qa_click_screen(&s,{hint1.x+hint1.width/2,hint1.y+hint1.height/2})
+    forward:=s.save_review_open && s.save_health==snapshot
+    hint2:=save_health_toggle_rect(true,rl.GetScreenWidth(),rl.GetScreenHeight())
+    qa_click_screen(&s,{hint2.x+hint2.width/2,hint2.y+hint2.height/2})
+    reverse:=!s.save_review_open && s.save_health==snapshot
     qa_press_key(&s,.TAB)
-    test_require(s.save_review_open && s.game.panel==.Save_Health,"Tab toggles from health to compare")
+    test_require(forward && reverse && s.save_review_open && s.save_health==snapshot && s.game.panel==.Save_Health,
+        "Tab toggles from health to compare; mouse toggles both ways without changing the observed snapshot")
     qa_press_key(&s,.F5)
     qa_press_key(&s,.F6)
     qa_press_key(&s,.F8)
@@ -195,10 +227,26 @@ test_save_review_ui :: proc(o:Options) {
     qa_press_key(&s,.ESCAPE)
     test_require(s.game.panel==.None,"Escape closes only the review")
     s.game.demo_mode=true
-    qa_press_key(&s,.F12)
+    qa_press_key(&s,.F10)
+    observed:=s.game.panel==.Farm_Profile && s.save_health==snapshot
+    close:=read_panel_close_rect(profile_panel_rect())
+    qa_click_screen(&s,{close.x+close.width/2,close.y+close.height/2})
+    closed:=s.game.panel==.None && s.save_health==snapshot
+    qa_press_key(&s,.F10)
+    pad_mock=true;pad_enabled=true
+    mock_button(&s,.RIGHT_TRIGGER_1)
+    pad_link:=s.game.panel==.Save_Health && !s.save_health_checked
+    pad_mock=false;pad_frame={}
+    qa_press_key(&s,.ESCAPE)
+    qa_press_key(&s,.F10)
+    link:=profile_health_button(profile_panel_rect())
+    qa_click_screen(&s,{link.x+link.width/2,link.y+link.height/2})
+    click_link:=s.game.panel==.Save_Health && !s.save_health_checked
     qa_press_key(&s,.TAB)
-    test_require(s.save_review_open && !s.save_health_checked && !s.save_health.primary_detail.valid &&
-        !s.save_health.backup_detail.valid,"demo compare uses no disk details")
+    test_require(observed && closed && pad_link && click_link && s.save_review_open && !s.save_health_checked &&
+        !s.save_health.primary_detail.valid && !s.save_health.backup_detail.valid &&
+        profile_entry_status(SAVE_FILE,false)==.Missing,
+        "demo compare uses no disk details; F10 stays read-only and mouse/pad can open Health")
     fmt.println("QA_TEST_PASS")
 }
 capture_save_review :: proc(o:Options) {

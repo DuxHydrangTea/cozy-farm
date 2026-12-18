@@ -8,7 +8,8 @@ import rl "vendor:raylib"
 Studio_State :: struct {
     active, overlay, shot: bool,
     camera: rl.Camera2D,
-    anchor, light: int,
+    anchor, anchor_next, light: int,
+    anchor_label:cstring,
     sky:Studio_Weather,
     feedback: f32,
 }
@@ -43,8 +44,11 @@ studio_step :: proc(s:^Session,dt:f32) {
     if rl.IsKeyPressed(.Y) || pad_press(.RIGHT_FACE_LEFT) {studio_weather_cycle(s,1)}
     if rl.IsKeyPressed(.T) || pad_press(.LEFT_TRIGGER_1) {q.light=(q.light+1)%len(STUDIO_LABELS)}
     if rl.IsKeyPressed(.TAB) || pad_press(.RIGHT_TRIGGER_1) {
-        q.anchor=(q.anchor+1)%4
-        q.camera.target=studio_anchors(&s.game)[q.anchor].target
+        q.anchor=q.anchor_next
+        q.anchor_next=(q.anchor+1)%4
+        chosen:=studio_anchors(&s.game)[q.anchor]
+        q.camera.target=chosen.target
+        q.anchor_label=chosen.label
     }
     slip:=pad_motion()
     keyboard:=rl.Vector2{
@@ -54,12 +58,27 @@ studio_step :: proc(s:^Session,dt:f32) {
     if keyboard.x!=0 || keyboard.y!=0 {slip=keyboard}
     mag:=math.sqrt(slip.x*slip.x+slip.y*slip.y)
     if mag>1 {slip/=mag}
-    q.camera.target+=slip*(290*dt/q.camera.zoom)
+    pan:=slip*(290*dt/q.camera.zoom)
     trigger:=int(pad_hold(.RIGHT_TRIGGER_2))-int(pad_hold(.LEFT_TRIGGER_2))
     q.camera.zoom+=rl.GetMouseWheelMove()*0.13+f32(trigger)*dt*0.8
-    studio_bound(&q.camera,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()))
+    studio_pan_anchor(q,pan,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()))
     q.feedback=max(0,q.feedback-dt)
     if rl.IsKeyPressed(.F2) || pad_press(.RIGHT_FACE_DOWN) {q.shot=true}
+}
+
+studio_pan_anchor :: proc(q:^Studio_State,pan:rl.Vector2,w,h:f32) {
+    if q.anchor>=0 && pan!={} {
+        // Compare at the same zoom and viewport: a clamp/zoom on its own does
+        // not disengage the selected composition.
+        unpanned:=q.camera
+        studio_bound(&unpanned,w,h)
+        q.camera.target+=pan
+        studio_bound(&q.camera,w,h)
+        if q.camera.target!=unpanned.target {q.anchor=-1;q.anchor_label=nil}
+        return
+    }
+    q.camera.target+=pan
+    studio_bound(&q.camera,w,h)
 }
 
 studio_render :: proc(s:^Session) {
@@ -78,7 +97,8 @@ studio_render :: proc(s:^Session) {
     }
     if q.overlay {
         label:cstring="Free camera"
-        if q.anchor>=0 {label=studio_anchors(&s.game)[q.anchor].label}
+        if q.anchor>=0 && q.anchor_label!=nil {label=q.anchor_label}
+        else if q.anchor>=0 && q.anchor<4 {label=studio_anchors(&s.game)[q.anchor].label} // synthetic direct-set captures
         photo_overlay_draw(&s.game,q.camera,label,lights[q.light],q.sky)
     }
     if q.feedback>0 {

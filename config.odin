@@ -21,7 +21,8 @@ SAVE_FILE :: "cozy-save.json"
 night :: proc(clock: f32) -> bool { return clock >= DUSK }
 season :: proc(day: int) -> int { return (max(day, 1)-1)/DAYS_PER_SEASON%4 }
 plot_capacity :: proc(level: int) -> int { values:=[5]int{6,12,20,28,36}; return values[clamp(level,0,4)] }
-plot_pos :: proc(i: int) -> rl.Vector2 { return {365+f32(i%9)*67,448+f32(i/9)*64} }
+PLOT_COLUMNS :: 9
+plot_pos :: proc(i: int) -> rl.Vector2 { return {365+f32(i%PLOT_COLUMNS)*67,448+f32(i/PLOT_COLUMNS)*64} }
 pen_pos :: proc(beast: Beast) -> rl.Vector2 {
     if beast == .Bee { return APIARY_POS }
     return {485+f32(max(0,int(beast)-1)%4)*210,170}

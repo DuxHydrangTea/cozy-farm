@@ -116,14 +116,17 @@ farm_plot_action :: proc(p: Plot, item: Item) -> Farm_Plot_Action {
 }
 
 nearby_plots :: proc(g: ^Game, index: int, item: Item, action: Farm_Plot_Action) -> (tiles: [5]int, count: int) {
-    center := plot_pos(index)
-    for i in 0..<plot_capacity(g.level) {
-        p := plot_pos(i) - center
-        if p.x*p.x + p.y*p.y > PLOT_NEIGHBOR_RADIUS * PLOT_NEIGHBOR_RADIUS do continue
-        if farm_plot_action(g.plots[i], item) != action do continue
-        if count >= len(tiles) do break
-        tiles[count] = i
-        count += 1
+    capacity:=plot_capacity(g.level)
+    if index<0 || index>=capacity {return}
+    column:=index%PLOT_COLUMNS
+    // Row-major order exactly matches the former radius scan. A diagonal is
+    // farther than 72 units; both adjacent axes are inside it.
+    candidates:=[5]int{index-PLOT_COLUMNS,
+        index-1 if column>0 else -1,index,
+        index+1 if column<PLOT_COLUMNS-1 else -1,index+PLOT_COLUMNS}
+    for i in candidates {
+        if i<0 || i>=capacity || farm_plot_action(g.plots[i],item)!=action {continue}
+        tiles[count]=i;count+=1
     }
     return
 }

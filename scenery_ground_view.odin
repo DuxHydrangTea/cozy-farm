@@ -3,23 +3,56 @@ package cozy_farm
 import "core:testing"
 import rl "vendor:raylib"
 
+Lawn_Group :: struct {x,y,radius:f32}
+Lawn_Layout :: struct {hills:[64]Lawn_Group,tufts:[330]Lawn_Group}
+
+@(private) lawn_layouts:[2]Lawn_Layout
+@(private) lawn_ready:[2]bool
+
+lawn_generate :: proc(w,h:i32,seed:int)->(layout:Lawn_Layout) {
+    for &p,index in layout.hills {
+        p={art_noise(index+seed)*f32(w),art_noise(index+seed+244)*f32(h),28+art_noise(index+314)*62}
+    }
+    for &p,index in layout.tufts {
+        p={14+art_noise(index+seed+376)*f32(w-28),14+art_noise(index+seed+833)*f32(h-28),0}
+    }
+    return
+}
+lawn_cache_index :: proc(w,h:i32,seed:int)->int {
+    if w!=i32(WORLD_W) || h!=i32(WORLD_H) {return -1}
+    if seed==501 {return 0}
+    if seed==229 {return 1}
+    return -1
+}
+
 // Match the original art_lawn group order and world gradient. Only complete
 // decorative groups outside the padded view may be omitted.
 art_lawn_view :: proc(w,h:i32,local_seed:int,t:f32,view:Draw_View) {
     rl.DrawRectangleGradientV(0,0,w,h,{180,194,128,255},art_grass)
-    for index in 0..<64 {
-        x:=art_noise(index+local_seed)*f32(w)
-        y:=art_noise(index+local_seed+244)*f32(h)
-        radius:=28+art_noise(index+314)*62
+    slot:=lawn_cache_index(w,h,local_seed)
+    if slot<0 {
+        layout:=lawn_generate(w,h,local_seed)
+        lawn_draw_layout(&layout,view)
+        return
+    }
+    if !lawn_ready[slot] {
+        lawn_layouts[slot]=lawn_generate(w,h,local_seed)
+        lawn_ready[slot]=true
+    }
+    lawn_draw_layout(&lawn_layouts[slot],view)
+}
+
+lawn_draw_layout :: proc(layout:^Lawn_Layout,view:Draw_View) {
+    for p,index in layout.hills {
+        x,y,radius:=p.x,p.y,p.radius
         half_height:=radius*0.28
         if !draw_view_hits(view,x-radius-1,y-half_height-1,x+radius+1,y+half_height+1) {continue}
         tint:=rl.Fade(art_leaf,0.12)
         if index%3==0 {tint=rl.Fade(art_cream,0.15)}
         art_round(x-radius,y-half_height,radius*2,radius*0.56,1,tint)
     }
-    for index in 0..<330 {
-        x:=14+art_noise(index+local_seed+376)*f32(w-28)
-        y:=14+art_noise(index+local_seed+833)*f32(h-28)
+    for p,index in layout.tufts {
+        x,y:=p.x,p.y
         if index%9==0 {
             // Both dots, including truncation of their screen-independent origins.
             if !draw_view_hits(view,x-4,y-4,x+8,y+6) {continue}

@@ -95,12 +95,12 @@ festival_petals :: proc(p:rl.Vector2,t:f32,palette:Festival_Decor_Palette) {
     }
 }
 
-festival_draw_decor :: proc(g:^Game,elapsed:f32) {
+festival_draw_decor :: proc(g:^Game,elapsed:f32,view:Draw_View={}) {
     if g.area!=.Town {return}
     palette:=festival_decor_palette(season(g.day))
-    festival_petals(FOUNTAIN_POS,elapsed,palette)
-    festival_bunting(FOUNTAIN_POS,elapsed,palette,g.high_contrast)
-    festival_lanterns(FOUNTAIN_POS,elapsed,palette,g.high_contrast)
+    if festival_decor_visible(view,FOUNTAIN_POS,.Petals) {festival_petals(FOUNTAIN_POS,elapsed,palette)}
+    if festival_decor_visible(view,FOUNTAIN_POS,.Bunting) {festival_bunting(FOUNTAIN_POS,elapsed,palette,g.high_contrast)}
+    if festival_decor_visible(view,FOUNTAIN_POS,.Lanterns) {festival_lanterns(FOUNTAIN_POS,elapsed,palette,g.high_contrast)}
 }
 
 @(test)

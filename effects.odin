@@ -16,6 +16,14 @@ fx_collect :: proc(s:^Session, before:[36]Plot) {
         }
     }
 }
+fx_reset :: proc(s:^Session) {s.fx={};s.fx_head=0}
+
+fx_projected_visible :: proc(origin:rl.Vector2,w,h,half_label:f32)->bool {
+    if !draw_view_finite(origin.x) || !draw_view_finite(origin.y) {return false}
+    horiz:=max(57,half_label+9)
+    return origin.x+horiz>=0 && origin.x-horiz<w && origin.y+39>=0 && origin.y-66<h
+}
+
 fx_step :: proc(s:^Session,dt:f32) {
     for &f in s.fx {
         f.life=max(0,f.life-dt)
@@ -34,13 +42,14 @@ fx_draw :: proc(s:^Session) {
         case .Harvested: color.r=232;color.g=163;color.b=61;label="Harvest"
         case .Fertilized: color.r=224;color.g=209;color.b=126;label="Fertilized"
         }
+        w:=rl.MeasureText(label,16)
+        if !fx_projected_visible(origin,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()),f32(w)/2) {continue}
         for i in 0..<(0 if s.reduced_motion else 7) {
             angle:=f32(i)*0.8976
             dx:=math.cos(angle)*(9+42*t)
             dy:=math.sin(angle)*(8+24*t)
             rl.DrawCircle(i32(origin.x+dx),i32(origin.y+dy-15*t),max(1,4-3*t),color)
         }
-        w:=rl.MeasureText(label,16)
         rl.DrawRectangleRounded({origin.x-f32(w)/2-7,origin.y-28-34*t,f32(w)+14,24},0.45,8,{43,58,46,color.a})
         rl.DrawText(label,i32(origin.x)-w/2,i32(origin.y-24-34*t),16,{244,235,211,color.a})
     }

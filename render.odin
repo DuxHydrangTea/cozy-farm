@@ -81,14 +81,16 @@ art_lawn :: proc(w, h: i32, local_seed: int, t: f32) {
     }
 }
 
-art_track :: proc(x, y, w, h: f32) {
-    if w <= 0 || h <= 0 { return }
+art_track :: proc(x, y, w, h: f32,view:Draw_View={}) {
+    if w <= 0 || h <= 0 || !art_track_visible(view,x,y,w,h) { return }
     art_round(x-2, y-2, w+4, h+4, 0.65, rl.Fade(art_dark_path, 0.64))
     art_round(x, y, w, h, 0.65, art_path)
     for index in 0..<int((w+h)/30) {
         u := art_noise(index+230)
         v := art_noise(index+930)
-        art_line(x+10+u*max(w-20, 0), y+8+v*max(h-16, 0), x+13+u*max(w-20,0), y+9+v*max(h-16,0), 1.2, rl.Fade(art_cream, 0.5))
+        x1,y1:=x+10+u*max(w-20,0),y+8+v*max(h-16,0)
+        x2,y2:=x+13+u*max(w-20,0),y+9+v*max(h-16,0)
+        if draw_view_hits(view,x1-1,y1-1,x2+1,y2+1) {art_line(x1,y1,x2,y2,1.2,rl.Fade(art_cream,0.5))}
     }
 }
 
@@ -366,17 +368,17 @@ art_edges :: proc(town: bool, season_index: int) {
     }
 }
 
-art_farm_paths :: proc() {
-    art_track(127, 363, 1380, 53)
-    art_track(211, 296, 78, 107)
-    art_track(1359, 378, 106, 231)
-    art_track(267, 394, 52, 420)
-    art_track(289, 744, 1090, 59)
-    art_track(930, 409, 48, 346)
-    art_track(1369, 478, 139, 65)
+art_farm_paths :: proc(view:Draw_View={}) {
+    art_track(127,363,1380,53,view)
+    art_track(211,296,78,107,view)
+    art_track(1359,378,106,231,view)
+    art_track(267,394,52,420,view)
+    art_track(289,744,1090,59,view)
+    art_track(930,409,48,346,view)
+    art_track(1369,478,139,65,view)
     for raw in 1..=4 {
         p := pen_pos(Beast(raw))
-        art_track(p.x-16,p.y+28,32,202)
+        art_track(p.x-16,p.y+28,32,202,view)
     }
 }
 
@@ -488,7 +490,7 @@ art_ready_pens :: proc(g: ^Game) {
 }
 
 art_farm_scene :: proc(g: ^Game, t: f32, view:Draw_View={}) {
-    art_farm_paths()
+    art_farm_paths(view)
     art_farm_plots(g,view)
     for raw in 1..=4 {
         beast := Beast(raw)
@@ -504,7 +506,7 @@ art_farm_scene :: proc(g: ^Game, t: f32, view:Draw_View={}) {
     art_gate(GATE_FARM.x,GATE_FARM.y,"TO TOWN",1,g.high_contrast)
 }
 
-art_town_avenue :: proc() {
+art_town_avenue :: proc(view:Draw_View={}) {
     art_round(106,463,1394,95,0.25,{164,144,108,255})
     art_round(108,467,1390,87,0.25,{211,193,152,255})
     for row in 0..<4 {
@@ -512,7 +514,7 @@ art_town_avenue :: proc() {
             offset := f32(row%2)*17
             x := 119+f32(col)*36+offset
             y := 475+f32(row)*19
-            if x > 1468 { continue }
+            if x>1468 || !art_avenue_visible(view,x,y) {continue}
             tint := rl.Fade(art_cream,0.29+0.09*art_noise(row*41+col+361))
             art_round(x,y,33,16,0.18,tint)
             art_line(x+3,y+14,x+29,y+14,0.9,rl.Fade(art_umber,0.22))
@@ -520,18 +522,18 @@ art_town_avenue :: proc() {
     }
 }
 
-art_town_paths :: proc() {
-    art_track(355, 292, 851, 56)
-    art_track(500, 689, 592, 54)
+art_town_paths :: proc(view:Draw_View={}) {
+    art_track(355,292,851,56,view)
+    art_track(500,689,592,54,view)
     for spot in STALL_POS {
         x := spot.x-28
         if spot.y < 500 {
-            art_track(x,spot.y-17,56,206)
+            art_track(x,spot.y-17,56,206,view)
         } else {
-            art_track(x,513,56,211)
+            art_track(x,513,56,211,view)
         }
     }
-    art_town_avenue()
+    art_town_avenue(view)
 }
 
 art_town_plaza :: proc(x, y, t: f32) {
@@ -548,7 +550,7 @@ art_town_plaza :: proc(x, y, t: f32) {
 }
 
 art_town_scene :: proc(g: ^Game, t: f32,view:Draw_View={}) {
-    art_town_paths()
+    art_town_paths(view)
     // Put the fountain to one side of the travel lane so the player doesn't
     // begin a town visit standing in the water.
     art_round(710,371,198,89,0.25,rl.Fade(art_path,0.87))
@@ -771,7 +773,7 @@ render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock
     if town {
         art_town_scene(g,elapsed,view)
         fair_clock:=g.clock if festival_clock<0 else festival_clock
-        if festival_day(g) && fair_clock>=FESTIVAL_OPEN && fair_clock<FESTIVAL_CLOSE {festival_draw_decor(g,elapsed)}
+        if festival_day(g) && fair_clock>=FESTIVAL_OPEN && fair_clock<FESTIVAL_CLOSE {festival_draw_decor(g,elapsed,view)}
     } else {
         art_farm_scene(g,elapsed,view)
         farm_chest_draw_world(g,elapsed,clean)

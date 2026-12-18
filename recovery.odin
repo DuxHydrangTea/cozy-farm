@@ -15,40 +15,40 @@ backup_disarm :: proc(s:^Session) {
 
 backup_action :: proc(s:^Session) {
     g:=&s.game
-    if g.demo_mode {tell(g,"Backup access is disabled in demo mode.");return}
+    if g.demo_mode {save_ui_tell(g,.Backup_Demo);return}
     probe:=check_profile_read(g)
-    if probe!=.OK && probe!=.Missing {backup_disarm(s);tell(g,"Save path is protected. No data changed.");return}
+    if probe!=.OK && probe!=.Missing {backup_disarm(s);save_ui_tell(g,.Backup_Path_Protected);return}
     if s.backup_until>s.elapsed && s.backup_review.valid {
         expected:=s.backup_review
         backup_disarm(s)
         stale:bool
         status:=restore_backup(g,profile_save_path(g),expected,&stale)
-        if stale {tell(g,"The save or backup changed. Press F8 to review the current files.");return}
+        if stale {save_ui_tell(g,.Backup_Changed);return}
         switch status {
-        case .OK: g.save_token,_=read_progress_signature(profile_save_path(g));g.save_locked=!g.save_token.known;g.save_conflict_pending=false;g.last_protected_export={};g.panel=.None;g.npc_selected=-1;g.tool_pin=.None;g.guide={};if rl.IsWindowReady() {s.camera=fit_camera(g.player,g.player,1,s.overview)};tell(g,"Earlier progress restored from backup.")
-        case .Protected: tell(g,"The primary file is protected. No data changed.")
-        case .Unsupported_Version: tell(g,"A newer save version was left untouched.")
-        case .Invalid: tell(g,"Backup invalid. No data changed.")
-        case .Missing: tell(g,"No backup found. No data changed.")
+        case .OK: fx_reset(s);g.save_token,_=read_progress_signature(profile_save_path(g));g.save_locked=!g.save_token.known;g.save_conflict_pending=false;g.last_protected_export={};g.panel=.None;g.npc_selected=-1;g.tool_pin=.None;g.guide={};if rl.IsWindowReady() {s.camera=fit_camera(g.player,g.player,1,s.overview)};save_ui_tell(g,.Backup_Restored)
+        case .Protected: save_ui_tell(g,.Backup_Primary_Protected)
+        case .Unsupported_Version: save_ui_tell(g,.Backup_Newer)
+        case .Invalid: save_ui_tell(g,.Backup_Invalid)
+        case .Missing: save_ui_tell(g,.Backup_Missing)
         case .Busy: backup_restore_busy(s)
-        case .IO_Error: tell(g,"Could not restore backup. Check the game directory.")
+        case .IO_Error: save_ui_tell(g,.Backup_IO)
         }
         return
     }
     backup_disarm(s)
     path:=profile_save_path(g)
     primary:=inspect_save_entry(path)
-    if save_health_usable(primary.health) {tell(g,"Primary save is healthy. Backup stays unchanged.");return}
-    if primary.health==.Unsupported {tell(g,"A newer primary save was left untouched.");return}
-    if !primary.restorable || !primary.signature.known {tell(g,"Primary save could not be safely recovered. Files were not changed.");return}
+    if save_health_usable(primary.health) {save_ui_tell(g,.Backup_Healthy_Primary);return}
+    if primary.health==.Unsupported {save_ui_tell(g,.Backup_Newer_Primary);return}
+    if !primary.restorable || !primary.signature.known {save_ui_tell(g,.Backup_Unsafe);return}
     related:=fmt.aprintf("%s.bak",path)
     defer delete(related)
     backup:=inspect_save_entry(related)
     if save_health_usable(backup.health) && backup.signature.known {
         s.backup_review={true,primary.signature,backup.signature}
         s.backup_until=s.elapsed+3.3
-        tell(g,"Press F8 again to restore the validated backup.")
-    } else {tell(g,"No readable backup is available. Files were not changed.")}
+        save_ui_tell(g,.Backup_Confirm)
+    } else {save_ui_tell(g,.Backup_None_Readable)}
 
 }
 
@@ -65,7 +65,7 @@ backup_action :: proc(s:^Session) {
 backup_restore_busy :: proc(s: ^Session) {
     // Require a fresh read-only preview on the next F8; never keep the old confirmation armed.
     backup_disarm(s)
-    tell(&s.game,"Another Cozy Farm is writing. No data changed. Press F8 to recheck the backup.")
+    save_ui_tell(&s.game,.Backup_Busy)
 }
 
 test_backup_restore_busy :: proc() {

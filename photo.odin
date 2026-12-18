@@ -10,6 +10,7 @@ import rgl "vendor:raylib/rlgl"
 PLAYER_PHOTO_DIRECTORY :: "screenshots"
 
 frame_png :: proc() -> (rawptr, c.int) {
+    if !photo_drawable(rl.GetScreenWidth(),rl.GetScreenHeight(),rl.GetRenderWidth(),rl.GetRenderHeight(),rl.IsWindowMinimized()) {return nil,0}
     frame := rl.LoadImageFromScreen()
     defer rl.UnloadImage(frame)
     width, height := rl.GetScreenWidth(), rl.GetScreenHeight()
@@ -25,6 +26,15 @@ frame_png :: proc() -> (rawptr, c.int) {
     return data, size
 }
 
+photo_drawable :: proc(w,h,rw,rh:i32,minimized:bool)->bool {
+    return !minimized && w>0 && h>0 && rw>0 && rh>0
+}
+
+photo_preflight_status :: proc(directory:string)->Save_Status {
+    existing:=profile_entry_status(directory,true)
+    return .OK if existing==.Missing else existing
+}
+
 // Names depend on game state and a boolean only; no user-provided path components.
 photo_filename_pattern :: proc(day: int, area: Area, composed := false) -> string {
     location := "farm" if area == .Farm else "town"
@@ -34,6 +44,11 @@ photo_filename_pattern :: proc(day: int, area: Area, composed := false) -> strin
 
 // Explicit F2/Studio capture only. No path checks or mkdir happen on entry to Studio.
 save_player_photo :: proc(g: ^Game, composed := false) {
+    if status:=photo_preflight_status(PLAYER_PHOTO_DIRECTORY);status!=.OK {
+        if status==.Protected {tell(g,"Screenshots folder is linked or is not a directory.")}
+        else {tell(g,"Could not write to the screenshots folder.")}
+        return
+    }
     // Flush current geometry before swap; the other back buffer can still be black.
     rgl.DrawRenderBatchActive()
     data, size := frame_png()

@@ -159,9 +159,37 @@ SAVE_HEALTH_VI_DEMO :: "Chơi thử không đọc tệp lưu hay bản dự phò
 SAVE_HEALTH_VI_UNCHECKED :: "Chưa kiểm tra tệp lưu."
 SAVE_HEALTH_VI_CHANGED :: "Tệp chính đã đổi sau khi phiên này kiểm tra."
 SAVE_HEALTH_VI_RECOVER :: "Đóng bảng, rồi nhấn F8 để kiểm tra bản dự phòng."
-SAVE_HEALTH_VI_NO_RESTORE :: "Chưa có tùy chọn khôi phục."
+SAVE_HEALTH_VI_HEALTHY :: "Tệp chính đọc được, không cần thay."
+SAVE_HEALTH_VI_PRIMARY_NEW :: "Tệp chính chưa được hỗ trợ, nên được giữ nguyên."
+SAVE_HEALTH_VI_PRIMARY_UNSAFE :: "Chưa thể thay tệp chính một cách an toàn."
+SAVE_HEALTH_VI_BACKUP_MISSING :: "Không tìm thấy bản dự phòng."
+SAVE_HEALTH_VI_BACKUP_INVALID :: "Bản dự phòng không hợp lệ."
+SAVE_HEALTH_VI_BACKUP_NEW :: "Phiên bản dự phòng chưa được hỗ trợ."
+SAVE_HEALTH_VI_BACKUP_UNAVAILABLE :: "Không kiểm tra được bản dự phòng."
+
+save_health_recovery_reason :: proc(h:Save_Health_Summary,vi:bool)->string {
+    if h.can_restore && save_health_usable(h.backup) && (h.primary==.Missing || h.primary==.Malformed) {
+        return SAVE_HEALTH_VI_RECOVER if vi else "Close this panel, then press F8 to review backup."
+    }
+    if save_health_usable(h.primary) {
+        return SAVE_HEALTH_VI_HEALTHY if vi else "The primary is readable; no replacement is offered."
+    }
+    if h.primary==.Unsupported {
+        return SAVE_HEALTH_VI_PRIMARY_NEW if vi else "The unsupported primary is left untouched."
+    }
+    if h.primary==.Unavailable {
+        return SAVE_HEALTH_VI_PRIMARY_UNSAFE if vi else "The primary could not be safely inspected."
+    }
+    #partial switch h.backup {
+    case .Missing: return SAVE_HEALTH_VI_BACKUP_MISSING if vi else "No backup was found."
+    case .Malformed: return SAVE_HEALTH_VI_BACKUP_INVALID if vi else "The backup is invalid."
+    case .Unsupported: return SAVE_HEALTH_VI_BACKUP_NEW if vi else "The backup version is unsupported."
+    case .Unavailable: return SAVE_HEALTH_VI_BACKUP_UNAVAILABLE if vi else "The backup could not be inspected."
+    }
+    return SAVE_HEALTH_VI_PRIMARY_UNSAFE if vi else "The primary cannot be safely replaced now."
+}
 SAVE_HEALTH_VI_COMPARE_NOTE :: "Không ghi tệp. So sánh có thể gồm tiến độ chưa lưu."
-SAVE_HEALTH_VI_KEYS :: "Tab/RB: so sánh  |  F12 hoặc Esc/B: đóng bảng"
+SAVE_HEALTH_VI_KEYS :: "F12 hoặc Esc/B: đóng bảng"
 
 Save_Health_Vi_Copy :: struct {notice, primary, backup, conflict, recovery: string}
 
@@ -188,27 +216,24 @@ save_health_vi_copy :: proc(h: Save_Health_Summary, checked, demo: bool) -> Save
     lines := Save_Health_Vi_Copy{
         primary = fmt.tprintf("Tệp chính: %s", save_health_vi_label(h.primary)),
         backup = fmt.tprintf("Bản dự phòng: %s", save_health_vi_label(h.backup)),
-        recovery = SAVE_HEALTH_VI_NO_RESTORE,
+        recovery = save_health_recovery_reason(h,true),
     }
-    if h.comparable && h.conflict { lines.conflict = SAVE_HEALTH_VI_CHANGED }
-    if h.can_restore && save_health_usable(h.backup) && (h.primary == .Missing || h.primary == .Malformed) {
-        lines.recovery = SAVE_HEALTH_VI_RECOVER
-    }
+    if h.comparable && h.conflict {lines.conflict=SAVE_HEALTH_VI_CHANGED}
     return lines
 }
 
-draw_save_health_vi :: proc(s: ^Session, x, y: i32) {
+draw_save_health_vi :: proc(s: ^Session, x, y: i32, ink:rl.Color) {
     text := save_health_vi_copy(s.save_health, s.save_health_checked, s.game.demo_mode)
-    vi_draw(SAVE_HEALTH_VI_TITLE, x+26, y+23, 28, BAG_INK)
-    if text.notice != "" { vi_draw(text.notice, x+26, y+109, 19, BAG_INK) }
+    vi_draw(SAVE_HEALTH_VI_TITLE, x+26, y+23, 28, ink)
+    if text.notice != "" { vi_draw(text.notice, x+26, y+109, 19, ink) }
     else {
-        vi_draw(text.primary, x+26, y+96, 20, BAG_INK)
-        vi_draw(text.backup, x+26, y+133, 20, BAG_INK)
-        vi_draw(text.conflict, x+26, y+184, 18, BAG_INK)
-        vi_draw(text.recovery, x+26, y+219, 18, BAG_INK)
+        vi_draw(text.primary, x+26, y+96, 20, ink)
+        vi_draw(text.backup, x+26, y+133, 20, ink)
+        vi_draw(text.conflict, x+26, y+184, 18, ink)
+        vi_draw(text.recovery, x+26, y+219, 18, ink)
     }
-    vi_draw(SAVE_HEALTH_VI_COMPARE_NOTE, x+26, y+268, 16, BAG_INK)
-    vi_draw(SAVE_HEALTH_VI_KEYS, x+26, y+307, 16, BAG_INK)
+    vi_draw(SAVE_HEALTH_VI_COMPARE_NOTE, x+26, y+268, 16, ink)
+    vi_draw(SAVE_HEALTH_VI_KEYS, x+26, y+307, 16, ink)
 }
 
 save_health_vi_fits :: proc(text: string, size: i32) -> bool {
@@ -245,8 +270,8 @@ test_locale_save_health :: proc() {
     relative.primary, relative.backup = .Missing, .Malformed
     invalid_backup := save_health_vi_copy(relative, true, false)
     unarchivable := save_health_vi_copy({primary = .Malformed, backup = .Valid_V3}, true, false)
-    test_require(future.recovery == SAVE_HEALTH_VI_NO_RESTORE && invalid_backup.recovery == SAVE_HEALTH_VI_NO_RESTORE &&
-        unarchivable.recovery == SAVE_HEALTH_VI_NO_RESTORE,
+    test_require(future.recovery == SAVE_HEALTH_VI_PRIMARY_NEW &&
+        invalid_backup.recovery == SAVE_HEALTH_VI_BACKUP_INVALID && unarchivable.recovery == SAVE_HEALTH_VI_PRIMARY_UNSAFE,
         "Vietnamese summary offers no recovery for an unsupported or unarchivable primary or an invalid backup")
 
     demo := save_health_vi_copy(relative, true, true)
@@ -272,21 +297,24 @@ test_locale_save_health :: proc() {
 draw_save_health :: proc(s:^Session) {
     x,y:=(rl.GetScreenWidth()-652)/2,(rl.GetScreenHeight()-353)/2
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{22,30,23,164})
-    rl.DrawRectangleRounded({f32(x),f32(y),652,353},0.09,12,BAG_CREAM)
-    if s.game.vi_ui {draw_save_health_vi(s,x,y);return}
-    rl.DrawText("SAVE HEALTH (READ ONLY)",x+26,y+23,28,BAG_INK)
-    if !s.save_health_checked {
-        rl.DrawText("Demo mode does not inspect progress files.",x+26,y+109,19,BAG_INK)
+    colors:=save_ui_palette(s.game.high_contrast)
+    rl.DrawRectangleRounded({f32(x),f32(y),652,353},0.09,12,colors.paper)
+    defer save_health_toggle_draw(s)
+    if s.game.vi_ui {draw_save_health_vi(s,x,y,colors.ink);return}
+    rl.DrawText("SAVE HEALTH (READ ONLY)",x+26,y+23,28,colors.ink)
+    if s.game.demo_mode || !s.save_health_checked {
+        notice:cstring="Save files have not been checked."
+        if s.game.demo_mode {notice="Demo mode does not inspect progress files."}
+        rl.DrawText(notice,x+26,y+109,19,colors.ink)
     } else {
         h:=s.save_health
-        rl.DrawText(fmt.ctprintf("Primary: %s",save_health_label(h.primary)),x+26,y+96,20,BAG_INK)
-        rl.DrawText(fmt.ctprintf("Backup: %s",save_health_label(h.backup)),x+26,y+133,20,BAG_INK)
-        if h.conflict {rl.DrawText("Primary changed since this session read it.",x+26,y+184,18,BAG_INK)}
-        if h.can_restore {rl.DrawText("Close this panel, then press F8 to review backup.",x+26,y+219,18,BAG_INK)}
-        else {rl.DrawText("No restore offer is available now.",x+26,y+219,18,BAG_INK)}
+        rl.DrawText(fmt.ctprintf("Primary: %s",save_health_label(h.primary)),x+26,y+96,20,colors.ink)
+        rl.DrawText(fmt.ctprintf("Backup: %s",save_health_label(h.backup)),x+26,y+133,20,colors.ink)
+        if h.comparable && h.conflict {rl.DrawText("Primary changed since this session read it.",x+26,y+184,18,colors.ink)}
+        rl.DrawText(fmt.ctprintf("%s",save_health_recovery_reason(h,false)),x+26,y+219,18,colors.ink)
     }
-    rl.DrawText("Nothing is changed by this panel.",x+26,y+268,16,BAG_INK)
-    rl.DrawText("Tab / RB: compare  |  F12 or Esc/B: close",x+26,y+307,16,BAG_INK)
+    rl.DrawText("Nothing is changed by this panel.",x+26,y+268,16,colors.ink)
+    rl.DrawText("F12 or Esc/B: close",x+26,y+307,16,colors.ink)
 }
 capture_overnight_panels :: proc(o:Options) {
     init_screen(o,true)

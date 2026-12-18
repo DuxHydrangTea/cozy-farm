@@ -873,6 +873,10 @@ trade_filter_request :: proc(r:rl.Rectangle,current:Trade_Market_Filter,step:int
     return current,false
 }
 
+trade_needs_menu :: proc(click,accept,direction:bool,scroll:int)->bool {
+    return click || accept || direction || scroll!=0
+}
+
 shop_update :: proc(g:^Game) {
     if trade_view.panel!=g.panel { trade_view={panel=g.panel,focus=-1} }
     want:=trade_modifier()
@@ -896,10 +900,14 @@ shop_update :: proc(g:^Game) {
             return
         }
     }
-    m:=trade_menu(g,want,trade_view.filter)
-    if m.title==nil { return }
     scroll:=trade_wheel_steps(rl.GetMouseWheelMove())
     up,down:=ui_up(),ui_down()
+    if !trade_needs_menu(click,enter_pressed,up||down,scroll) {
+        trade_view.enter_held=enter_down
+        return
+    }
+    m:=trade_menu(g,want,trade_view.filter)
+    if m.title==nil { return }
     steer:=int(down)-int(up)
     if trade_navigate_frame(&trade_view,&m,shown,g.level,scroll,steer,up || down,enter_pressed,enter_down) {
         return
@@ -992,7 +1000,8 @@ trade_draw_history :: proc(g:^Game,m:^Trade_Menu,r:rl.Rectangle) {
 }
 
 shop_draw :: proc(g:^Game) {
-    filter:=trade_view.filter if trade_view.panel==g.panel else Trade_Market_Filter.All
+    view:=trade_view
+    filter:=view.filter if view.panel==g.panel else Trade_Market_Filter.All
     m:=trade_menu(g,trade_modifier(),filter)
     if m.title==nil { return }
     r:=trade_rect()
@@ -1003,7 +1012,7 @@ shop_draw :: proc(g:^Game) {
     if loc_title!="" {vi_draw(loc_title,i32(r.x)+24,i32(r.y)+15,27,TRADE_PINE)} else {trade_text(m.title,r.x+24,r.y+18,30,TRADE_PINE)}
     trade_draw_history(g,&m,r)
     trade_text(fmt.ctprintf("%d g",g.coins),r.x+24,r.y+86,18,TRADE_PINE)
-    quotes_on:=g.panel==.Market && trade_view.panel==g.panel && trade_view.show_quotes
+    quotes_on:=g.panel==.Market && view.panel==g.panel && view.show_quotes
     if g.panel==.Market {
         trade_draw_filters(r,filter)
         trade_draw_quote_chip(r,quotes_on)
@@ -1015,10 +1024,15 @@ shop_draw :: proc(g:^Game) {
     rl.DrawRectangleRounded(close,0.32,6,TRADE_PINE)
     trade_text("X",close.x+11,close.y+7,20,TRADE_CREAM)
     shown:=trade_rows_visible(r)
+    if view.panel==g.panel {
+        // Draw already owns the fresh menu. Reconcile stale keyed identities
+        // on a local copy instead of formatting a second menu in step().
+        trade_focus_reconcile(&view,&m,shown,g.level)
+    }
     offset:=0
-    if trade_view.panel==g.panel { offset=clamp(trade_view.offset,0,max(0,m.count-shown)) }
+    if view.panel==g.panel { offset=clamp(view.offset,0,max(0,m.count-shown)) }
     for i in 0..<min(shown,m.count-offset) {
-        focused:=trade_view.panel==g.panel && trade_view.focus==i+offset
+        focused:=view.panel==g.panel && view.focus==i+offset
         trade_draw_row(m.rows[i+offset],trade_row_rect(r,i),focused)
     }
     if m.count==0 {
@@ -1040,17 +1054,17 @@ shop_draw :: proc(g:^Game) {
     }
     tip:=trade_panel_tip(g)
     if g.panel==.Market || g.panel==.Seeds {
-        focus:=trade_view.focus if trade_view.panel==g.panel else -1
+        focus:=view.focus if view.panel==g.panel else -1
         item:=trade_tip_item(&m,r,shown,offset,focus,rl.GetMousePosition())
         if g.panel==.Market {
             if quotes_on {
-                quote_item:=trade_quote_focus_item(g,&trade_view,&m,r,shown,offset,rl.GetMousePosition())
+                quote_item:=trade_quote_focus_item(g,&view,&m,r,shown,offset,rl.GetMousePosition())
                 tip=trade_quote_preview_label(trade_quote_preview(g,quote_item))
             } else {
                 tip=trade_keep_label(g,item) if item!=.None else "Hover or focus produce for optional reserves. Today's quotes change at dawn."
             }
         } else {
-            receipt:=trade_view.receipt if trade_view.panel==g.panel else Trade_Receipt{}
+            receipt:=view.receipt if view.panel==g.panel else Trade_Receipt{}
             if quick_tip:=trade_seed_view_tip(g,item,receipt); quick_tip!=nil { tip=quick_tip }
         }
     }
