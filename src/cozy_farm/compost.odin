@@ -119,6 +119,7 @@ compost_make :: proc(g: ^Game, blend: Compost_Blend, count := 1) -> bool {
 }
 
 test_compost :: proc() {
+    test_compost_prepared()
     g := new_game()
     starting_coins := g.coins
     q := compost_quote(&g,.Field_Mulch)
