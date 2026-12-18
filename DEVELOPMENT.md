@@ -50,7 +50,10 @@ sprite, while the standard QA run keeps the geometry fallback.
 Optional chickens use 32 x 32 idle/walking frames from
 `assets/Animals/Chicken/Chicken_01.png`, on the same existing movement path
 and using still art when motion is reduced. `--qa-chicken-assets` opts this
-sprite into a private Farm capture.
+sprite into a private Farm capture. Optional ducks use standing, walking and
+swimming rows from `assets/Animals/Duck/Duck_01.png`, on the original pond/shore
+motion. Use `--qa-livestock-assets` with a private Farm capture to compare load
+and fallback; no pack art is ever shipped.
 The farm and town use the full-tree frames of the oak,
 birch, spruce and fruit-tree sheets, with the same ground contacts as the
 original trees. For private visual checks, add `--qa-tree-assets` to
