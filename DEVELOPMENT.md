@@ -71,9 +71,12 @@ drawn from the final row. There is no stretching at the map edge.
 Pixel-art tile textures should use point filtering. Camera zoom still
 determines how many screen pixels those world units occupy.
 
-This is groundwork only: the existing procedural terrain remains in place.
-Do not use the terrain grid to snap old save positions, collision shapes,
-tree anchors, navigation samples, or crop-plot spacing.
+The 36 crop slots still use the legacy save indices, but now derive their
+paint and interaction centers from 2 x 2 terrain-cell footprints. The first
+footprint begins at (352, 416), with center (384, 448); slots advance 64 units
+along each axis. Keep old save positions, collision shapes, tree anchors and
+navigation samples independent from these art cells. Procedural terrain is
+still the default ground renderer.
 
 ## Vòng 01: danh sách 20 cải tiến
 

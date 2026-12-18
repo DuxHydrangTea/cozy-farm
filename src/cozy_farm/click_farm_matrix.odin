@@ -20,6 +20,25 @@ click_farm_matrix_fixture :: proc(point, pixel: rl.Vector2) -> (s: Session) {
 test_click_farm_matrix :: proc() {
     w,h := f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight())
     middle := rl.Vector2{w*0.5,h*0.5}
+    grid:=click_farm_matrix_fixture(plot_pos(0),middle)
+    grid.game.level=4
+    grid_plots:=[3]int{0,1,len(grid.game.plots)-1}
+    for i,step_index in grid_plots {
+        grid.game.player=plot_pos(i)
+        grid.camera=click_farm_matrix_camera(plot_pos(i),middle)
+        if step_index==1 {qa_press_key(&grid,.E)} else {qa_click_world(&grid,plot_pos(i))}
+        test_require(grid.game.plots[i].crop==.Wheat,"aligned plot receives its selected seed by click or E")
+    }
+    world_step(&grid.game,84)
+    for i,step_index in grid_plots {
+        grid.game.player=plot_pos(i)
+        grid.camera=click_farm_matrix_camera(plot_pos(i),middle)
+        if step_index==1 {qa_click_world(&grid,plot_pos(i))} else {qa_press_key(&grid,.E)}
+        test_require(grid.game.plots[i].crop==.None,"aligned plot clears after harvesting by click or E")
+    }
+    test_require(grid.game.plots=={} && grid.game.inv[.Wheat_Seed]==3 && grid.game.inv[.Wheat]==3,
+        "first, adjacent and last plots consume and produce exactly one each")
+
     close := click_farm_matrix_fixture(plot_pos(0),middle)
     seed_count := close.game.inv[.Wheat_Seed]
     qa_click_world(&close,plot_pos(0))

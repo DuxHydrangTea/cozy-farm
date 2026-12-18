@@ -14,12 +14,12 @@ test_replay_view_matrix :: proc() {
 }
 
 replay_view_edge_hull :: proc() {
-    camera:=rl.Camera2D{offset={110,70},target={435,400},zoom=2}
-    view:=draw_view(camera,960,600)
+    camera:=rl.Camera2D{offset={110,70},target={442,400},zoom=2}
+    view:=draw_view(camera,944,600)
     edge_plot:=plot_pos(0)
     remote_plot:=plot_pos(8)
     center_in:=draw_view_hits(view,edge_plot.x,edge_plot.y,edge_plot.x,edge_plot.y)
-    test_require(view.valid && view.left==380 && view.top==365 && view.right==860 && view.bottom==665 &&
+    test_require(view.valid && view.left==387 && view.top==365 && view.right==859 && view.bottom==665 &&
         !center_in && art_plot_visible(edge_plot,view) && !art_plot_visible(remote_plot,view) &&
         scenery_tree_in_view(view,900,450,1) && !scenery_tree_in_view(view,920,450,1),
         "matrix/view/off-center camera hull retains visible plot and canopy fringes")
