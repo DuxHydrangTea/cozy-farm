@@ -1051,6 +1051,11 @@ art_hotbar_badge :: proc(g:^Game,x,y,w:f32,label:cstring,vi_label:string="") {
         vi_draw(vi_label,i32(x)+(i32(w)-vi_width(vi_label,size))/2,i32(y)+1,size,ink)
     } else {art_center(label,x+w/2,y+5,14,ink)}
 }
+hotbar_item_sprite_allowed :: proc(item:Item,custom,high_contrast:bool)->bool {
+    // Custom seed initials are an established non-color identifier.
+    return !high_contrast && !(custom && art_hotbar_seed_mark(item)!=nil)
+}
+
 art_hotbar_draw_slots :: proc(g:^Game,x,y,sw,sh:f32,pinned:bool) -> int {
     hover:=-1
     point:=rl.GetMousePosition()
@@ -1069,11 +1074,17 @@ art_hotbar_draw_slots :: proc(g:^Game,x,y,sw,sh:f32,pinned:bool) -> int {
             if g.panel==.None && rl.CheckCollisionPointRec(point,hud_hotbar_slot(sw,sh,i)) {hover=i}
             if selected && g.high_contrast {art_line(left+7,y+12,left+37,y+12,2,SCENERY_HC_INK)}
             art_text(cstring(&key_buf[0]),left+5,y+15,14,color)
-            art_hotbar_custom_icon(item,left+29,y+23,color)
+            if !hotbar_item_sprite_allowed(item,true,g.high_contrast) ||
+               !item_icon_draw(item,left+21,y+15) {
+                art_hotbar_custom_icon(item,left+29,y+23,color)
+            }
         } else {
             if selected && g.high_contrast {art_line(left+7,y+12,left+37,y+12,2,SCENERY_HC_INK)}
             art_text(cstring(&key_buf[0]),left+5,y+15,14,color)
-            art_tool_icon(item,left+28,y+22,color)
+            if !hotbar_item_sprite_allowed(item,false,g.high_contrast) ||
+               !item_icon_draw(item,left+20,y+14) {
+                art_tool_icon(item,left+28,y+22,color)
+            }
         }
         hud_hotbar_count_draw(g,item,left,y,color)
     }

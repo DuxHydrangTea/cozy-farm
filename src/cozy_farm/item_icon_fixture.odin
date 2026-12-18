@@ -112,6 +112,20 @@ test_item_icon_ui :: proc(o:Options) {
     shop_reset()
     test_require(s.game.inv==g.inv && s.game.coins==g.coins && s.game.slot==g.slot,
         "painting item icons never changes stock, wallet or equipment")
+    bar:=Session{game=g,camera=fit_camera(g.player,g.player,1)}
+    bar.game.panel=.None
+    qa_render_panel(&bar,"qa-item-icons-hotbar.png")
+    first:=hotbar_assign(&bar.game,1,.Wheat_Seed)
+    next:=hotbar_assign(&bar.game,2,.Berry)
+    bar.game.vi_ui=true
+    qa_render_panel(&bar,"qa-item-icons-hotbar-custom.png")
+    bar.game.high_contrast=true
+    qa_render_panel(&bar,"qa-item-icons-hotbar-hc-unchanged.png")
+    test_require(first && next && hotbar_at(&bar.game,1)==.Wheat_Seed && hotbar_at(&bar.game,2)==.Berry &&
+        !hotbar_item_sprite_allowed(.Wheat_Seed,true,false) &&
+        hotbar_item_sprite_allowed(.Berry,true,false) &&
+        !hotbar_item_sprite_allowed(.Berry,true,true) && bar.game.inv==g.inv,
+        "asset hotbar preserves assigned seed initials, high contrast, and exact stock")
     test_require(qa_window_is_hidden(),"optional item-art QA remained hidden")
     fmt.println("QA_TEST_PASS")
 }
