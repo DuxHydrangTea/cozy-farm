@@ -1215,7 +1215,10 @@ trade_draw_history :: proc(g:^Game,m:^Trade_Menu,r:rl.Rectangle) {
             q:=trade_view.receipt
             field_draft_text(true,"",fmt.tprintf("Đã mua lại %d %s | %d xu",q.count,chest_vi_item(q.item),abs(q.total)),
                 r.x+27,r.y+60,f32(w),14,TRADE_PINE)
-        } else {trade_fit_text(receipt,r.x+27,r.y+60,w,15,TRADE_PINE)}
+        } else {
+            gap:=WORKSHOP_BAKE_LABEL_GAP if workshop_bake_receipt_draw(g,&trade_view,{r.x+27,r.y+67}) else 0
+            trade_fit_text(receipt,r.x+27+f32(gap),r.y+60,w-gap,15,TRADE_PINE)
+        }
     } else {
         trade_text(m.flavor,r.x+24,r.y+62,16,TRADE_INK)
     }
