@@ -108,6 +108,7 @@ test_game :: proc() {
     swap_area(&g)
     test_require(g.area==.Farm,"farm return")
     test_cycle_resources()
+    test_farm_companion_plant()
     test_quests()
     trade_tests()
     test_full_progression()

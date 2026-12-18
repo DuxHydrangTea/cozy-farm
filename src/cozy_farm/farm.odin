@@ -128,13 +128,7 @@ farm_plot_action :: proc(p: Plot, item: Item) -> Farm_Plot_Action {
 nearby_plots :: proc(g: ^Game, index: int, item: Item, action: Farm_Plot_Action) -> (tiles: [5]int, count: int) {
     capacity:=plot_capacity(g.level)
     if index<0 || index>=capacity {return}
-    column:=index%PLOT_COLUMNS
-    // Row-major order exactly matches the former radius scan. A diagonal is
-    // farther than 72 units; both adjacent axes are inside it.
-    candidates:=[5]int{index-PLOT_COLUMNS,
-        index-1 if column>0 else -1,index,
-        index+1 if column<PLOT_COLUMNS-1 else -1,index+PLOT_COLUMNS}
-    for i in candidates {
+    for i in farm_cardinal_plots(index) {
         if i<0 || i>=capacity || farm_plot_action(g.plots[i],item)!=action {continue}
         tiles[count]=i;count+=1
     }
@@ -163,7 +157,7 @@ farm_apply_batch :: proc(g: ^Game, index: int, item: Item) -> bool {
         return true
     }
     for i in tiles[:count] {
-        if action == .Plant do g.plots[i] = {crop=seed_crop(item)}
+        if action == .Plant do g.plots[i] = farm_companion_plant(g,i,seed_crop(item))
         if action == .Fertilize do g.plots[i].fertilized = true
     }
     tell(g, "Nearby plots planted." if action == .Plant else "Nearby crops fertilized.")
@@ -235,7 +229,7 @@ farm_plot :: proc(g: ^Game, index: int, item: Item, batch := false) {
     if batch && farm_apply_batch(g, index, item) do return
     p := &g.plots[index]
     if p.crop == .None {
-        plant_plot(g, p, item)
+        plant_plot(g, index, item)
     } else if p.growth >= 1 {
         if !give(g, crop_produce(p.crop), 1) {
             tell(g, "Bag full. The harvest will wait.")
@@ -269,7 +263,8 @@ farm_plot :: proc(g: ^Game, index: int, item: Item, batch := false) {
     }
 }
 
-plant_plot :: proc(g: ^Game, p: ^Plot, item: Item) {
+plant_plot :: proc(g: ^Game, index:int, item: Item) {
+    p:=&g.plots[index]
     crop := seed_crop(item)
     if crop == .None {
         tell(g, "Select a seed to plant here.")
@@ -292,8 +287,10 @@ plant_plot :: proc(g: ^Game, p: ^Plot, item: Item) {
         tell(g,"This seed is in the farmhouse chest." if g.stash[item]>0 else "No seeds of this type in your bag.")
         return
     }
-    p^ = {crop = crop}
-    tell(g, "Seed planted.")
+    p^=farm_companion_plant(g,index,crop)
+    if p.growth>0 {
+        tell(g,"Gieo xen canh: cây bắt đầu ở 10%." if g.vi_ui else "Companion planting: crop starts at 10%.")
+    } else {tell(g, "Seed planted.")}
 }
 
 farm_cannot_buy_wheat_seed :: proc(g:^Game)->bool {
