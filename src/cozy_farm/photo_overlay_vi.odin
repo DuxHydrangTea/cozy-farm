@@ -5,7 +5,7 @@ import "core:testing"
 import rl "vendor:raylib"
 
 PHOTO_VI_TITLE :: "PHÒNG ẢNH"
-PHOTO_VI_MOVE :: "WASD / mũi tên / cần trái: lia   Cuộn / LT / RT: thu phóng   Tab / RB: cảnh"
+PHOTO_VI_MOVE :: "WASD/mũi tên/cần: lia    Cuộn/-/=/LT/RT: thu phóng    Tab/RB: cảnh"
 PHOTO_VI_ACTIONS :: "T/LB: sáng  Y/X: trời  H/R3: khung  F2/A: chụp  F11: tràn màn  O/Esc/B: đóng"
 
 photo_overlay_vi_subject :: proc(label:cstring)->string {

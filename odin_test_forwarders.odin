@@ -137,6 +137,9 @@ save_ui_profile_copy_test :: proc(t:^testing.T) {game.save_ui_profile_copy_test(
 scenery_ground_view_headless_test :: proc(t:^testing.T) {game.scenery_ground_view_headless_test(t)}
 
 @(test)
+studio_keyboard_zoom_test :: proc(t:^testing.T) {game.studio_keyboard_zoom_test(t)}
+
+@(test)
 terrain_tile_grid_headless_test :: proc(t:^testing.T) {game.terrain_tile_grid_headless_test(t)}
 
 @(test)
