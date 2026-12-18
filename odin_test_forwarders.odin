@@ -17,6 +17,9 @@ commit_gesture_rules_test :: proc(t:^testing.T) {game.commit_gesture_rules_test(
 commit_localized_outcomes_test :: proc(t:^testing.T) {game.commit_localized_outcomes_test(t)}
 
 @(test)
+controller_mouse_hint_test :: proc(t:^testing.T) {game.controller_mouse_hint_test(t)}
+
+@(test)
 controls_chip_headless_test :: proc(t:^testing.T) {game.controls_chip_headless_test(t)}
 
 @(test)
