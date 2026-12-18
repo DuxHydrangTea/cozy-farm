@@ -170,6 +170,7 @@ test_item_icon_ui :: proc(o:Options) {
         chest_preview_label(chest_item_at(&empty,0),true)=="XEM TRƯỚC KHI CHUYỂN" &&
         chest_scene.game.stash[.Egg]==999 && chest_scene.game.inv[.Egg]==0,
         "Chest preview identifies the actual source-only row, fits all items, and falls back when empty")
+    test_market_outlook_lot_input()
     test_require(qa_window_is_hidden(),"optional item-art QA remained hidden")
     fmt.println("QA_TEST_PASS")
 }
