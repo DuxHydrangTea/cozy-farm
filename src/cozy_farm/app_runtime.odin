@@ -430,6 +430,7 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
     move_player(g,dt)
     world_step(g,dt)
     town_stroll_tick(g)
+    favor_track_sync(g)
     route_refresh(s,dt)
     // A frame that changed tools is selection only. A fresh action can use it next.
     if update_hotbar(s) {tool_audio_for_selection(s);return}

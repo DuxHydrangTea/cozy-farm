@@ -60,6 +60,10 @@ map_route_copy :: proc(g:^Game)->(en:cstring,vi:string,active:bool) {
         en,vi:=town_stroll_map_copy(g,leg)
         return en,vi,true
     }
+    if favor,tracked:=favor_track_record(g);tracked {
+        en,vi:=favor_track_copy(g,leg,favor)
+        return en,vi,true
+    }
     pin:=g.guide.pin
     chest:=pin==.Bed && quest_roadmap_chest_pinned(g)
     final:cstring="Farmhouse chest" if chest else quest_waypoint_label(pin)
@@ -85,6 +89,7 @@ map_clear_rect :: proc(r:rl.Rectangle)->rl.Rectangle {
 
 map_clear_pin :: proc(g:^Game) {
     if town_stroll_active(g) {town_stroll_cancel(g);return}
+    favor_track_clear(g,false)
     g.guide.pin=.None
     g.guide.roadmap_pin={}
 }

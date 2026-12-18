@@ -39,6 +39,7 @@ town_stroll_toggle :: proc(g:^Game) {
         town_stroll_cancel(g)
         return
     }
+    favor_track_clear(g,true)
     g.guide.stroll={.Gate,g.guide.pin,g.guide.roadmap_pin}
     g.guide.pin,g.guide.roadmap_pin=.Town_Gate,{}
 }

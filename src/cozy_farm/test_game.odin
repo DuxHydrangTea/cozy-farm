@@ -79,6 +79,7 @@ test_game :: proc() {
     test_town_stroll()
     test_town_welcome()
     test_neighbor_stories()
+    test_favor_track()
     test_hud_neighbor_prompt()
     test_town_wayfinding()
     test_festival_market_tip()

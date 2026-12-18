@@ -18,6 +18,7 @@ Quest_Guide :: struct {
     roadmap_pin: Quest_Milestone_Route,
     stroll:Town_Stroll,
     show_neighbor_story:bool,
+    favor:Favor_Track,
 }
 
 quest_waypoint_label :: proc(pin: Quest_Waypoint) -> cstring {
@@ -722,7 +723,7 @@ quest_action :: proc(g: ^Game, npc, slot: int) {
         return
     }
     switch quest_delivery_status(g,q) {
-    case .Ready: _=quest_deliver(g,npc,slot)
+    case .Ready: _=quest_deliver(g,npc,slot);favor_track_sync(g)
     case .Bag_Short: tell(g,"Bring the missing goods listed below the request.")
     case .Pouch_Full: tell(g,"Free enough coin pouch space to collect the reward.")
     case .Expired: tell(g,"This delivery deadline has passed.")
@@ -767,6 +768,7 @@ quest_map_keys :: proc(g: ^Game) {
         quest_map_move_focus(g,1)
     }
     if ui_accept() {
+        favor_track_clear(g,false)
         town_stroll_cancel(g)
         suggested,_ := quest_journal_guide(g)
         g.guide.pin = g.guide.focus if g.guide.keyboard && g.guide.focus != .None else suggested
@@ -805,6 +807,7 @@ quest_map_click :: proc(g: ^Game, r: rl.Rectangle, mouse: rl.Vector2) {
         return
     }
     if rl.CheckCollisionPointRec(mouse,quest_suggest_rect(r)) {
+        favor_track_clear(g,false)
         town_stroll_cancel(g)
         g.guide.pin,_ = quest_journal_guide(g)
         g.guide.focus,g.guide.keyboard = g.guide.pin,false
@@ -813,6 +816,7 @@ quest_map_click :: proc(g: ^Game, r: rl.Rectangle, mouse: rl.Vector2) {
     }
     pin := quest_map_pick(g,quest_map_views(r),mouse)
     if pin != .None {
+        favor_track_clear(g,false)
         town_stroll_cancel(g)
         g.guide.pin = .None if g.guide.pin == pin else pin
         g.guide.focus,g.guide.keyboard = pin,false
@@ -833,13 +837,14 @@ npc_panel_update :: proc(g: ^Game) {
         return
     }
     quest_conversation_input(g,r,ui_up() || ui_down() || rl.IsKeyPressed(.TAB),ui_accept(),
-        frame_mouse_pressed(.LEFT),rl.GetMousePosition(),rl.IsKeyPressed(.H) || pad_press(.LEFT_TRIGGER_1))
+        frame_mouse_pressed(.LEFT),rl.GetMousePosition(),rl.IsKeyPressed(.H) || pad_press(.LEFT_TRIGGER_1),
+        rl.IsKeyPressed(.P) || pad_press(.RIGHT_TRIGGER_1))
 }
 quest_close_panel :: proc(g:^Game) {
     g.guide.show_neighbor_story=false
     g.panel,g.npc_selected,g.guide.show_help,g.guide.show_roadmap,g.guide.show_profile_help,g.guide.show_photo_help = .None,-1,false,false,false,false
 }
-quest_conversation_input :: proc(g:^Game,r:rl.Rectangle,cycle,confirm,click:bool,mouse:rl.Vector2,toggle_story:=false) {
+quest_conversation_input :: proc(g:^Game,r:rl.Rectangle,cycle,confirm,click:bool,mouse:rl.Vector2,toggle_story:=false,track:=false) {
     if click && rl.CheckCollisionPointRec(mouse,quest_close_rect(r)) {
         quest_close_panel(g)
         return
@@ -851,6 +856,12 @@ quest_conversation_input :: proc(g:^Game,r:rl.Rectangle,cycle,confirm,click:bool
         return
     }
     if g.guide.show_neighbor_story {return}
+    if track {favor_track_toggle(g,npc,g.guide.quest_slot);return}
+    if click {
+        for row in 0..<len(g.quests.records[npc]) {
+            if rl.CheckCollisionPointRec(mouse,favor_track_rect(r,row)) {favor_track_toggle(g,npc,row);return}
+        }
+    }
     if cycle {
         g.guide.quest_slot=1-clamp(g.guide.quest_slot,0,1)
         g.guide.keyboard=true
@@ -925,6 +936,7 @@ quest_draw_conversation :: proc(g: ^Game, r: rl.Rectangle, neighbor_lesson:=fals
             quest_text(quest_status_label(q.status),r.x+36,y+43,16,Q_MUTED)
         }
     }
+    favor_track_draw(g,r,i)
     if neighbor_lesson && i==0 {
         en,vi:=practice_neighbor_panel_copy(g)
         locale_ui_text(g.vi_ui,en,vi,i32(r.x)+24,i32(r.y)+349,16,Q_MUTED)
@@ -1990,6 +2002,7 @@ quest_open_roadmap :: proc(g: ^Game) {
 
 quest_pin_roadmap :: proc(g: ^Game, route: Quest_Milestone_Route) {
     if route.pin==.None do return
+    favor_track_clear(g,false)
     g.guide.pin,g.guide.focus,g.guide.keyboard = route.pin,route.pin,false
     g.guide.roadmap_pin = route
 }
