@@ -560,13 +560,7 @@ art_town_scene :: proc(g: ^Game, t: f32,view:Draw_View={}) {
     art_town_plaza(FOUNTAIN_POS.x,FOUNTAIN_POS.y,t,g.high_contrast,view)
     town_bench_post_draw(g,view)
     festival_bulletin_draw(g,view)
-    planters := [2]f32{742,876}
-    for x in planters {
-        art_round(x-17,410,34,14,0.74,art_umber)
-        art_round(x-15,409,30,10,0.74,art_leaf)
-        art_dot(x-8,411,2.4,art_cream)
-        art_dot(x+6,412,2.4,art_gold)
-    }
+    town_planters_draw(g,view)
     for p,i in STALL_POS {
         if !art_stall_visible(p,view) {continue}
         town_stall_object(p,i,g.high_contrast)

@@ -70,6 +70,16 @@ REVIEWED_RUNTIME = {
        'assets/Buildings/House_Decor/Chest_Anim.png'),
       ()),),
     # End reviewed Farm object sprite sites.
+    'src/cozy_farm/town_planter_art.odin': (
+        ((
+            ('@atlas_type_declarations', '1'),
+            ('town_planter_assets_close', 'fbad91708d6845bb6b5788f1bcf7509a5e0b04fd04fd5109834d81dd535a968e'),
+            ('town_planter_assets_open', 'ac7b7b431eb3e53321121f44bc0335d6d946819d6eb39c54f5ce9bcf20ec4084'),
+            ('town_planter_sprite', 'e4f458f7481820934492cc342e40781e1e4a36629bfacf09926601ea8e80b541'),
+        ), (
+            'assets/Buildings/House_Decor/Planters.png',
+        ), ()),
+    ),
     'src/cozy_farm/town_fountain_object.odin': (
         ((
             ('@atlas_type_declarations', '1'),

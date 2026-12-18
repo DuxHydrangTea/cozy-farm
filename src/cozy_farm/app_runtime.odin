@@ -61,10 +61,12 @@ run_game :: proc(options:Options,started:^bool=nil) -> Save_Status {
         _=item_icon_assets_open()
         _=town_stall_assets_open()
         _=town_fountain_object_assets_open()
+        _=town_planter_assets_open()
         object_art=local_object_art_snapshot(trees,chicken,town_bench_atlas.texture.id!=0)
     }
     defer farm_structure_assets_close()
     defer item_icon_assets_close()
+    defer town_planter_assets_close()
     defer town_fountain_object_assets_close()
     defer town_stall_assets_close()
     defer town_bench_assets_close()
