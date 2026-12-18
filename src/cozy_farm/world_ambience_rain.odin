@@ -55,6 +55,7 @@ rain_impact_draw :: proc(sky:Weather,elapsed:f32,town,contrast:bool,view:Draw_Vi
 // root-odin-test: world_ambience_headless_test
 world_ambience_headless_test :: proc(t:^testing.T) {
     test_terrain_pond_shore(t)
+    test_terrain_pond_ripple(t)
     test_farm_gate_forecast_ambience(t)
     test_pond_firefly_ambience(t)
     test_seasonal_flower_ambience(t)
