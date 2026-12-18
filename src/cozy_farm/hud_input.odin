@@ -27,6 +27,12 @@ hud_intercepts :: proc(g:^Game,p:rl.Vector2,shown_notice:^rl.Rectangle=nil) -> b
     }
     return false
 }
+hud_hotbar_slot_at :: proc(p:rl.Vector2,w,h:f32)->int {
+    for i in 0..<len(TOOL_ITEMS) {
+        if rl.CheckCollisionPointRec(p,hud_hotbar_slot(w,h,i)) {return i}
+    }
+    return -1
+}
 hud_consumes_click :: proc(g:^Game,p:rl.Vector2,shown_notice:^rl.Rectangle=nil) -> bool {
     w,h:=f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight())
     if g.panel==.None && rl.CheckCollisionPointRec(p,guide_badge_rect(g,h)) {
@@ -34,10 +40,9 @@ hud_consumes_click :: proc(g:^Game,p:rl.Vector2,shown_notice:^rl.Rectangle=nil) 
         if pinned {quest_open_map(g)} else {quest_open_help(g)}
         return true
     }
-    for i in 0..<len(TOOL_ITEMS) {
-        if rl.CheckCollisionPointRec(p,hud_hotbar_slot(w,h,i)) {
-            g.slot=i;g.tool_pin=.None;return true
-        }
+    if slot:=hud_hotbar_slot_at(p,w,h); slot>=0 {
+        _=hotbar_select_slot(g,slot)
+        return true
     }
     return hud_intercepts(g,p,shown_notice)
 }

@@ -54,6 +54,30 @@ hotbar_scroll_notches_test :: proc(t:^testing.T) {
     testing.expect(t,slot==0 && action,"right bumper retains one-slot wrap")
 }
 
+hotbar_select_slot :: proc(g:^Game,slot:int)->bool {
+    if slot<0 || slot>=len(TOOL_ITEMS) {return false}
+    changed:=slot!=g.slot || g.tool_pin!=.None
+    g.slot=slot
+    g.tool_pin=.None
+    return changed
+}
+
+// root-odin-test: hotbar_selection_guard_test
+hotbar_selection_guard_test :: proc(t:^testing.T) {
+    g:=new_game()
+    g.slot=1
+    inv:=g.inv
+    testing.expect(t,hotbar_select_slot(&g,2) && g.slot==2 && g.inv==inv &&
+        !hotbar_select_slot(&g,2),"changing the selection alone never spends anything; reselecting is neutral")
+    g.tool_pin=.Fertilizer
+    testing.expect(t,hotbar_select_slot(&g,2) && g.tool_pin==.None &&
+        !hotbar_select_slot(&g,-1) && g.slot==2 && g.inv==inv,
+        "clearing a temporary pin counts as a selection change, but invalid slots never do")
+    slot:=hud_hotbar_slot(960,600,6)
+    testing.expect(t,hud_hotbar_slot_at({slot.x+3,slot.y+3},960,600)==6 &&
+        hud_hotbar_slot_at({14,14},960,600)==-1,"mouse selection uses the visible HUD slot")
+}
+
 // Loadouts describe tools, not inventory. Empty or locked seeds may be equipped to plan ahead.
 hotbar_eligible :: proc(item: Item) -> bool {
     return item==.Fertilizer || seed_crop(item)!=.None || feed_crop(item)

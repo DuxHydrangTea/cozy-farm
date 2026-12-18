@@ -43,6 +43,16 @@ test_runtime_input :: proc(o:Options) {
     defer rl.CloseWindow()
     test_runtime_dispatch_views()
     test_presented_action_inputs()
+    tools_game:=new_game();tools_game.demo_mode=true;tools_game.player=plot_pos(0)
+    tools_session:=Session{game=tools_game,camera=fit_camera(tools_game.player,tools_game.player,1)}
+    modal_keys(&tools_session,.TWO,.E)
+    test_require(tools_session.game.slot==1 && tools_session.game.plots[0].crop==.None &&
+        tools_session.game.inv[.Wheat_Seed]==tools_game.inv[.Wheat_Seed],
+        "select plus use is selection only")
+    qa_press_key(&tools_session,.E)
+    test_require(tools_session.game.plots[0].crop==.Wheat &&
+        tools_session.game.inv[.Wheat_Seed]==tools_game.inv[.Wheat_Seed]-1,
+        "the fresh use edge plants the selected tool exactly once")
     g:=new_game();g.demo_mode=true;g.level=4;g.slot=1;g.player=(plot_pos(0)+plot_pos(1))*0.5
     s:=Session{game=g,camera=fit_camera(g.player,g.player,1)}
     camera:=s.camera;w,h:=f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight())
