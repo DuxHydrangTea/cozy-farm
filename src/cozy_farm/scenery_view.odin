@@ -69,6 +69,13 @@ test_scenery_view_ui :: proc(o:Options) {
     scenery_view_test_draw(&g,cam,"qa-view-farm-full.png",true,2.40)
     scenery_view_test_draw(&g,cam,"qa-view-farm-cull.png",false,2.40)
     test_require(scenery_png_equal("qa-view-farm-full.png","qa-view-farm-cull.png"),"Farm plot and perimeter culling is pixel exact")
+    if o.qa_farm_structures {
+        g.player=PROCESS_POS+{0,50};cam.target=g.player;cam.zoom=1.7
+        scenery_view_test_draw(&g,cam,"qa-view-workshop-full.png",true,2.40)
+        scenery_view_test_draw(&g,cam,"qa-view-workshop-cull.png",false,2.40)
+        test_require(scenery_png_equal("qa-view-workshop-full.png","qa-view-workshop-cull.png"),
+            "Farm workshop structure culling is pixel exact")
+    }
     g.area=.Town;g.day=7;g.clock=235;g.player={730,461};cam.target=g.player;cam.zoom=1.65
     scenery_view_test_draw(&g,cam,"qa-view-town-full.png",true,3.15)
     scenery_view_test_draw(&g,cam,"qa-view-town-cull.png",false,3.15)

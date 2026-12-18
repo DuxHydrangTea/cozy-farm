@@ -495,8 +495,10 @@ art_farm_scene :: proc(g: ^Game, t: f32, view:Draw_View={},clean:=false) {
     } else {
         farm_world_sign(.Farmhouse,BED_POS.x,BED_POS.y+5,g.vi_ui,g.high_contrast)
     }
-    art_mill(PROCESS_POS.x,PROCESS_POS.y,art_umber,nil)
-    scenery_workshop(PROCESS_POS)
+    if !farm_structure_draw(.Workshop,PROCESS_POS,g.high_contrast,view) {
+        art_mill(PROCESS_POS.x,PROCESS_POS.y,art_umber,nil)
+        scenery_workshop(PROCESS_POS)
+    }
     farm_world_sign(.Workshop,PROCESS_POS.x,PROCESS_POS.y-117,g.vi_ui,g.high_contrast)
     art_apiary(APIARY_POS,t,g.level>=beast_unlock(.Bee),g.high_contrast,g.vi_ui,clean)
     art_gate(GATE_FARM.x,GATE_FARM.y,"TO TOWN",1,g.high_contrast,g.vi_ui,view)
