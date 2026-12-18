@@ -27,8 +27,8 @@ lawn_cache_index :: proc(w,h:i32,seed:int)->int {
 
 // Match the original art_lawn group order and world gradient. Only complete
 // decorative groups outside the padded view may be omitted.
-art_lawn_view :: proc(w,h:i32,local_seed:int,t:f32,view:Draw_View) {
-    rl.DrawRectangleGradientV(0,0,w,h,{180,194,128,255},art_grass)
+art_lawn_view :: proc(w,h:i32,local_seed:int,t:f32,view:Draw_View,draw_base:=true) {
+    if draw_base {rl.DrawRectangleGradientV(0,0,w,h,{180,194,128,255},art_grass)}
     slot:=lawn_cache_index(w,h,local_seed)
     if slot<0 {
         layout:=lawn_generate(w,h,local_seed)

@@ -92,10 +92,13 @@ art_lawn :: proc(w, h: i32, local_seed: int, t: f32) {
     }
 }
 
-art_track :: proc(x, y, w, h: f32,view:Draw_View={}) {
+art_track :: proc(x, y, w, h: f32,view:Draw_View={},area:=Area.Farm) {
     if w <= 0 || h <= 0 || !art_track_visible(view,x,y,w,h) { return }
     art_round(x-2, y-2, w+4, h+4, 0.65, rl.Fade(art_dark_path, 0.64))
     art_round(x, y, w, h, 0.65, art_path)
+    // An axis-aligned tile fragment must clear all four rounded corners.
+    pad:=max(4,math.ceil(min(w,h)*0.10)+1)
+    terrain_ground_path_draw(area,{x+pad,y+pad,w-2*pad,h-2*pad},view)
     for index in 0..<int((w+h)/30) {
         u := art_noise(index+230)
         v := art_noise(index+930)
@@ -504,14 +507,14 @@ art_town_avenue :: proc(view:Draw_View={}) {
 }
 
 art_town_paths :: proc(view:Draw_View={}) {
-    art_track(355,292,851,56,view)
-    art_track(500,689,592,54,view)
+    art_track(355,292,851,56,view,.Town)
+    art_track(500,689,592,54,view,.Town)
     for spot in STALL_POS {
         x := spot.x-28
         if spot.y < 500 {
-            art_track(x,spot.y-17,56,206,view)
+            art_track(x,spot.y-17,56,206,view,.Town)
         } else {
-            art_track(x,513,56,211,view)
+            art_track(x,513,56,211,view,.Town)
         }
     }
     art_town_avenue(view)
@@ -774,7 +777,8 @@ render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock
     theme := 229 if town else 501
     view:=Draw_View{} if full_view else draw_view(camera,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()))
     rl.BeginMode2D(camera)
-    art_lawn_view(i32(WORLD_W),i32(WORLD_H),theme,elapsed,view)
+    grass_drawn:=terrain_ground_grass_draw(g.area,season(g.day),view)
+    art_lawn_view(i32(WORLD_W),i32(WORLD_H),theme,elapsed,view,!grass_drawn)
     art_edges_view(town,season(g.day),view)
     if town {
         art_town_scene(g,elapsed,view)

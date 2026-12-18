@@ -140,6 +140,9 @@ save_ui_profile_copy_test :: proc(t:^testing.T) {game.save_ui_profile_copy_test(
 scenery_ground_view_headless_test :: proc(t:^testing.T) {game.scenery_ground_view_headless_test(t)}
 
 @(test)
+terrain_ground_layer_headless_test :: proc(t:^testing.T) {game.terrain_ground_layer_headless_test(t)}
+
+@(test)
 terrain_map_grid_headless_test :: proc(t:^testing.T) {game.terrain_map_grid_headless_test(t)}
 
 @(test)

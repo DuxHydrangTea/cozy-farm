@@ -46,7 +46,9 @@ run_game :: proc(options:Options,started:^bool=nil) -> Save_Status {
     if options.qa_frames==0 {
         _=player_character_assets_open()
         _=scenery_tree_assets_open()
+        _=terrain_ground_assets_open()
     }
+    defer terrain_ground_assets_close()
     defer scenery_tree_assets_close()
     defer player_character_assets_close()
     if started!=nil {started^=true}

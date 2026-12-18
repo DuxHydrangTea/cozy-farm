@@ -56,6 +56,8 @@ scenery_png_equal :: proc(a,b:cstring)->bool {
 test_scenery_view_ui :: proc(o:Options) {
     init_screen(o,true)
     defer rl.CloseWindow()
+    terrain_ground_qa_open(o.qa_terrain_assets)
+    defer terrain_ground_assets_close()
     w,h:=f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight())
     g:=new_game()
     g.level=4;g.day=15;g.clock=170

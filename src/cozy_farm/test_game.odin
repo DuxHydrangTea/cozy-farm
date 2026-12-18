@@ -156,6 +156,8 @@ run_capture :: proc(options:Options) {
         if loaded!=len(SCENERY_TREES) {os.exit(1)}
     }
     defer scenery_tree_assets_close()
+    terrain_ground_qa_open(options.qa_terrain_assets)
+    defer terrain_ground_assets_close()
     g:=new_game()
     g.coins=560;g.day=12;g.clock=190;g.level=4
     g.player={780,525}
