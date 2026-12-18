@@ -605,7 +605,9 @@ art_farm_animals :: proc(g: ^Game, t: f32,legacy_animals:=false,view:Draw_View={
                 if a.progress>=1 {art_dot(p.x,p.y-11,2.3,art_gold)}
             } else {farm_world_badge(cue,p.x,p.y-11,5.5,g.high_contrast)}
         } else {
-            art_animal(p.x,p.y,t*4+f32(i),int(a.kind)-1,clean && a.progress>=1)
+            if a.kind!=.Chicken || !art_farm_chicken_sprite(p,t,i,!night(g.clock),clean && a.progress>=1) {
+                art_animal(p.x,p.y,t*4+f32(i),int(a.kind)-1,clean && a.progress>=1)
+            }
             if clean {
                 if art_animal_hungry(a,g.clock) {art_dot(p.x+10,p.y-23,2.3,art_clay)}
             } else {

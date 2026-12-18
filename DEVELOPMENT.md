@@ -47,6 +47,10 @@ the local `assets/Crops/Crops_2.png`. Wheat uses the first growth row in
 `assets/Crops/Crops.png`. Leave these sheets separately optional, like the
 other art. Use `--qa-crop-assets` with a Farm capture to verify the private
 sprite, while the standard QA run keeps the geometry fallback.
+Optional chickens use 32 x 32 idle/walking frames from
+`assets/Animals/Chicken/Chicken_01.png`, on the same existing movement path
+and using still art when motion is reduced. `--qa-chicken-assets` opts this
+sprite into a private Farm capture.
 The farm and town use the full-tree frames of the oak,
 birch, spruce and fruit-tree sheets, with the same ground contacts as the
 original trees. For private visual checks, add `--qa-tree-assets` to

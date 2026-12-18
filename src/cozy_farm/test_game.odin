@@ -46,6 +46,7 @@ test_game :: proc() {
     test_draw_view_guard()
     test_art_plot_visible()
     test_farm_crop_sprite()
+    test_farm_chicken_sprite()
     test_scenery_town_view()
     test_focus_farm_action()
     test_focus_town_action()
@@ -173,6 +174,12 @@ run_capture :: proc(options:Options) {
         if !loaded {os.exit(1)}
     }
     defer farm_crop_assets_close()
+    if options.qa_chicken_assets {
+        loaded:=farm_chicken_assets_open()
+        fmt.printf("QA_CHICKEN_ASSET=%v\n",loaded)
+        if !loaded {os.exit(1)}
+    }
+    defer farm_chicken_assets_close()
     g:=new_game()
     g.coins=560;g.day=12;g.clock=190;g.level=4
     g.player={780,525}
