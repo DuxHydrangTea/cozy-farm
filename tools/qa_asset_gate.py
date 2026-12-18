@@ -60,6 +60,16 @@ _RESOURCE_PREFIX = (
 # Values are procedure token hashes and the exact per-module local PNG paths,
 # not hashes or bytes of the licensed art.
 REVIEWED_RUNTIME = {
+    'src/cozy_farm/town_sign_art.odin': (
+        ((
+            ('@atlas_type_declarations', '1'),
+            ('town_sign_assets_close', 'fa8d13c9ec1ad605ea066032f9355d8dddc8b1c2abea3c3b5bfadb812983e775'),
+            ('town_sign_assets_open', '1ae232c1798484aed604bc927877dc2d348237a307f12d3ab0634132755d0aef'),
+            ('town_waypost_wood_draw', '22ec48667ff8e1717193fec07d64a95f2ae69b8a29f39bc7aec0e30f056a96f9'),
+        ), (
+            'assets/Outdoor decoration/Signs.png',
+        ), ('DrawTexturePro',)),
+    ),
     'src/cozy_farm/town_planter_art.odin': (
         ((
             ('@atlas_type_declarations', '1'),

@@ -3,13 +3,14 @@ package cozy_farm_runtime
 import "core:fmt"
 import rl "vendor:raylib"
 
-Town_Prop_Site :: enum {Stalls,Fountain,Planters}
+Town_Prop_Site :: enum {Stalls,Fountain,Planters,Waypost}
 
 town_prop_site_parse :: proc(raw:string)->(Town_Prop_Site,bool) {
     switch raw {
     case "stalls": return .Stalls,true
     case "fountain": return .Fountain,true
     case "planters": return .Planters,true
+    case "waypost": return .Waypost,true
     }
     return {},false
 }
@@ -19,6 +20,7 @@ town_prop_test_open :: proc(site:Town_Prop_Site)->bool {
     case .Stalls: return town_stall_assets_open()
     case .Fountain: return town_fountain_object_assets_open()
     case .Planters: return town_planter_assets_open()
+    case .Waypost: return town_sign_assets_open()
     }
     return false
 }
@@ -28,6 +30,7 @@ town_prop_test_close :: proc(site:Town_Prop_Site) {
     case .Stalls: town_stall_assets_close()
     case .Fountain: town_fountain_object_assets_close()
     case .Planters: town_planter_assets_close()
+    case .Waypost: town_sign_assets_close()
     }
 }
 
@@ -36,6 +39,7 @@ town_prop_test_anchor :: proc(site:Town_Prop_Site)->rl.Vector2 {
     case .Stalls: return STALL_POS[0]
     case .Fountain: return FOUNTAIN_POS
     case .Planters: return TOWN_PLANTER_FEET[0]
+    case .Waypost: return town_waypost_anchor()
     }
     return {}
 }
@@ -46,6 +50,7 @@ town_prop_fixture_draw :: proc(site:Town_Prop_Site,g:^Game,camera:rl.Camera2D) {
     case .Stalls: town_stall_object(STALL_POS[0],0,g.high_contrast)
     case .Fountain: art_town_plaza(FOUNTAIN_POS.x,FOUNTAIN_POS.y,0.2,g.high_contrast)
     case .Planters: town_planters_draw(g,{})
+    case .Waypost: town_waypost_draw(g,{})
     }
     rl.EndMode2D()
 }

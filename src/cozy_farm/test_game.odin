@@ -85,6 +85,7 @@ test_game :: proc() {
     test_town_stall_art()
     test_town_fountain_object()
     test_town_planter_art()
+    test_town_waypost_wood()
     test_town_bench()
     test_neighbor_evening_route()
     test_neighbor_order_marker()

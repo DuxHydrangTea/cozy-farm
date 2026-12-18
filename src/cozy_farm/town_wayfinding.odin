@@ -50,6 +50,7 @@ town_waypost_draw :: proc(g:^Game,view:Draw_View) {
         plate:=TOWN_WAYPLATES[entry]
         y:=at.y-101+f32(int(entry))*29
         art_round(at.x-76,y,152,25,0.30,dark)
+        town_waypost_wood_draw({at.x-76,y,152,25},g.high_contrast)
         if g.high_contrast {art_round(at.x-74,y+2,148,21,0.28,ink)}
         foreground:=dark if g.high_contrast else ink
         town_waypost_arrow_draw({at.x-59,y+12},town_waypoint_arrow(at,plate.goal),foreground)
