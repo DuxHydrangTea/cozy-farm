@@ -100,8 +100,7 @@ R18_CASES = ("save-migration-v1-v4", "save-migration-v2-v4", "save-migration-v3-
 R19_CASES = ("walking-route-replay", "walking-route-scenes-1280x720", "walking-route-scenes-960x600")
 
 
-R20_CASES = ("save-migration-v1-v5", "save-migration-v2-v5", "save-migration-v3-v5", "save-migration-v4-v5",
-             "farm-chest-replay", "farm-chest-scenes-1280x720", "farm-chest-scenes-960x600")
+R20_CASES = ("farm-chest-replay", "farm-chest-scenes-1280x720", "farm-chest-scenes-960x600")
 
 
 R21_CASES = ("focus-assist-replay", "focus-assist-scenes-1280x720", "focus-assist-scenes-960x600")
@@ -425,10 +424,15 @@ def load_inputs(report_path: Path, *, require_extended: bool, required_round: in
     if required_round >= 11:
         require(report.get("round11") is True, "Run Python QA with --round11 to stage this version")
         required += R11_CASES
-    progress_schema = 5 if required_round >= 20 else (4 if required_round >= 18 else 3)
+    progress_schema = report.get("expected_progress_schema")
     options_schema = 3 if required_round >= 24 else 2
     if required_round >= 12:
-        require(report.get("round12") is True and report.get("expected_progress_schema") == progress_schema,
+        # The same R20+ matrix applies to historical V5 and current V6 saves,
+        # but each report must prove migrations for its own declared target.
+        supported = (5, 6) if required_round >= 20 else ((4,) if required_round >= 18 else (3,))
+        require(type(progress_schema) is int and progress_schema in supported,
+                f"Expected progress schema {' or '.join('V' + str(n) for n in supported)} for R{required_round} QA")
+        require(report.get("round12") is True,
                 f"Legacy migration gates require full --round12 QA with V{progress_schema} records")
         required += tuple(case for case in R12_CASES if not (required_round >= 18 and case.startswith("save-migration")))
     if required_round >= 13:
@@ -436,7 +440,7 @@ def load_inputs(report_path: Path, *, require_extended: bool, required_round: in
                 f"Persisted hotbar requires full --round13 QA with options schema {options_schema}")
         required += R13_CASES
     if required_round >= 14:
-        require(report.get("round14") is True and report.get("expected_progress_schema") == progress_schema,
+        require(report.get("round14") is True,
                 f"Named profiles require the full matrix with progress schema {progress_schema}")
         required += R14_CASES
     if required_round >= 15:
@@ -460,8 +464,17 @@ def load_inputs(report_path: Path, *, require_extended: bool, required_round: in
         required += R19_CASES
     if required_round >= 20:
         require(report.get("round20") is True and cases.get("gameplay", {}).get("farm_chest_checks") == 19,
-                "R20 requires the V5 farmhouse chest, named profile migration and all transfer checks")
-        required += R20_CASES
+                f"R20 requires the V{progress_schema} farmhouse chest, named profile migration and all transfer checks")
+        sources = range(1, 5)
+        migrations = tuple(f"save-migration-v{source}-v{progress_schema}" for source in sources)
+        if progress_schema == 6:
+            for source, name in zip(sources, migrations):
+                evidence = cases.get(name, {})
+                target = evidence.get("target_schema")
+                require(type(target) is int and target == progress_schema and
+                        evidence.get(f"v{source}_backup_byte_identical") is True,
+                        f"R20 requires {name} evidence with target V6 and a byte-identical V{source} backup")
+        required += migrations + R20_CASES
     if required_round >= 21:
         pure = cases.get("gameplay", {}).get("focus_assist_checks")
         require(report.get("round21") is True and pure == {"farm": 7, "town": 6, "labels": 26, "v5_transience": 12},
@@ -483,10 +496,9 @@ def load_inputs(report_path: Path, *, require_extended: bool, required_round: in
                 "R23 requires exact care forecast, real stock constraints, directions and V5 transience")
         required += R23_CASES
     if required_round >= 24:
-        require(report.get("round24") is True and report.get("expected_progress_schema") == 5 and
-                report.get("expected_options_schema") == 3 and
+        require(report.get("round24") is True and report.get("expected_options_schema") == 3 and
                 cases.get("localized-ui-replay", {}).get("options_version") == 3,
-                "R24 requires V3 language preferences separate from unchanged V5 gameplay schema")
+                f"R24 requires V3 language preferences separate from unchanged V{progress_schema} gameplay schema")
         required += R24_CASES
     if required_round >= 25:
         practice = cases.get("gameplay", {}).get("practice_logic_checks")

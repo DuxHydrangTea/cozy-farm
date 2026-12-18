@@ -55,5 +55,100 @@ class RoundCompatibility(unittest.TestCase):
             self.assertTrue(all(type(manifest[k]) is bool for k in keys))
 
 
+class ProgressSchemaCompatibility(unittest.TestCase):
+    """Exercise the real verifier, without making a ZIP or launching an exe."""
+
+    def setUp(self):
+        scope = tempfile.TemporaryDirectory()
+        self.addCleanup(scope.cleanup)
+        self.root = Path(scope.name).resolve()
+        scope = patch.object(release, "ROOT", self.root)
+        scope.start()
+        self.addCleanup(scope.stop)
+        stamp = "20260101T123456000000Z"
+        run = self.root / "qa-results" / stamp
+        run.mkdir(parents=True)
+        self.report_path = run / "report.json"
+
+        binary = bytearray(70)
+        binary[:2] = b"MZ"
+        binary[60] = 64
+        binary[64:] = b"PE\0\0\x64\x86"
+        (run / release.NAME).write_bytes(binary)
+        readme = b"synthetic verified README"
+        (run / "tested-readme.md").write_bytes(readme)
+
+        # All non-schema R24 gates must still pass (including R20 and R22+).
+        cases = {name: {"status": "pass"} for name in release.CORE_CASES + release.EXTENDED_CASES}
+        for n in range(4, 25):
+            for name in getattr(release, f"R{n}_CASES"):
+                if not name.startswith("save-migration-"):
+                    cases[name] = {"status": "pass"}
+        cases["build"].update(built_now=True, executable_sha256=release.sha256(binary))
+        cases["gameplay"].update(
+            courier_rules_checks=12, farm_chest_checks=19,
+            walking_route_checks={"solver": 8, "market": 5, "transient_save": 18},
+            focus_assist_checks={"farm": 7, "town": 6, "labels": 26, "v5_transience": 12},
+            scenery_view_checks={"bounds_and_fallback": 26, "farm": 6, "town": 4, "quest_independence": 7},
+            animal_care_checks={"status": 8, "trade_stock": 10, "guide": 9, "v5_transience": 13},
+        )
+        for name in ("paced-1920x1080", "paced-long-1920x1080"):
+            cases[name]["paced_backend"] = "raylib-cap"
+        for name in release.R22_CASES:
+            cases[name]["same_decoded_pixels_per_pair"] = True
+        cases["localized-ui-replay"]["options_version"] = 3
+        self.report = dict(
+            timestamp_utc=stamp, status="pass", extended=True, graphics_requested=True,
+            expected_options_schema=3, readme_sha256=release.sha256(readme),
+            cases=cases, **{f"round{n}": True for n in range(4, 25)},
+        )
+
+    def set_version(self, version):
+        self.report["expected_progress_schema"] = version
+        for source in range(1, 5):
+            self.report["cases"][f"save-migration-v{source}-v{version}"] = {
+                "status": "pass", "target_schema": version, f"v{source}_backup_byte_identical": True,
+            }
+
+    def verify(self):
+        self.report_path.write_text(json.dumps(self.report), encoding="utf-8")
+        report, _, _, _ = release.load_inputs(self.report_path, require_extended=False, required_round=24)
+        self.assertFalse((self.root / "dist").exists())
+        return report
+
+    def test_historical_v5_and_current_v6_evidence(self):
+        for schema in (5, 6):
+            with self.subTest(schema=schema):
+                self.set_version(schema)
+                self.assertEqual(self.verify()["expected_progress_schema"], schema)
+                for source in range(1, 5):
+                    self.report["cases"].pop(f"save-migration-v{source}-v{schema}")
+
+    def test_unsupported_and_malformed_report_schema(self):
+        self.set_version(6)
+        for invalid in (4, 7, "6", 6.0, True, None):
+            with self.subTest(schema=invalid):
+                self.report["expected_progress_schema"] = invalid
+                with self.assertRaisesRegex(release.PackagingError, "Expected progress schema V5 or V6"):
+                    self.verify()
+
+    def test_v6_cannot_reuse_or_mislabel_migration_evidence(self):
+        self.set_version(6)
+        cases = self.report["cases"]
+        key = "save-migration-v4-v6"
+        original = cases.pop(key)
+        cases["save-migration-v4-v5"] = {"status": "pass", "target_schema": 5, "v4_backup_byte_identical": True}
+        with self.assertRaisesRegex(release.PackagingError, "save-migration-v4-v6"):
+            self.verify()
+        for wrong in ({"target_schema": 5}, {"target_schema": 6.0},
+                      {"v4_backup_byte_identical": False}, {"status": "fail"}):
+            with self.subTest(evidence=wrong):
+                cases[key] = {**original, **wrong}
+                with self.assertRaisesRegex(release.PackagingError, "save-migration-v4-v6"):
+                    self.verify()
+        cases[key] = original
+        self.assertEqual(self.verify()["expected_progress_schema"], 6)
+
+
 if __name__ == "__main__":
     unittest.main()
