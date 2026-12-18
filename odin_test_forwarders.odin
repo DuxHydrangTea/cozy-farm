@@ -140,6 +140,9 @@ scenery_ground_view_headless_test :: proc(t:^testing.T) {game.scenery_ground_vie
 studio_keyboard_zoom_test :: proc(t:^testing.T) {game.studio_keyboard_zoom_test(t)}
 
 @(test)
+studio_restore_entry_test :: proc(t:^testing.T) {game.studio_restore_entry_test(t)}
+
+@(test)
 terrain_tile_grid_headless_test :: proc(t:^testing.T) {game.terrain_tile_grid_headless_test(t)}
 
 @(test)

@@ -7,7 +7,7 @@ import rl "vendor:raylib"
 
 Studio_State :: struct {
     active, overlay, shot: bool,
-    camera, toggle_bookmark: rl.Camera2D,
+    camera, entry_camera, toggle_bookmark: rl.Camera2D,
     toggle_bookmark_valid:bool,
     anchor, anchor_next, light: int,
     anchor_label:cstring,
@@ -35,7 +35,7 @@ studio_anchors :: proc(g:^Game)->[4]Photo_Anchor {
 
 studio_begin :: proc(s:^Session) {
     s.photo_requested=false
-    s.studio=Studio_State{active=true,overlay=true,camera=s.camera,anchor=-1,weather_elapsed=s.elapsed}
+    s.studio=Studio_State{active=true,overlay=true,camera=s.camera,entry_camera=s.camera,anchor=-1,weather_elapsed=s.elapsed}
     studio_bound(&s.studio.camera,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()))
 }
 
@@ -72,6 +72,12 @@ studio_step :: proc(s:^Session,dt:f32) {
         q.camera.target=chosen.target
         q.anchor_label=chosen.label
     }
+    if rl.IsKeyPressed(.HOME) {
+        studio_restore_entry(q,w,h)
+        studio_capture_intent(q,fresh_shot,true)
+        studio_tick_ui(q,dt,s.reduced_motion)
+        return
+    }
     slip:=pad_motion()
     keyboard:=rl.Vector2{
         f32(int(rl.IsKeyDown(.D)||rl.IsKeyDown(.RIGHT))-int(rl.IsKeyDown(.A)||rl.IsKeyDown(.LEFT))),
@@ -89,9 +95,38 @@ studio_step :: proc(s:^Session,dt:f32) {
     reframed:=q.camera!=before || q.anchor!=old_anchor
     if reframed {q.toggle_bookmark_valid=false}
     studio_capture_intent(q,fresh_shot,reframed || q.light!=old_light || q.sky!=old_sky)
+    studio_tick_ui(q,dt,s.reduced_motion)
+}
+
+studio_tick_ui :: proc(q:^Studio_State,dt:f32,reduced_motion:bool) {
     q.feedback=max(0,q.feedback-dt)
     q.window_refused=max(0,q.window_refused-dt)
-    q.weather_elapsed=studio_weather_tick(q.weather_elapsed,dt,s.reduced_motion)
+    q.weather_elapsed=studio_weather_tick(q.weather_elapsed,dt,reduced_motion)
+}
+
+studio_restore_entry :: proc(q:^Studio_State,w,h:f32) {
+    q.camera=q.entry_camera
+    studio_bound(&q.camera,w,h)
+    q.anchor=-1
+    q.anchor_label=nil
+    q.toggle_bookmark_valid=false
+}
+
+// root-odin-test: studio_restore_entry_test
+studio_restore_entry_test :: proc(t:^testing.T) {
+    entry:=rl.Camera2D{target={660,460},offset={480,300},zoom=1.1}
+    q:=Studio_State{active=true,overlay=false,light=3,sky=.Rain,anchor=2,anchor_label="Pond",
+        camera={target={1000,700},zoom=2.3},entry_camera=entry,toggle_bookmark_valid=true,shot=true}
+    studio_restore_entry(&q,1280,720)
+    studio_capture_intent(&q,false,true)
+    testing.expect(t,q.camera.target==entry.target && q.camera.zoom==entry.zoom && q.camera.offset=={640,360},
+        "Home restores the opening composition using the current viewport")
+    testing.expect(t,q.active && !q.overlay && q.light==3 && q.sky==.Rain && q.anchor<0 &&
+        q.anchor_label==nil && !q.toggle_bookmark_valid && !q.shot,
+        "only composition changes, and a pending shot or fullscreen bookmark is not retained")
+    studio_restore_entry(&q,2600,1600)
+    testing.expect(t,q.camera.target=={800,500} && q.camera.offset=={1300,800} && q.entry_camera==entry,
+        "large viewports safely clamp restored framing without modifying the saved entry view")
 }
 
 STUDIO_ZOOM_NOTCH :: f32(0.13)
@@ -233,6 +268,11 @@ test_photo_studio_ui :: proc(o:Options) {
     test_require(keyboard && hidden && pad_overlay && pad_zoom,"H hides and restores overlay independently; R3 does the same, RT zooms without capturing")
     qa_press_key(&s,.H)
     test_require(s.studio.overlay && s.game.player==g.player,"panning did not move player")
+    expected_home:=s.studio.entry_camera
+    studio_bound(&expected_home,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()))
+    qa_press_key(&s,.HOME)
+    test_require(s.studio.camera==expected_home && s.studio.light==1 && s.studio.overlay &&
+        s.studio.anchor<0 && s.camera==old_cam && !s.studio.shot,"Home restores only the entry framing")
     rl.PlayAutomationEvent({type=QA_KEY_DOWN,params={i32(rl.KeyboardKey.F2),0,0,0}})
     step(&s,0.017)
     test_require(s.studio.shot && !s.photo_requested,"F2 requests one composed capture, not a regular photo")
