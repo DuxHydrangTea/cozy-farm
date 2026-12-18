@@ -1134,11 +1134,12 @@ art_fit_action_hint :: proc(dst: []u8, hint: cstring, use_click: bool, available
 art_hud_hint :: proc(g: ^Game, camera: rl.Camera2D, sw, sh: f32,precision:=false,pointer_hint:^Render_Frame_Pointer=nil,notice:^HUD_Frame_Notice=nil) {
     if g.panel==.None && !precision {
         target:Target
+        pointer_world:rl.Vector2
         reachable:bool
         if pointer_hint!=nil && pointer_hint.fresh {
-            target,reachable=pointer_hint.target,pointer_hint.reachable
+            target,pointer_world,reachable=pointer_hint.target,pointer_hint.foot,pointer_hint.reachable
         } else {
-            target,_,reachable=art_pointer_pick(g,camera,&notice.rect if notice!=nil else nil)
+            target,pointer_world,reachable=art_pointer_pick(g,camera,&notice.rect if notice!=nil else nil)
         }
         using_pad:=pad_hint_ready()
         active:=target
@@ -1155,16 +1156,21 @@ art_hud_hint :: proc(g: ^Game, camera: rl.Camera2D, sw, sh: f32,precision:=false
             _,neighbor_vi=hud_neighbor_prompt(g,active,active_reach,device)
         }
         batch:=bulk_held()
+        chest_hint:=hud_chest_hint(g,active,pointer_world)
+        chest_en,chest_vi:=hud_chest_copy(chest_hint,using_pad)
         hint:=hud_target_action(g,active,active_reach,batch,device)
+        if chest_en!=nil {hint=chest_en}
         if hint==nil || len(string(hint))==0 {hint=hud_idle_hint(g,using_pad)}
         zone := hud_action_strip(sw,sh)
         fill := art_deep
-        if target.kind!=.None && !reachable { fill=art_ink }
+        if (target.kind!=.None && !reachable) || chest_hint==.Far { fill=art_ink }
         if g.high_contrast {scenery_hc_card(zone.x,zone.y,zone.width,zone.height,0.37)}
         else {art_round(zone.x,zone.y,zone.width,zone.height,0.44,rl.Fade(fill,0.97))}
         scratch: [148]u8
         shown := art_fit_action_hint(scratch[:],hint,false,zone.width-44)
-        if neighbor_vi!="" {
+        if g.vi_ui && chest_vi!="" {
+            vi_draw(chest_vi,i32((sw-f32(vi_width(chest_vi,15)))*0.5),i32(zone.y+2),15,art_cream)
+        } else if neighbor_vi!="" {
             vi_draw(neighbor_vi,i32((sw-f32(vi_width(neighbor_vi,15)))*0.5),i32(zone.y+2),15,art_cream)
         } else if g.vi_ui && active.kind==.Stall {
             locale_hud_stall_draw(zone,active.index,active_reach,device)

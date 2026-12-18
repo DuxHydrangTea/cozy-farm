@@ -80,6 +80,9 @@ hotbar_selection_guard_test :: proc(t:^testing.T) {game.hotbar_selection_guard_t
 hud_amount_policy_test :: proc(t:^testing.T) {game.hud_amount_policy_test(t)}
 
 @(test)
+hud_chest_affordance_test :: proc(t:^testing.T) {game.hud_chest_affordance_test(t)}
+
+@(test)
 hud_frame_notice_parity_test :: proc(t:^testing.T) {game.hud_frame_notice_parity_test(t)}
 
 @(test)
