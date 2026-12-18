@@ -146,8 +146,21 @@ animal_food :: proc(g: ^Game, beast: Beast, choice: Item) -> Item {
     return .None
 }
 
-reserve_ration :: proc(a: ^Animal) {
-    a.feed = (1-a.progress) * beast_feed_seconds(a.kind)
+favorite_ration :: proc(beast:Beast,choice:Item)->bool {
+    return beast!=.None && choice!=.None && choice!=.Wheat && choice==BEAST_RULES[beast].food
+}
+
+FAVORITE_RATION_RATE :: f32(0.85)
+
+reserve_ration :: proc(a: ^Animal, choice:=Item.None) {
+    base:=beast_feed_seconds(a.kind)
+    a.feed = (1-a.progress) * base
+    if favorite_ration(a.kind,choice) {
+        a.feed*=FAVORITE_RATION_RATE
+        // Credit the saved work immediately; the usual single clock then
+        // resumes across dusk and reload without a new save field.
+        a.progress=min(0.99999994,1-a.feed/base)
+    }
 }
 
 feed_animal :: proc(g: ^Game, a: ^Animal, choice: Item) {
@@ -160,8 +173,10 @@ feed_animal :: proc(g: ^Game, a: ^Animal, choice: Item) {
         }
         return
     }
-    reserve_ration(a)
-    tell(g, "Fed one animal. Check again after some daylight.")
+    reserve_ration(a,choice)
+    if favorite_ration(a.kind,choice) {
+        tell(g,"Thức ăn ưa thích: giảm 15% thời gian còn lại." if g.vi_ui else "Favorite feed: 15% less remaining work.")
+    } else {tell(g, "Fed one animal. Check again after some daylight.")}
 }
 
 animal_activity :: proc(g: ^Game, beast: Beast) -> (ready, hungry: ^Animal, busy: bool) {
@@ -242,8 +257,10 @@ pen_apply_batch :: proc(g: ^Game, beast: Beast, choice: Item) -> bool {
         for n, item in plan.costs {
             if n > 0 do spend(g,item,n)
         }
-        for i in plan.slots[:plan.count] { reserve_ration(&g.animals[i]) }
-        tell(g, "Fed the hungry animals in this enclosure.")
+        for i in plan.slots[:plan.count] { reserve_ration(&g.animals[i],choice) }
+        if favorite_ration(beast,choice) {
+            tell(g,"Cả chuồng ăn món ưa thích: giảm 15% thời gian." if g.vi_ui else "Favorite feed for the pen: 15% less remaining work.")
+        } else {tell(g, "Fed the hungry animals in this enclosure.")}
     }
     return true
 }

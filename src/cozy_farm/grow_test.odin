@@ -48,13 +48,13 @@ test_growth_round_one :: proc() {
     update_animals(&r,76)
     farm_animals(&r,.Duck)
     farm_animals(&r,.Duck,.Melon)
-    test_require(r.animals[0].feed==76 && r.inv[.Wheat]==1 && r.inv[.Melon]==1, "growth explicit feed spends selected melon")
+    test_require(r.animals[0].feed==76*FAVORITE_RATION_RATE && r.inv[.Wheat]==1 && r.inv[.Melon]==1, "growth explicit feed spends selected melon")
     r.clock=466
     n,dawn := grow_forecast(&r,34)
     test_require(n==20 && dawn && strings.contains(string(farm_pen_hint(&r,.Duck)), "after dawn"), "growth forecast crossing dusk")
     r.clock=0
     n,dawn = grow_forecast(&r,34.0001)
-    test_require(n==35 && !dawn && strings.contains(string(farm_pen_hint(&r,.Duck)), "in 76s"), "growth forecast normal daylight")
+    test_require(n==35 && !dawn && strings.contains(string(farm_pen_hint(&r,.Duck)), "in 65s"), "growth forecast normal daylight")
 }
 
 
@@ -101,6 +101,7 @@ test_growth_round_two :: proc() {
     test_growth_frame_rations()
     test_growth_batch_diagnostics()
     test_farm_ledger_paid_residue()
+    test_favorite_rations()
 }
 
 test_growth_batch_diagnostics :: proc() {
@@ -251,3 +252,33 @@ test_rare_rations :: proc() {
         "growth automatic feeding preserves rare produce when wheat is available")
 }
 
+test_favorite_rations :: proc() {
+    g:=new_game()
+    g.level=1
+    g.clock=DUSK-5
+    test_require(add_animal(&g,.Duck) && add_animal(&g,.Duck),"favorite ration fixture has two ducks")
+    g.inv[.Melon]=2
+    g.inv[.Wheat]=1
+    test_require(farm_pen_prompt(&g,.Duck,.Melon).favorite && !farm_pen_prompt(&g,.Duck,.None).favorite &&
+        strings.contains(string(farm_pen_hint(&g,.Duck,.Melon,true)),"-15%"),
+        "favorite preview applies only to explicitly selected preference and also describes the batch")
+    farm_animals(&g,.Duck,.Melon,true)
+    initial:=beast_feed_seconds(.Duck)*FAVORITE_RATION_RATE
+    test_require(g.inv[.Melon]==0 && g.inv[.Wheat]==1 && g.animals[0].feed==initial && g.animals[1].feed==initial,
+        "favorite batch spends exactly one melon each and cuts remaining daylight work by 15 percent")
+    world_step(&g,20)
+    before, status:=save_payload(&g)
+    reloaded:=new_game()
+    test_require(status==.OK && save_apply(&reloaded,before)==.OK && reloaded.animals==g.animals &&
+        reloaded.animals[0].feed==initial-5 && reloaded.animals[0].progress<1,
+        "favorite ration persists the real remaining work and stops at dusk")
+    if before!=nil {delete(before)}
+    advance_day(&reloaded)
+    update_animals(&reloaded,initial-5.1)
+    test_require(reloaded.animals[0].progress<1,"favorite ration cannot collect before its saved remaining work")
+    update_animals(&reloaded,0.2)
+    farm_animals(&reloaded,.Duck,.None,true)
+    test_require(reloaded.inv[.Duck_Egg]==2 && reloaded.inv[.Fertilizer]==2,"favorite feed still awards exactly one pair per duck")
+    farm_animals(&reloaded,.Duck,.Wheat)
+    test_require(reloaded.animals[0].feed==76 && reloaded.inv[.Wheat]==0,"explicit universal wheat keeps ordinary timing")
+}

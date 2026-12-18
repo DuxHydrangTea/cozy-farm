@@ -18,7 +18,7 @@ Farm_Pen_Prompt :: struct {
     kind:Farm_Pen_Prompt_Kind,
     beast:Beast,
     product,food:Item,
-    busy:bool,
+    busy, favorite:bool,
     eta:Farm_Work_ETA,
 }
 
@@ -43,6 +43,7 @@ farm_pen_prompt :: proc(g:^Game,b:Beast,choice:Item)->(v:Farm_Pen_Prompt) {
     }
     if hungry!=nil {
         v.food=animal_food(g,b,choice)
+        v.favorite=v.food!=.None && favorite_ration(b,choice)
         v.kind=.Feed if v.food!=.None else .Selected_Feed_Blocked if feed_crop(choice) else .No_Feed
         return
     }
@@ -58,7 +59,9 @@ farm_pen_hud_prompt :: proc(v:Farm_Pen_Prompt)->cstring {
     case .Both_Full: return "Make room for produce and fertilizer"
     case .Product_Full: return "Make room for farm produce"
     case .Fertilizer_Full: return "Make fertilizer room in the bag"
-    case .Feed: return fmt.ctprintf("E Feed one animal: %s",item_name(v.food))
+    case .Feed:
+        if v.favorite {return fmt.ctprintf("E Feed %s | 15%% faster",item_name(v.food))}
+        return fmt.ctprintf("E Feed one animal: %s",item_name(v.food))
     case .Selected_Feed_Blocked:
         if v.busy && v.eta.seconds>=0 {
             return fmt.ctprintf("Selected feed unavailable | product %s",farm_work_eta_copy(v.eta,false))
@@ -81,7 +84,9 @@ farm_pen_focus_prompt :: proc(v:Farm_Pen_Prompt)->cstring {
     case .Both_Full: return "Bag needs room for produce and fertilizer"
     case .Product_Full: return fmt.ctprintf("Make bag space for %s",item_name(v.product))
     case .Fertilizer_Full: return "Make bag space for fertilizer"
-    case .Feed: return fmt.ctprintf("Feed one %s with %s",beast_name(v.beast),item_name(v.food))
+    case .Feed:
+        if v.favorite {return fmt.ctprintf("Feed %s | 15%% less work",item_name(v.food))}
+        return fmt.ctprintf("Feed one %s with %s",beast_name(v.beast),item_name(v.food))
     case .Selected_Feed_Blocked: return "Selected feed is missing or unsuitable"
     case .No_Feed: return "No suitable animal feed in bag"
     case .Producing: return farm_pen_hud_prompt(v)
@@ -98,7 +103,9 @@ farm_pen_focus_vi :: proc(v:Farm_Pen_Prompt)->string {
     case .Both_Full: return "Chừa chỗ đựng sản phẩm và phân bón"
     case .Product_Full: return fmt.tprintf("Chừa chỗ đựng %s",chest_vi_item(v.product))
     case .Fertilizer_Full: return "Chừa chỗ đựng phân bón"
-    case .Feed: return fmt.tprintf("Cho %s ăn %s",care_beast_vi(v.beast),chest_vi_item(v.food))
+    case .Feed:
+        if v.favorite {return fmt.tprintf("Cho ăn %s | giảm 15%% thời gian",chest_vi_item(v.food))}
+        return fmt.tprintf("Cho %s ăn %s",care_beast_vi(v.beast),chest_vi_item(v.food))
     case .Selected_Feed_Blocked: return "Thức ăn đã chọn thiếu hoặc không phù hợp"
     case .No_Feed: return "Túi không có thức ăn phù hợp"
     case .Producing:
@@ -141,5 +148,6 @@ pen_batch_hint_copy :: proc(g:^Game,b:Beast,choice:Item,p:Pen_Batch)->cstring {
     for cost in p.costs {supplied+=cost}
     if supplied==0 {return fmt.ctprintf("Batch needs %d suitable crops",p.count)}
     if supplied<p.count {return fmt.ctprintf("Batch feed: %d/%d crops | Short %d",supplied,p.count,p.count-supplied)}
+    if favorite_ration(b,choice) {return fmt.ctprintf("Shift+E Feed %d with %s | -15%%",p.count,item_name(choice))}
     return fmt.ctprintf("Shift+E  Feed %d: %s",p.count,pen_batch_food_copy(p,b,choice))
 }
