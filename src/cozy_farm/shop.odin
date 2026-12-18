@@ -306,7 +306,7 @@ Trade_Market_Filter :: enum { All,Harvest,Pen,Prepared }
 Trade_View :: struct {
     panel: Panel,
     filter: Trade_Market_Filter,
-    show_quotes: bool,
+    show_quotes, surplus_only: bool,
     offset,focus: int,
     key: Trade_Row_Key,
     enter_held: bool,
@@ -320,13 +320,13 @@ TRADE_QUANTITY_CHANGED :: "Quantity changed; review the offer, then choose again
 
 shop_reset :: proc() {trade_view={focus=-1};trade_painted_quantity={}}
 
-trade_quote_changed :: proc(g:^Game,current:^Trade_Menu,filter:Trade_Market_Filter,target,want:int,shown:Trade_Painted_Quantity)->bool {
+trade_quote_changed :: proc(g:^Game,current:^Trade_Menu,filter:Trade_Market_Filter,target,want:int,shown:Trade_Painted_Quantity,surplus_only:=false)->bool {
     if !(g.panel==.Seeds || g.panel==.Market || g.panel==.Processor || g.panel==.Recipes) ||
         target<0 || target>=current.count || shown.panel!=g.panel ||
         shown.want<=0 || shown.want==want {return false}
     // Only on an activation plus a newly changed modifier. The idle path still
     // builds no menu, and pre-held Shift/RT never enters this branch.
-    previous:=trade_menu(g,shown.want,filter)
+    previous:=trade_menu(g,shown.want,filter,surplus_only)
     if target>=previous.count {return true}
     old,new:=previous.rows[target],current.rows[target]
     return trade_row_key(g.panel,&previous,target,g.level)!=trade_row_key(g.panel,current,target,g.level) ||
@@ -560,15 +560,17 @@ trade_filter_step :: proc(filter:Trade_Market_Filter,delta:int) -> Trade_Market_
     return Trade_Market_Filter((int(filter)+4+(delta%4))%4)
 }
 
-trade_sale_rows :: proc(g:^Game, m:^Trade_Menu,want:int,filter:=Trade_Market_Filter.All) {
+trade_sale_rows :: proc(g:^Game, m:^Trade_Menu,want:int,filter:=Trade_Market_Filter.All,surplus_only:=false) {
     for i in Item {
         if filter!=.All && trade_item_category(i)!=filter { continue }
         channels:=trade_channel_quotes(g,i)
         quote:=channels.market
         if quote<=0 || g.inv[i]<=0 { continue }
         limits:=trade_stock_limits(g,i,quote)
+        if surplus_only {limits.supply=min(limits.supply,market_surplus_count(g,i))}
         n:=trade_batch_count(limits,want)
         reason:=sell_reason(g,i,n)
+        if surplus_only && limits.supply<=0 {reason=MARKET_SURPLUS_EMPTY}
         stock:=fmt.ctprintf("Bag: %d",g.inv[i])
         action:cstring
         if reason=="" {
@@ -583,6 +585,7 @@ trade_sale_rows :: proc(g:^Game, m:^Trade_Menu,want:int,filter:=Trade_Market_Fil
         if trade_batch_max(limits)<TRADE_BATCH {
             detail=fmt.ctprintf("%s  |  %s  |  %s%s  |  %s",quote_label,stock,trend,peak,trade_batch_hint(limits,"stock","coin pouch"))
         }
+        if surplus_only {detail=fmt.ctprintf("Spare %d | %s",limits.supply,detail)}
         trade_push(m,{trade_item_caption(g,i),detail,i,.None,reason,action,n,nil})
     }
 }
@@ -649,7 +652,7 @@ trade_special_row :: proc(g:^Game,m:^Trade_Menu,want:int) {
     trade_push(m,{title,detail,item,.None,reason,action,n,alert})
 }
 
-trade_menu :: proc(g:^Game,want:=1,filter:=Trade_Market_Filter.All) -> Trade_Menu {
+trade_menu :: proc(g:^Game,want:=1,filter:=Trade_Market_Filter.All,surplus_only:=false) -> Trade_Menu {
     m: Trade_Menu
     #partial switch g.panel {
     case .Seeds:
@@ -662,7 +665,7 @@ trade_menu :: proc(g:^Game,want:=1,filter:=Trade_Market_Filter.All) -> Trade_Men
         trade_animal_rows(g,&m)
     case .Market:
         m.title="Harvest Exchange"; m.flavor="Nell: Today's prices are posted below."
-        trade_sale_rows(g,&m,want,filter)
+        trade_sale_rows(g,&m,want,filter,surplus_only)
     case .Tools:
         m.title="Land Office"; m.flavor="Ellis: A larger farm takes good work, not just coins."
         if g.level>=0 && g.level<len(TRADE_UPGRADES) {
@@ -889,6 +892,10 @@ trade_dispatch :: proc(g:^Game,view:^Trade_View,menu:^Trade_Menu,shown,want:int,
     if target<0 { return }
     trade_focus_select(view,menu,target,g.level)
     row:=menu.rows[target]
+    if g.panel==.Market && view.surplus_only && row.count>market_surplus_count(g,row.item) {
+        view.refusal=MARKET_SURPLUS_EMPTY
+        return
+    }
     receipt=trade_activate_receipt(g,row)
     if receipt.kind!=.None {
         view.receipt=receipt
@@ -896,7 +903,7 @@ trade_dispatch :: proc(g:^Game,view:^Trade_View,menu:^Trade_Menu,shown,want:int,
     } else {
         view.refusal=row.reason if row.reason!="" else "Offer changed; choose the row again."
     }
-    after:=trade_menu(g,want,view.filter)
+    after:=trade_menu(g,want,view.filter,view.surplus_only)
     trade_focus_reconcile(view,&after,shown,g.level)
     return
 }
@@ -906,7 +913,7 @@ trade_filter_set :: proc(view:^Trade_View,g:^Game,shown,want:int,filter:Trade_Ma
     view.filter=filter
     view.refusal=""
     view.offset=0
-    filtered:=trade_menu(g,want,filter)
+    filtered:=trade_menu(g,want,filter,view.surplus_only)
     trade_focus_reconcile(view,&filtered,shown,g.level)
 }
 
@@ -935,6 +942,10 @@ shop_update :: proc(g:^Game) -> (receipt:Trade_Receipt) {
     enter_pressed:=ui_accept()
     enter_down:=ui_accept_held()
     if g.panel==.Market {
+        if market_surplus_toggle(&trade_view,r,rl.IsKeyPressed(.R) || pad_press(.LEFT_TRIGGER_2),click,p) {
+            trade_view.enter_held=enter_down || enter_pressed
+            return
+        }
         if trade_quote_toggle(&trade_view,r,rl.IsKeyPressed(.Q) || pad_press(.LEFT_TRIGGER_1),click,p) {
             trade_view.enter_held=enter_down || enter_pressed
             return
@@ -953,7 +964,7 @@ shop_update :: proc(g:^Game) -> (receipt:Trade_Receipt) {
         trade_view.enter_held=enter_down
         return
     }
-    m:=trade_menu(g,want,trade_view.filter)
+    m:=trade_menu(g,want,trade_view.filter,trade_view.surplus_only)
     if m.title==nil { return }
     steer:=int(down)-int(up)
     if trade_navigate_frame(&trade_view,&m,shown,g.level,scroll,steer,up || down,enter_pressed,enter_down) {
@@ -966,7 +977,7 @@ shop_update :: proc(g:^Game) -> (receipt:Trade_Receipt) {
         }
     }
     target:=trade_activation(click,enter_pressed && !trade_view.enter_held,mouse_row,trade_view.focus,m.count)
-    if trade_quote_changed(g,&m,trade_view.filter,target,want,trade_painted_quantity) {
+    if trade_quote_changed(g,&m,trade_view.filter,target,want,trade_painted_quantity,trade_view.surplus_only) {
         trade_view.enter_held=enter_down || enter_pressed
         trade_view.refusal=TRADE_QUANTITY_CHANGED
         return
@@ -1091,7 +1102,7 @@ shop_draw :: proc(g:^Game) {
     view:=trade_view
     filter:=view.filter if view.panel==g.panel else Trade_Market_Filter.All
     want:=trade_modifier()
-    m:=trade_menu(g,want,filter)
+    m:=trade_menu(g,want,filter,view.panel==g.panel && view.surplus_only)
     if m.title==nil {return}
     trade_painted_quantity={g.panel,want}
     r:=trade_rect()
@@ -1105,6 +1116,7 @@ shop_draw :: proc(g:^Game) {
     use_pad:=pad_hint_ready()
     quotes_on:=g.panel==.Market && view.panel==g.panel && view.show_quotes
     if g.panel==.Market {
+        market_surplus_draw(r,view.panel==g.panel && view.surplus_only,g.vi_ui,use_pad)
         trade_draw_filters(r,filter)
         trade_draw_quote_chip(r,quotes_on,g.vi_ui,use_pad)
         outlook:=market_outlook_chip(r)
@@ -1646,6 +1658,7 @@ trade_tests :: proc() {
     test_courier_sale_reserve()
     test_artisan_spread()
     test_livestock_payback()
+    test_market_surplus_mode()
     test_seed_barter()
     test_seed_bundle()
     trade_receipt_tests()
