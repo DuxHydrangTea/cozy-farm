@@ -412,19 +412,25 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
     world_step(g,dt)
     town_stroll_tick(g)
     route_refresh(s,dt)
-    update_hotbar(s)
+    // A frame that changed tools is selection only. A fresh action can use it next.
+    if update_hotbar(s) {return}
     if try_interaction(s,geometry_changed,confirmation) {begin_area_transition(s)}
 }
-update_hotbar :: proc(s:^Session) {
+update_hotbar :: proc(s:^Session)->bool {
     g:=&s.game
     direct:=-1
     for k,i in KEY_SLOTS {if rl.IsKeyPressed(k) {direct=i}}
     slot,selected:=hotbar_scroll_plan(&s.hotbar_scroll,g.slot,direct,rl.GetMouseWheelMove(),
         pad_press(.LEFT_TRIGGER_1),pad_press(.RIGHT_TRIGGER_1))
-    if selected {g.slot=slot;g.tool_pin=.None}
+    return selected && hotbar_select_slot(g,slot)
 }
 try_interaction :: proc(s:^Session,geometry_changed:=false,confirmation:=Farm_Pointer_Intent{}) -> bool {
     g:=&s.game
+    // A real click on a shown slot is also selection-only, even beside an E/A edge.
+    if !geometry_changed && frame_mouse_pressed(.LEFT) {
+        slot:=hud_hotbar_slot_at(rl.GetMousePosition(),f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()))
+        if slot>=0 {_=hotbar_select_slot(g,slot);return false}
+    }
     if rl.IsKeyPressed(.E) || pad_press(.RIGHT_FACE_DOWN) {return apply_target(s,target_at(g,g.player))}
     // Absolute clicks refer to the last displayed geometry. Never apply them to a new view.
     if !frame_mouse_pressed(.LEFT) || geometry_changed {return false}
