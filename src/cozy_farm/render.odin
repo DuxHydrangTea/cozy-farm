@@ -1121,26 +1121,7 @@ hud_action_strip :: proc(w,h: f32) -> rl.Rectangle {
 }
 
 art_fit_action_hint :: proc(dst: []u8, hint: cstring, use_click: bool, available: f32, use_pad:=false) -> cstring {
-    text := string(hint)
-    n := 0
-    if use_click && len(text)>2 && text[0]=='E' && text[1]==' ' {
-        n=copy(dst,string("Click "))
-        text=text[1:]
-    }
-    if n==0 && use_pad && len(text)>2 && text[0]=='E' && text[1]==' ' {
-        n=copy(dst,string("A / E "))
-        text=text[2:]
-    }
-    n+=copy(dst[n:len(dst)-1],transmute([]u8)text)
-    shown := cstring(&dst[0])
-    for n>3 && f32(rl.MeasureText(shown,17))>available {
-        n-=1
-        dst[n-3]='.'
-        dst[n-2]='.'
-        dst[n-1]='.'
-        dst[n]=0
-    }
-    return shown
+    return action_hint_fit_utf8(dst,hint,use_click,available,use_pad)
 }
 
 art_hud_hint :: proc(g: ^Game, camera: rl.Camera2D, sw, sh: f32,precision:=false,pointer_hint:^Render_Frame_Pointer=nil) {

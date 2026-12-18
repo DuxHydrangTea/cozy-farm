@@ -5,6 +5,9 @@ import "core:testing"
 import game "src/cozy_farm"
 
 @(test)
+action_hint_utf8_fit_test :: proc(t:^testing.T) {game.action_hint_utf8_fit_test(t)}
+
+@(test)
 bag_menu_device_copy_test :: proc(t:^testing.T) {game.bag_menu_device_copy_test(t)}
 
 @(test)
