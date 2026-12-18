@@ -98,7 +98,9 @@ log_event_text :: proc(e:Journal_Event)->cstring {
     case .Quest_Accepted: return fmt.ctprintf("%s: accepted %d %s",log_neighbor_label(e.neighbor),e.delta,item_name(e.item))
     case .Quest_Delivered: return fmt.ctprintf("%s: delivered %d %s",log_neighbor_label(e.neighbor),e.delta,item_name(e.item))
     case .Quest_Expired: return fmt.ctprintf("%s: %s order expired",log_neighbor_label(e.neighbor),item_name(e.item))
-    case .Courier_Delivered: return fmt.ctprintf("Courier: delivered %d %s",e.delta,item_name(e.item))
+    case .Courier_Delivered:
+        if e.item==.None {return "Courier: breakfast basket delivered"}
+        return fmt.ctprintf("Courier: delivered %d %s",e.delta,item_name(e.item))
     case .Animal_Arrived: return fmt.ctprintf("Arrived on the farm: %s",beast_name(e.beast))
     case .Animal_Rehomed: return fmt.ctprintf("Found a new home: %s",beast_name(e.beast))
     }
@@ -116,7 +118,9 @@ log_event_text_vi :: proc(e:Journal_Event)->string {
     case .Quest_Accepted: return fmt.tprintf("%s: nhận đơn %d %s",log_neighbor_label(e.neighbor),e.delta,chest_vi_item(e.item))
     case .Quest_Delivered: return fmt.tprintf("%s: giao %d %s",log_neighbor_label(e.neighbor),e.delta,chest_vi_item(e.item))
     case .Quest_Expired: return fmt.tprintf("%s: đơn %s hết hạn",log_neighbor_label(e.neighbor),chest_vi_item(e.item))
-    case .Courier_Delivered: return fmt.tprintf("Giao hàng: gửi %d %s",e.delta,chest_vi_item(e.item))
+    case .Courier_Delivered:
+        if e.item==.None {return "Giao hàng: đã giao giỏ bữa sáng"}
+        return fmt.tprintf("Giao hàng: gửi %d %s",e.delta,chest_vi_item(e.item))
     case .Animal_Arrived: return fmt.tprintf("Về nông trại: %s",care_beast_vi(e.beast))
     case .Animal_Rehomed: return fmt.tprintf("Đã tìm nhà mới: %s",care_beast_vi(e.beast))
     }
