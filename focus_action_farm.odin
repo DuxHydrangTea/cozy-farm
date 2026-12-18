@@ -1,7 +1,5 @@
 package cozy_farm
 
-import "core:fmt"
-import "core:math"
 import "core:strings"
 
 focus_farm_action :: proc(g: ^Game, t: Target) -> cstring {
@@ -21,71 +19,15 @@ focus_farm_action :: proc(g: ^Game, t: Target) -> cstring {
 }
 
 focus_plot_action :: proc(g: ^Game, index: int, item: Item) -> cstring {
-    if index<0 || index>=plot_capacity(g.level) do return "Plot locked or unavailable"
-    p := g.plots[index]
-    switch farm_plot_action(p,item) {
-    case .Plant:
-        crop := seed_crop(item)
-        if g.level<crop_unlock(crop) do return fmt.ctprintf("Seed requires farm level %d",crop_unlock(crop))
-        if !can_plant_crop(crop,g.day,g.level) do return "Selected seed is out of season"
-        if !has(g,item,1) {
-            if item==.Wheat_Seed && emergency_seed_available(g) do return "Plant one free starter wheat seed"
-            return "No selected seed in bag"
-        }
-        return fmt.ctprintf("Plant %s",item_name(crop_produce(crop)))
-    case .Harvest:
-        produce := crop_produce(p.crop)
-        if g.inv[produce]>=INV_LIMIT do return "Bag full for this harvest"
-        return fmt.ctprintf("Harvest %s",item_name(produce))
-    case .Fertilize:
-        if !has(g,.Fertilizer,1) do return "No fertilizer in bag"
-        return focus_fertilizer_forecast(g,p)
-    case .None:
-        if p.crop==.None {
-            if emergency_seed_available(g) do return "Equip wheat seed for starter recovery"
-            return "Equip a seed to plant here"
-        }
-        if item==.Fertilizer && p.fertilized do return "This crop is already fertilized"
-        if night(g.clock) do return "No more daylight on the final day" if g.day==LAST_PLAYABLE_DAY else "Crop growth resumes at dawn"
-        return "Crop is not ready to harvest"
-    }
-    return nil
+    return farm_plot_focus_prompt(g,farm_plot_prompt(g,index,item))
 }
 
 focus_fertilizer_forecast :: proc(g:^Game,p:Plot)->cstring {
-    normal:=crop_work_left(g,p)
-    faster:=p
-    faster.fertilized=true
-    boosted:=crop_work_left(g,faster)
-    saved:=max(0,int(math.ceil(normal))-int(math.ceil(boosted)))
-    seconds,dawn:=grow_forecast(g,boosted)
-    if seconds<0 {return "Not enough daylight, even with fertilizer"}
-    return fmt.ctprintf("Fertilize: -%ds | ready dawn+%ds",saved,int(seconds)) if dawn else
-        fmt.ctprintf("Fertilize: -%ds | ready in %ds",saved,int(seconds))
+    eta,saved:=farm_plot_fertilizer(g,p)
+    return farm_plot_focus_fertilizer(eta,saved)
 }
-focus_pen_action :: proc(g: ^Game, raw: int, choice: Item) -> cstring {
-    if raw<=int(Beast.None) || raw>=len(BEAST_RULES) do return "Enclosure unavailable"
-    kind := Beast(raw)
-    if g.level<beast_unlock(kind) do return fmt.ctprintf("Enclosure requires farm level %d",beast_unlock(kind))
-    ready, hungry, busy := animal_activity(g,kind)
-    if ready!=nil {
-        product := beast_product(kind)
-        if g.inv[product]>=INV_LIMIT || g.inv[.Fertilizer]>=INV_LIMIT {
-            return "Bag needs room for produce and fertilizer"
-        }
-        return fmt.ctprintf("Collect %s and fertilizer",item_name(product))
-    }
-    if hungry!=nil {
-        food := animal_food(g,kind,choice)
-        if food!=.None do return fmt.ctprintf("Feed one %s with %s",beast_name(kind),item_name(food))
-        if feed_crop(choice) do return "Selected feed is missing or unsuitable"
-        return "No suitable animal feed in bag"
-    }
-    if busy {
-        if night(g.clock) do return "No more daylight on the final day" if g.day==LAST_PLAYABLE_DAY else "Production resumes at dawn"
-        return "Animal product is not ready"
-    }
-    return "Empty enclosure; buy animals in Town"
+focus_pen_action :: proc(g:^Game,raw:int,choice:Item)->cstring {
+    return farm_pen_focus_prompt(farm_pen_prompt(g,Beast(raw),choice))
 }
 
 focus_farm_caption_fits :: proc(text: cstring) -> bool {
@@ -116,6 +58,7 @@ test_focus_farm_action :: proc() {
     test_focus_farm_action_seeds()
     test_focus_farm_action_animals()
     test_field_action_capacity_eta()
+    test_r13_farm_parity()
 
     gate := focus_farm_action(&g,{.Gate,0})
     workshop := focus_farm_action(&g,{.Process,0})
@@ -203,10 +146,13 @@ test_focus_farm_action_animals :: proc() {
     g.animals[0].progress=1
     g.inv[.Fertilizer]=INV_LIMIT
     cap := focus_farm_action(&g,t)
+    g.inv[.Duck_Egg]=INV_LIMIT
+    both:=focus_farm_action(&g,t)
+    g.inv[.Duck_Egg]=0
     g.inv[.Fertilizer]=0
     collect := focus_farm_action(&g,t)
-    test_require(strings.contains(string(cap),"room for produce and fertilizer") &&
-        string(collect)=="Collect Duck egg and fertilizer" && focus_farm_caption_fits(cap) &&
+    test_require(string(cap)=="Make bag space for fertilizer" && strings.contains(string(both),"room for produce and fertilizer") &&
+        string(collect)=="Collect Duck egg and fertilizer" && focus_farm_caption_fits(cap) && focus_farm_caption_fits(both) &&
         g.inv[.Duck_Egg]==0 && g.animals[0].progress==1,
         "focus farm pen caption previews paired output capacity without collecting")
 }

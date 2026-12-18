@@ -15,6 +15,7 @@ Compost_Quote :: struct {
     reserve_item: Item, // Non-blocking: first crop that would be depleted.
     shortages, remaining: [2]int,
     room_required: int,
+    input_market_value, output_market_value: int, // Gross comparison only; no transaction.
     depleted: [2]bool,
 }
 
@@ -46,8 +47,10 @@ compost_quote :: proc(g: ^Game, blend: Compost_Blend, count := 1) -> (q: Compost
         return
     }
     q.fertilizer_out = count*output
+    q.output_market_value=q.fertilizer_out*sell_price(g,.Fertilizer)
     q.room_required = max(0,q.fertilizer_out-room)
     for m,i in recipe.materials {
+        q.input_market_value+=m.count*count*sell_price(g,m.item)
         net:=g.inv[m.item]-m.count*count
         q.shortages[i]=max(0,-net)
         q.remaining[i]=max(0,net)

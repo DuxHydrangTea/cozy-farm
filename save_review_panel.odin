@@ -182,13 +182,15 @@ save_review_draw :: proc(s:^Session) {
         if !g.demo_mode && !s.save_health_checked {first,second=SAVE_HEALTH_VI_UNCHECKED,""}
         vi_draw(first,x+25,y+388,16,colors.muted)
         vi_draw(second,x+25,y+418,16,colors.muted)
-        vi_draw(SAVE_REVIEW_VI_FOOTER,x+25,y+453,16,colors.ink)
+        _,vi:=save_health_back_copy(s)
+        vi_draw(vi,x+25,y+453,16,colors.ink)
     } else {
         first,second:=save_review_copy(h,g.demo_mode)
         if !g.demo_mode && !s.save_health_checked {first,second="Save files have not been checked.",""}
         rl.DrawText(first,x+25,y+388,16,colors.muted)
         rl.DrawText(second,x+25,y+418,16,colors.muted)
-        rl.DrawText("F12 or Esc/B: return to farm",x+25,y+453,16,colors.ink)
+        en,_:=save_health_back_copy(s)
+        rl.DrawText(en,x+25,y+453,16,colors.ink)
     }
     if difference {
         locale_ui_text(g.vi_ui,"! Primary differs from this session","! Tệp chính khác phiên này",
@@ -232,21 +234,41 @@ test_save_review_ui :: proc(o:Options) {
     close:=read_panel_close_rect(profile_panel_rect())
     qa_click_screen(&s,{close.x+close.width/2,close.y+close.height/2})
     closed:=s.game.panel==.None && s.save_health==snapshot
-    qa_press_key(&s,.F10)
+    old_mock,old_enabled,old_frame,old_hint,old_prior:=pad_mock,pad_enabled,pad_frame,pad_last_hint,pad_previous
+    defer {pad_mock,pad_enabled,pad_frame,pad_last_hint,pad_previous=old_mock,old_enabled,old_frame,old_hint,old_prior}
+    g.demo_mode=true
+    before,before_status:=save_payload(&s.game);defer delete(before)
     pad_mock=true;pad_enabled=true
-    mock_button(&s,.RIGHT_TRIGGER_1)
-    pad_link:=s.game.panel==.Save_Health && !s.save_health_checked
+    qa_pad_simultaneous(&s,READ_PANEL_PAD_MOD,.LEFT_FACE_LEFT)
+    opened_pad:=s.game.panel==.Farm_Profile
+    qa_pad_simultaneous(&s,.RIGHT_TRIGGER_1)
+    pad_link:=s.game.panel==.Save_Health && !s.save_health_checked && s.save_health_from_profile
+    qa_pad_simultaneous(&s,.RIGHT_TRIGGER_1)
+    test_require(opened_pad && pad_link && s.save_review_open && !s.save_health_checked,
+        "Controller can reach Farm Profile, then Save Health, then Compare without inspecting a demo file")
+    qa_pad_simultaneous(&s,.RIGHT_FACE_RIGHT)
+    test_require(s.game.panel==.Farm_Profile && !s.save_health_from_profile && !s.save_review_open,
+        "B from nested Compare returns to Profile and clears the return and compare state")
     pad_mock=false;pad_frame={}
-    qa_press_key(&s,.ESCAPE)
-    qa_press_key(&s,.F10)
     link:=profile_health_button(profile_panel_rect())
     qa_click_screen(&s,{link.x+link.width/2,link.y+link.height/2})
     click_link:=s.game.panel==.Save_Health && !s.save_health_checked
     qa_press_key(&s,.TAB)
-    test_require(observed && closed && pad_link && click_link && s.save_review_open && !s.save_health_checked &&
+    test_require(observed && closed && click_link && s.save_review_open && !s.save_health_checked &&
         !s.save_health.primary_detail.valid && !s.save_health.backup_detail.valid &&
         profile_entry_status(SAVE_FILE,false)==.Missing,
-        "demo compare uses no disk details; F10 stays read-only and mouse/pad can open Health")
+        "demo compare uses no disk details; F10 stays read-only and mouse can still open Health")
+    hit,_:=read_panel_dismiss_rect(.Save_Health,true,rl.GetScreenWidth(),rl.GetScreenHeight())
+    qa_click_screen(&s,{hit.x+hit.width/2,hit.y+hit.height/2})
+    test_require(s.game.panel==.Farm_Profile && !s.save_health_from_profile,
+        "Mouse X shares the same nested return path as pad B")
+    qa_press_key(&s,.F12)
+    rl.PlayAutomationEvent({type=QA_KEY_DOWN,params={i32(rl.KeyboardKey.ESCAPE),0,0,0}})
+    qa_tick(&s,0.017)
+    rl.PlayAutomationEvent({type=QA_KEY_UP,params={i32(rl.KeyboardKey.ESCAPE),0,0,0}})
+    after,after_status:=save_payload(&s.game);defer delete(after)
+    test_require(s.game.panel==.None && before_status==.OK && after_status==.OK && string(before)==string(after),
+        "Direct F12 still closes to the world with byte-identical V5 progress")
     fmt.println("QA_TEST_PASS")
 }
 capture_save_review :: proc(o:Options) {
@@ -264,4 +286,12 @@ capture_save_review :: proc(o:Options) {
     qa_render_panel(&s,"qa-review-missing.png")
     s.game.demo_mode=true;s.save_health={};s.save_health_checked=false
     qa_render_panel(&s,"qa-review-demo.png")
+    pad_enabled,pad_mock,pad_last_hint=true,true,true
+    pad_frame={connected=true}
+    s.game.vi_ui=true;s.game.high_contrast=true;s.save_health_from_profile=true
+    qa_render_panel(&s,"qa-review-profile-controller-vi.png")
+    s.save_review_open=false
+    qa_render_panel(&s,"qa-health-profile-controller-vi.png")
+    s.game.panel=.Farm_Profile
+    qa_render_panel(&s,"qa-profile-controller-vi.png")
 }

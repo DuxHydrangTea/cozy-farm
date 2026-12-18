@@ -30,6 +30,7 @@ Trade_Upgrade :: struct {
     {"Hillside Deed",520,{{.Cheese,2},{.Milk,2},{.Fertilizer,4}}},
     {"Hollow Homestead",790,{{.Cheese,3},{.Wool,3},{.Bread,3}}},
 }
+// Presentation order. The catalog parity test requires every canonical Crop exactly once.
 @(rodata) TRADE_SEEDS := [?]Item{
     .Wheat_Seed,.Berry_Seed,.Melon_Seed,.Pumpkin_Seed,.Snow_Turnip_Seed,.Sunflower_Seed,.Moon_Plum_Seed,
 }
@@ -45,16 +46,7 @@ scaled_trade_price :: proc(base: int) -> int {
 }
 
 seed_price :: proc(seed: Item) -> int {
-    #partial switch seed {
-    case .Wheat_Seed: return scaled_trade_price(5)
-    case .Berry_Seed: return scaled_trade_price(9)
-    case .Melon_Seed: return scaled_trade_price(12)
-    case .Pumpkin_Seed: return scaled_trade_price(15)
-    case .Snow_Turnip_Seed: return scaled_trade_price(19)
-    case .Sunflower_Seed: return scaled_trade_price(28)
-    case .Moon_Plum_Seed: return scaled_trade_price(34)
-    }
-    return 0
+    return scaled_trade_price(CROP_RULES[seed_crop(seed)].base_seed_price)
 }
 
 animal_price :: proc(beast: Beast) -> int {
@@ -159,16 +151,13 @@ animal_reason :: proc(g:^Game, beast:Beast) -> string {
     return ""
 }
 
-trade_seed_budget_low :: proc(g:^Game, funds:int) -> bool {
-    if funds>=seed_price(.Wheat_Seed) { return false }
+trade_seed_budget_low :: proc(g:^Game,funds:int)->bool {
+    if !farm_seed_purse_short(g,funds) || farm_chest_plantable_seed(g)!=.None {return false}
     for seed in TRADE_SEEDS {
-        if g.inv[seed]>0 && can_plant_crop(seed_crop(seed),g.day,g.level) { return false }
+        if g.inv[seed]>0 && can_plant_crop(seed_crop(seed),g.day,g.level) {return false}
     }
     for i in 0..<plot_capacity(g.level) {
-        if g.plots[i].crop!=.None { return false }
-    }
-    for item in Item {
-        if g.inv[item]>0 && sell_price(g,item)>0 { return false }
+        if g.plots[i].crop!=.None {return false}
     }
     return true
 }
@@ -890,7 +879,7 @@ shop_update :: proc(g:^Game) {
     want:=trade_modifier()
     r:=trade_rect()
     shown:=trade_rows_visible(r)
-    click:=rl.IsMouseButtonPressed(.LEFT)
+    click:=frame_mouse_pressed(.LEFT)
     p:=rl.GetMousePosition()
     if click && rl.CheckCollisionPointRec(p,trade_close_rect(r)) { g.panel=.None; shop_reset(); return }
     enter_pressed:=ui_accept()

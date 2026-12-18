@@ -542,11 +542,13 @@ def load_inputs(report_path: Path, *, require_extended: bool, required_round: in
         projection = cases.get("save-review-projection", {})
         replay = cases.get("save-review-native", {})
         require(report.get("round33") is True and projection.get("reported_passes") == 17 and
-                projection.get("native_window") is False and replay.get("reported_passes") == 6 and
+                projection.get("native_window") is False and replay.get("reported_passes") == 10 and
                 replay.get("native_window") is True and
                 all(c.get("unexpected_files_created") == 0 for c in (projection, replay)) and
                 all(set(cases.get(key, {}).get("images", {})) ==
-                    {"qa-review-compare.png", "qa-review-missing.png", "qa-review-demo.png"}
+                    {"qa-review-compare.png", "qa-review-missing.png", "qa-review-demo.png",
+                     "qa-review-profile-controller-vi.png", "qa-health-profile-controller-vi.png",
+                     "qa-profile-controller-vi.png"}
                     for key in R33_CASES[2:]),
                 "R33 requires exact headless and native read-only checks and both comparison panel sizes")
         required += R33_CASES
@@ -636,9 +638,12 @@ def load_inputs(report_path: Path, *, require_extended: bool, required_round: in
         replay = cases.get("panel-pins-native", {})
         require(report.get("round43") is True and extra.get("reported_passes") == 18 and
                 extra.get("label_multiset_matches") is True and extra.get("native_window") is False and
-                replay.get("reported_passes") == 5 and replay.get("native_window") is True and
+                replay.get("reported_passes") == 16 and replay.get("native_window") is True and
                 all(c.get("unexpected_files_created") == 0 for c in (extra, replay)) and
-                all(set(cases.get(key, {}).get("images", {})) == {'qa-pin-pantry.png', 'qa-pin-orders.png', 'qa-pin-care.png'} for key in R43_CASES[2:]),
+                all(set(cases.get(key, {}).get("images", {})) ==
+                    {"qa-pin-pantry.png", "qa-pin-orders.png", "qa-pin-care.png",
+                     "qa-pin-calendar-controller.png", "qa-pin-care-controller-vi.png",
+                     "qa-pin-pantry-controller-vi.png"} for key in R43_CASES[2:]),
                 "R43 requires panel-pins exact pure/native coverage plus both screenshot sizes")
         required += R43_CASES
     if required_round >= 44:
@@ -683,10 +688,11 @@ def load_inputs(report_path: Path, *, require_extended: bool, required_round: in
         require(report.get("round48") is True and journal.get("reported_passes") == 28 and
                 journal.get("label_multiset_matches") is True and journal.get("native_window") is False and
                 journal.get("completion_marker") == "PASS: journal summary pure" and
-                replay.get("reported_passes") == 9 and replay.get("native_window") is True and
+                replay.get("reported_passes") == 17 and replay.get("native_window") is True and
                 all(case.get("unexpected_files_created") == 0 for case in (journal,replay)) and
                 all(set(cases.get(key, {}).get("images", {})) ==
-                    {"qa-journal-summary-today.png", "qa-journal-summary-yesterday.png", "qa-journal-summary-empty.png"}
+                    {"qa-journal-summary-today.png", "qa-journal-summary-yesterday.png", "qa-journal-summary-empty.png",
+                     "qa-journal-summary-controller-vi.png"}
                     for key in R48_CASES[2:]),
                 "R48 requires exact Daybook summary and mouse replay evidence with no game files")
         required += R48_CASES

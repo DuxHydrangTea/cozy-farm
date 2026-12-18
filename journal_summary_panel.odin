@@ -30,7 +30,7 @@ journal_summary_chip :: proc(r:rl.Rectangle)->rl.Rectangle {
 journal_summary_update :: proc(s:^Session) {
     if ui_left() {journal_summary_pick(s,false)}
     if ui_right() {journal_summary_pick(s,true)}
-    if rl.IsMouseButtonPressed(.LEFT) {
+    if frame_mouse_pressed(.LEFT) {
         r:=journal_summary_rect();p:=rl.GetMousePosition()
         if rl.CheckCollisionPointRec(p,log_x(r)) {journal_summary_close(s);return}
         if rl.CheckCollisionPointRec(p,journal_summary_tab(r,false)) {journal_summary_pick(s,false)}
@@ -76,9 +76,13 @@ journal_summary_draw :: proc(s:^Session) {
     first,second:=journal_summary_caption(&result,vi)
     locale_ui_text(vi,fmt.ctprintf("%s",first),first,x+27,y+385,16,BAG_INK)
     locale_ui_text(vi,fmt.ctprintf("%s",second),second,x+27,y+412,15,BAG_DEEP)
-    locale_ui_text(vi,"Left/Right: date  |  Click X or T/RB/Esc/B: back",
-        "Trái/phải: đổi ngày  |  Bấm nút X hoặc T/RB/Esc/B: về nhật ký",
-        x+27,y+(444 if vi else 449),15,BAG_DEEP)
+    if pad_hint_ready() {
+        locale_ui_text(vi,"D-pad left/right: date | RB/B: back","D-pad trái/phải: đổi ngày | RB/B: về nhật ký",
+            x+27,y+(444 if vi else 449),15,BAG_DEEP)
+    } else {
+        locale_ui_text(vi,"Left/right: date | Click X or T/Esc: back","Trái/phải: đổi ngày | Nhấp X hoặc T/Esc: về nhật ký",
+            x+27,y+(444 if vi else 449),15,BAG_DEEP)
+    }
 }
 test_journal_summary_ui :: proc(o:Options) {
     init_screen(o,true)
@@ -120,6 +124,7 @@ test_journal_summary_ui :: proc(o:Options) {
     qa_click_screen(&s,{unavailable.x+unavailable.width*0.5,unavailable.y+unavailable.height*0.5})
     test_require(s.game.panel==.Ledger_Summary && !s.journal_yesterday && s.game.day==1 && s.game.clock==g.clock,
         "day one Yesterday is disabled and cannot replace Today")
+    test_daybook_pad_ui()
     test_require(profile_entry_status(SAVE_FILE,false)==.Missing,"reading the summary creates no progress file")
     fmt.println("QA_TEST_PASS")
 }
@@ -139,4 +144,8 @@ capture_journal_summary :: proc(o:Options) {
     qa_render_panel(&s,"qa-journal-summary-yesterday.png")
     s.game.day=3;s.journey.truncated=true
     qa_render_panel(&s,"qa-journal-summary-empty.png")
+    pad_enabled,pad_mock,pad_last_hint=true,true,true
+    pad_frame={connected=true}
+    s.game.vi_ui=true
+    qa_render_panel(&s,"qa-journal-summary-controller-vi.png")
 }

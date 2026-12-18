@@ -71,7 +71,8 @@ PANEL_IMAGES = ("qa-shop.png", "qa-inventory.png", "qa-map.png")
 NIGHT_PANEL_IMAGES = ("qa-night-shop.png", "qa-night-help.png")
 RARE_BAG_IMAGES = ("qa-rare-bag.png",)
 DAYBOOK_IMAGES = ("qa-daybook.png", "qa-daybook-vi.png", "qa-daybook-filter-vi.png",
-                  "qa-daybook-quests-vi.png", "qa-daily-guide-chest-order.png")
+                  "qa-daybook-quests-vi.png", "qa-daily-guide-chest-order.png",
+                  "qa-daybook-controller-vi.png")
 DUSK_IMAGES = ("qa-dusk-review.png", "qa-dusk-festival-vi.png", "qa-dusk-blocked-vi.png",
                "qa-dusk-final-day-vi.png", "qa-dusk-final-day-en.png")
 PAUSE_IMAGES = ("qa-pause.png",)
@@ -102,22 +103,27 @@ PRACTICE_IMAGES = ("qa-practice-board.png", "qa-practice-field.png", "qa-practic
 CONTROLS_IMAGES = ("qa-controls-explore.png", "qa-controls-farm.png", "qa-controls-town.png", "qa-controls-save.png")
 WINDOW_PAUSE_IMAGES = ("qa-window-away.png", "qa-window-ready.png", "qa-window-resumed.png")
 FOCUS_PRECISION_IMAGES = ("qa-focus-precision-single.png", "qa-focus-precision-off.png",
-                          "qa-focus-fertilizer-eta.png")
-PANEL_PIN_IMAGES = ('qa-pin-orders.png', 'qa-pin-care.png', 'qa-pin-pantry.png')
+                          "qa-focus-fertilizer-eta.png", "qa-focus-fertilizer-today-vi.png",
+                          "qa-focus-fertilizer-unavailable-vi.png", "qa-focus-residue-vi.png")
+PANEL_PIN_IMAGES = ('qa-pin-orders.png', 'qa-pin-care.png', 'qa-pin-pantry.png',
+                    'qa-pin-calendar-controller.png', 'qa-pin-care-controller-vi.png', 'qa-pin-pantry-controller-vi.png')
 CHEST_REVIEW_IMAGES = ('qa-chest-warning.png', 'qa-chest-warning-confirm.png')
 STUDIO_WEATHER_IMAGES = ('qa-studio-sky-clear.png', 'qa-studio-sky-rain.png', 'qa-studio-sky-flurries.png')
 BAG_SEARCH_IMAGES = ('qa-bag-search-results.png', 'qa-bag-search-highlighted.png', 'qa-bag-search-empty.png')
 VI_GUIDE_LARGE_IMAGES = ('qa-vi-large-first.png', 'qa-vi-large-next.png', 'qa-vi-large-save.png')
 READ_DISMISS_IMAGES = ("qa-read-close-controls.png", "qa-read-close-calendar.png", "qa-read-close-guide.png",
                        "qa-read-close-market.png", "qa-read-close-save.png")
-JOURNAL_SUMMARY_IMAGES = ("qa-journal-summary-today.png", "qa-journal-summary-yesterday.png", "qa-journal-summary-empty.png")
+JOURNAL_SUMMARY_IMAGES = ("qa-journal-summary-today.png", "qa-journal-summary-yesterday.png", "qa-journal-summary-empty.png",
+                          "qa-journal-summary-controller-vi.png")
 START_LOCALE_IMAGES = ("qa-vi-lesson.png", "qa-vi-order.png", "qa-vi-festival.png",
                        "qa-vi-health.png", "qa-vi-picker.png")
 SECONDARY_LOCALE_IMAGES = ("qa-vi-chest.png", "qa-vi-care.png", "qa-vi-controls.png",
                            "qa-vi-save-compare.png", "qa-vi-outlook.png")
 OUTLOOK_IMAGES = ("qa-outlook-harvest.png", "qa-outlook-season.png", "qa-outlook-livestock.png",
                   "qa-outlook-three-dates.png", "qa-outlook-final-day-vi.png")
-SAVE_REVIEW_IMAGES = ("qa-review-compare.png", "qa-review-missing.png", "qa-review-demo.png")
+SAVE_REVIEW_IMAGES = ("qa-review-compare.png", "qa-review-missing.png", "qa-review-demo.png",
+                      "qa-review-profile-controller-vi.png", "qa-health-profile-controller-vi.png",
+                      "qa-profile-controller-vi.png")
 PROFILE_PICKER_IMAGES = ("qa-picker-main.png", "qa-picker-named.png", "qa-picker-typed.png")
 FOCUS_GOLD = bytes((232, 163, 61))
 CANONICAL_V4_SHA = "882911f7ed421113b30ee72ca17d70938f4aeceda3cd97580afad8d3f66fe612"
@@ -1747,7 +1753,7 @@ def practice_case(executable: Path, work: Path, name: str, timeout: float) -> di
 
 CONTROLS_FARM_MARKERS = (
     "fixed columns with ASCII", "document live local and batch input", "chest and compost proximity",
-    "do not invent calendar or pantry controller shortcuts",
+    "farm control labels show the live controller shortcuts into Calendar and Pantry",
 )
 CONTROLS_TOWN_MARKERS = (
     "Town control rows fit", "opening an in-range target from confirming a trade row",
@@ -2256,10 +2262,14 @@ def save_review_projection_case(executable: Path, work: Path, timeout: float) ->
 
 
 def save_review_replay(executable: Path, work: Path, timeout: float) -> dict:
-    return exact_read_only_replay(executable, work, "--test-save-review", 6, (
+    return exact_read_only_replay(executable, work, "--test-save-review", 10, (
         "Tab toggles from health to compare", "blocks save/reload/export/recovery shortcuts",
         "comparison does not alter live farm", "Tab returns to original health summary",
-        "Escape closes only the review", "demo compare uses no disk details"), timeout, native=True)
+        "Escape closes only the review", "demo compare uses no disk details",
+        "Controller can reach Farm Profile, then Save Health, then Compare without inspecting a demo file",
+        "B from nested Compare returns to Profile and clears the return and compare state",
+        "Mouse X shares the same nested return path as pad B",
+        "Direct F12 still closes to the world with byte-identical V5 progress"), timeout, native=True)
 
 
 
@@ -2660,8 +2670,19 @@ def exact_headless_label_case(executable: Path, work: Path, flag: str, labels: d
 
 
 def panel_pin_replay(executable: Path, work: Path, timeout: float) -> dict:
-    return exact_read_only_replay(executable, work, "--test-panel-pins", 5,
-                                  ('Courier pin routes through Farm gateway', 'mouse pin in Pantry selects actual Workshop', 'Care pin matches selected Duck enclosure', 'Calendar pins most advanced existing crop', 'pinning never automatically walks, sells or saves'), timeout, native=True)
+    return exact_read_only_replay(executable, work, "--test-panel-pins", 16,
+                                  ('Courier pin routes through Farm gateway', 'mouse pin in Pantry selects actual Workshop', 'Care pin matches selected Duck enclosure', 'Calendar pins most advanced existing crop', 'pinning never automatically walks, sells or saves',
+                                   'LT+D-pad Up opens Calendar without walking, activating the gate or changing tools',
+                                   'Controller Calendar pin points to the best selected Berry plot without walking',
+                                   'RB still opens Field Draft instead of changing a pin',
+                                   'LT+D-pad Down opens read-only Pantry while A is consumed',
+                                   'Pantry keeps RT fast preview, and LT pins the workshop without crafting',
+                                   'Care D-pad and LT pin the chosen species; A never feeds',
+                                   'Controller-only Calendar, Pantry and Care can close without changing V5 or creating files',
+                                   'Courier regression fixture really arms a ready delivery on the first A',
+                                   'Courier consumes pin plus A, clears the stale arm and cannot deliver',
+                                   'The next explicit A arms afresh without paying out the order',
+                                   'An ambiguous LT+D-pad sample opens nothing and freezes world state'), timeout, native=True)
 
 
 def chest_review_replay(executable: Path, work: Path, timeout: float) -> dict:
@@ -2793,12 +2814,18 @@ def read_dismiss_replay(executable: Path, work: Path, timeout: float) -> dict:
 
 
 def journal_summary_replay(executable: Path, work: Path, timeout: float) -> dict:
-    return exact_read_only_replay(executable, work, "--test-journal-summary", 9, (
+    return exact_read_only_replay(executable, work, "--test-journal-summary", 17, (
         "T from Daybook opens the actual recorded Today summary", "Right shows exactly the previous recorded day",
         "date selection never advances the clock", "confirming read-only summary cannot trade",
         "Escape returns to exact prior entries/filter", "mouse Summary chip reopens Today",
         "Summary X returns by mouse to the same entries and filter",
-        "day one Yesterday is disabled", "reading the summary creates no progress file"), timeout, native=True)
+        "day one Yesterday is disabled", "reading the summary creates no progress file",
+        "Controller LB still cycles the wrapped, filtered Daybook list",
+        "LT+down pages by the existing report size", "LT+up reverses exactly one page",
+        "LT+right goes to the oldest retained record page",
+        "RB and B round-trip through Summary without changing the filter, scroll, history or clock",
+        "LT+left returns to the latest retained events", "Unmodified D-pad still scrolls precisely one row",
+        "Both lines of the actual controller Daybook footer fit both loaded game fonts"), timeout, native=True)
 
 
 def quick_guide_doc_case(raw: bytes, work: Path) -> dict:
@@ -4026,7 +4053,7 @@ def main() -> int:
                 checks[2] += output.count("navigation controls fit their four ASCII columns")
                 checks[3] += sum(output.count(label) for label in (
                     "save control reference stays ASCII within all four column budgets",
-                    "save control lists the real keyboard action with no direct pad shortcut"))
+                    "only read-only Profile and Save Health have added controller routes"))
                 if checks != [4, 6, 12, 20]:
                     raise QAFailure(f"Controls directory labels or scope checks incomplete: {checks}")
                 result["controls_reference_checks"] = dict(zip(("farm", "town", "navigation", "save"), checks))

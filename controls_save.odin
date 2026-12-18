@@ -11,8 +11,8 @@ controls_save_rows :: proc() -> [7]Control_Row {
         {action = "Export snapshot", keys = "F6",      pad = "-", note = "Separate copy; disabled in demo."},
         {action = "Restore backup", keys = "F8 then F8", pad = "-", note = "Confirm if offered; disabled in demo."},
         {action = "Reload progress", keys = "F9",      pad = "-", note = "May discard unsaved play; off in demo."},
-        {action = "Farm profile",   keys = "F10",      pad = "-", note = "Read-only; does not switch profiles."},
-        {action = "Save health",    keys = "F12",      pad = "-", note = "Read-only; demo skips file checks."},
+        {action = "Farm profile",   keys = "F10",      pad = "LT+D-pad Left", note = "Read-only; does not switch profiles."},
+        {action = "Save health",    keys = "F12",      pad = "RB in Farm Profile", note = "Read-only; demo skips file checks."},
     }
 }
 
@@ -28,11 +28,13 @@ controls_save_ascii_fit :: proc(raw: cstring, limit: int) -> bool {
 test_controls_save :: proc() {
     rows := controls_save_rows()
     known := [7]string{"F4", "F5", "F6", "F8 then F8", "F9", "F10", "F12"}
+    known_pad:=[7]string{"-","-","-","-","-","LT+D-pad Left","RB in Farm Profile"}
     for r, i in rows {
         test_require(controls_save_ascii_fit(r.action, 22) && controls_save_ascii_fit(r.keys, 23) &&
                      controls_save_ascii_fit(r.pad, 22) && controls_save_ascii_fit(r.note, 45),
                      "save control reference stays ASCII within all four column budgets")
-        test_require(string(r.keys) == known[i] && string(r.pad) == "-", "save control lists the real keyboard action with no direct pad shortcut")
+        test_require(string(r.keys) == known[i] && string(r.pad) == known_pad[i],
+            "only read-only Profile and Save Health have added controller routes")
     }
     unique := true
     for a, i in rows {

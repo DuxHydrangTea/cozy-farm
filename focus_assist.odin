@@ -59,7 +59,7 @@ focus_choose :: proc(s:^Session)->Target {
 
 focus_tick :: proc(s:^Session)->bool {
     if ui_back() {return focus_execute(s,.Close)}
-    if rl.IsMouseButtonPressed(.LEFT) {
+    if frame_mouse_pressed(.LEFT) {
         r:=focus_art_rect(f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()))
         return focus_execute(s,focus_mouse_command(r,rl.GetMousePosition()))
     }

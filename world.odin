@@ -9,7 +9,7 @@ Target_Kind :: enum {None,Gate,Bed,Process,Plot,Pen,Stall,NPC}
 Target :: struct {kind:Target_Kind,index:int}
 distance_sq :: proc(a,b:rl.Vector2) -> f32 { x:=a.x-b.x; y:=a.y-b.y; return x*x+y*y }
 
-target_at :: proc(g:^Game,p:rl.Vector2,pointer:=false) -> Target {
+target_at :: proc(g:^Game,p:rl.Vector2,pointer:=false,npcs:^[len(QUEST_NPCS)]rl.Vector2=nil) -> Target {
     t := Target{}
     best := f32(1e9)
     if g.area == .Farm {
@@ -22,8 +22,19 @@ target_at :: proc(g:^Game,p:rl.Vector2,pointer:=false) -> Target {
         t,best = consider(t,best,p,GATE_TOWN,85,.Gate)
         for pos,i in STALL_POS { t,best = consider(t,best,p,pos,87,.Stall,i) }
         if t.kind==.None {
-            i:=npc_nearest_point(g,p,28) if pointer else npc_nearest(g)
-            if i>=0 { t={.NPC,i} }
+            i:=-1
+            if !pointer {i=npc_nearest(g)}
+            else if npcs==nil {i=npc_nearest_point(g,p,28)}
+            else {
+                // Use the same half-open radius and deterministic index order
+                // as the live NPC search, but against last presented points.
+                d:=f32(28*28)
+                for point,index in npcs^ {
+                    q:=distance_sq(point,p)
+                    if q<d {i=index;d=q}
+                }
+            }
+            if i>=0 {t={.NPC,i}}
         }
     }
     return t
@@ -82,12 +93,13 @@ move_player :: proc(g:^Game,dt:f32) {
     if abs(moved.x)>abs(moved.y) {g.avatar_dir=.East if moved.x>0 else .West}
     else {g.avatar_dir=.South if moved.y>0 else .North}
 }
-fit_camera :: proc(target,player:rl.Vector2,dt:f32,overview:=false) -> rl.Camera2D {
+fit_camera :: proc(target,player:rl.Vector2,dt:f32,overview:=false,still:=false) -> rl.Camera2D {
     w,h:=f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight())
     normal:=max(w/1280,h/720)
     z:=max(max(w/WORLD_W,h/WORLD_H),normal*(0.78 if overview else 1))
     xlim,ylim:=min(WORLD_W/2,w/(2*z)),min(WORLD_H/2,h/(2*z))
     x,y:=clamp(player.x,xlim,WORLD_W-xlim),clamp(player.y,ylim,WORLD_H-ylim)
+    if still {return {offset={w/2,h/2},target={x,y},zoom=z}}
     a:=f32(1)-math.exp(-10*max(0,dt))
     return {offset={w/2,h/2},target={clamp(target.x+(x-target.x)*a,xlim,WORLD_W-xlim),clamp(target.y+(y-target.y)*a,ylim,WORLD_H-ylim)},zoom=z}
 }

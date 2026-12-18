@@ -50,7 +50,7 @@ launch_window_notice_input :: proc(n:^Launch_Window_Notice,vi:bool)->bool {
     layout:=launch_window_notice_layout(n^,rl.GetScreenWidth(),rl.GetScreenHeight(),vi)
     // If not even a small readable panel can fit, don't create an invisible modal.
     if layout.box.width<=0 {n.active=false;return false}
-    return launch_window_notice_dismiss(n,ui_accept() || ui_back(),rl.IsMouseButtonPressed(.LEFT),rl.GetMousePosition(),layout.button)
+    return launch_window_notice_dismiss(n,ui_accept() || ui_back(),frame_mouse_pressed(.LEFT),rl.GetMousePosition(),layout.button)
 }
 launch_window_notice_draw :: proc(n:Launch_Window_Notice,vi:bool) {
     layout:=launch_window_notice_layout(n,rl.GetScreenWidth(),rl.GetScreenHeight(),vi)

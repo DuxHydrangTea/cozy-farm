@@ -34,7 +34,7 @@ market_outlook_update :: proc(s:^Session) {
     wheel:=rl.GetMouseWheelMove()
     if ui_left() || ui_up() || wheel>0 {market_outlook_cycle(s,-1)}
     else if ui_right() || ui_down() || wheel<0 {market_outlook_cycle(s,1)}
-    if rl.IsMouseButtonPressed(.LEFT) {
+    if frame_mouse_pressed(.LEFT) {
         r:=market_outlook_rect();p:=rl.GetMousePosition()
         if rl.CheckCollisionPointRec(p,market_outlook_arrow(r,false)) {market_outlook_cycle(s,-1)}
         if rl.CheckCollisionPointRec(p,market_outlook_arrow(r,true)) {market_outlook_cycle(s,1)}

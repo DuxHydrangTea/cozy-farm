@@ -24,15 +24,33 @@ town_errand_is_map :: proc(g:^Game)->bool {
 town_errand_entry :: proc(s:^Session)->bool {
     if !town_errand_is_map(&s.game) {return false}
     if !rl.IsKeyPressed(.T) && !pad_press(.LEFT_TRIGGER_2) &&
-        !(rl.IsMouseButtonPressed(.LEFT) && rl.CheckCollisionPointRec(rl.GetMousePosition(),town_errand_map_rect(quest_panel_rect(true)))) {return false}
+        !(frame_mouse_pressed(.LEFT) && rl.CheckCollisionPointRec(rl.GetMousePosition(),town_errand_map_rect(quest_panel_rect(true)))) {return false}
     if s.town_errand.focus==.None {s.town_errand.focus=.Seeds}
     town_errand_sync_origin(&s.game,&s.town_errand)
     s.game.panel=.Town_Errand
     return true
 }
+town_errand_click_stop :: proc(d:^Town_Errand,r:rl.Rectangle,p:rl.Vector2)->bool {
+    for i in 0..<TOWN_ERRAND_COUNT {
+        if rl.CheckCollisionPointRec(p,town_errand_left(r,i)) {
+            town_errand_toggle_stop(d,Town_Errand_Stop(i+1));return true
+        }
+    }
+    for stop,i in d.order[:d.count] {
+        b:=town_errand_right(r,i)
+        if !rl.CheckCollisionPointRec(p,b) {continue}
+        d.focus=stop
+        if rl.CheckCollisionPointRec(p,town_errand_done_button(b)) {_=town_errand_mark(d,stop)}
+        else if rl.CheckCollisionPointRec(p,town_errand_order_button(b,false)) {town_errand_shift(d,stop,-1)}
+        else if rl.CheckCollisionPointRec(p,town_errand_order_button(b,true)) {town_errand_shift(d,stop,1)}
+        return true
+    }
+    return false
+}
+
 town_errand_update :: proc(s:^Session) {
     r:=town_errand_rect();d:=&s.town_errand
-    p:=rl.GetMousePosition();click:=rl.IsMouseButtonPressed(.LEFT)
+    p:=rl.GetMousePosition();click:=frame_mouse_pressed(.LEFT)
     if ui_back() || rl.IsKeyPressed(.T) || pad_press(.LEFT_TRIGGER_2) ||
         (click && rl.CheckCollisionPointRec(p,town_errand_exit(r))) {
         s.game.panel=.Map
@@ -60,27 +78,18 @@ town_errand_update :: proc(s:^Session) {
         town_errand_can_apply(town_errand_comparison(&s.game,d,town_errand_trip(&s.game,d,d.order)))) {
         _=town_errand_apply_best(&s.game,d);return
     }
-    d.focus=Town_Errand_Stop(clamp(int(d.focus)+int(ui_down())-int(ui_up()),1,TOWN_ERRAND_COUNT))
+    if click && town_errand_click_stop(d,r,p) {return}
+    up,down:=ui_up(),ui_down()
+    if up || down {
+        d.focus=Town_Errand_Stop(clamp(int(d.focus)+int(down)-int(up),1,TOWN_ERRAND_COUNT))
+        return // No add, mark or reorder on an unseen row in the same input frame.
+    }
     if rl.IsKeyPressed(.D) || (pad_hold(.LEFT_TRIGGER_1) && pad_press(.RIGHT_FACE_DOWN)) {
         _=town_errand_mark(d,d.focus);return
     }
     if ui_accept() {town_errand_toggle_stop(d,d.focus);return}
     move:=int(ui_right())-int(ui_left())
-    if move!=0 {town_errand_shift(d,d.focus,move);return}
-    if !click {return}
-    for i in 0..<TOWN_ERRAND_COUNT {
-        b:=town_errand_left(r,i)
-        if rl.CheckCollisionPointRec(p,b) {town_errand_toggle_stop(d,Town_Errand_Stop(i+1));return}
-    }
-    for stop,i in d.order[:d.count] {
-        b:=town_errand_right(r,i)
-        if !rl.CheckCollisionPointRec(p,b) {continue}
-        d.focus=stop
-        if rl.CheckCollisionPointRec(p,town_errand_done_button(b)) {_=town_errand_mark(d,stop)}
-        else if rl.CheckCollisionPointRec(p,town_errand_order_button(b,false)) {town_errand_shift(d,stop,-1)}
-        else if rl.CheckCollisionPointRec(p,town_errand_order_button(b,true)) {town_errand_shift(d,stop,1)}
-        return
-    }
+    if move!=0 {town_errand_shift(d,d.focus,move)}
 }
 
 town_errand_stop_label :: proc(stop:Town_Errand_Stop,vi:bool)->string {
@@ -156,6 +165,41 @@ town_errand_stop_series :: proc(order:[TOWN_ERRAND_COUNT]Town_Errand_Stop,count:
     }
     return line
 }
+town_errand_tool_copy :: proc(d:^Town_Errand,tool:int,pad,vi:bool)->string {
+    caption,key:="",""
+    switch tool {
+    case 0:
+        caption="Sprint" if d.sprint else "Walk"
+        if vi {caption="Chạy" if d.sprint else "Đi bộ"}
+        key="L3" if pad else "W"
+    case 1:
+        switch d.back {
+        case .Stay: caption="Ở lại" if vi else "Stay"
+        case .Farm: caption="Về trại" if vi else "To farm"
+        case .Bed: caption="Về giường" if vi else "To bed"
+        }
+        key="X" if pad else "R"
+    case 2:
+        caption="Compare ON" if d.shortest else "Compare"
+        if vi {caption="Đang so" if d.shortest else "So đường"}
+        key="Y" if pad else "S"
+    case 3:
+        if d.undo.valid && d.count==0 {caption="Phục hồi" if vi else "Undo clear"}
+        else {caption="Xóa điểm" if vi else "Clear stops"}
+        key="RT" if pad else "Del"
+    }
+    return fmt.tprintf("%s / %s",caption,key)
+}
+
+town_errand_footer_copy :: proc(pad,vi:bool)->string {
+    if pad {
+        return "D-pad: chọn/xếp | A: thêm/bỏ | LB+A: xong/bỏ dấu | LT/B: về bản đồ" if vi else
+            "D-pad: focus/order | A: add/remove | LB+A: done/undo | LT/B: map"
+    }
+    return "Mũi tên: chọn/xếp | Enter: thêm/bỏ | D: xong/bỏ dấu | T/Esc: về bản đồ" if vi else
+        "Arrows: focus/order | Enter: add/remove | D: done/undo | T/Esc: map"
+}
+
 town_errand_draw :: proc(s:^Session) {
     g:=&s.game;d:=&s.town_errand
     r:=town_errand_rect();x,y:=r.x+22,r.y
@@ -167,17 +211,11 @@ town_errand_draw :: proc(s:^Session) {
     read_panel_dismiss_art(town_errand_exit(r),rl.GetMousePosition(),g.high_contrast)
     field_draft_text(g.vi_ui,"Kept for this play session. No movement, trades or save changes.",
         "Giữ trong phiên chơi này. Không di chuyển, giao dịch hay ghi lưu.",x,y+49,750,14,ink)
-    town_errand_button(g,town_errand_tool(r,0),"Sprint / W / L3" if d.sprint else "Walk / W / L3",
-        "Chạy / W / L3" if d.sprint else "Đi bộ / W / L3",ink,paper)
-    ret_en,ret_vi:="Stay / R / X","Ở lại / R / X"
-    if d.back==.Farm {ret_en,ret_vi="To farm / R / X","Về trại / R / X"}
-    if d.back==.Bed {ret_en,ret_vi="To bed / R / X","Về giường / R / X"}
-    town_errand_button(g,town_errand_tool(r,1),ret_en,ret_vi,ink,paper)
-    town_errand_button(g,town_errand_tool(r,2),"Compare ON / S / Y" if d.shortest else "Compare / S / Y",
-        "Đang so / S / Y" if d.shortest else "So đường / S / Y",ink,paper)
-    restore:=d.undo.valid && d.count==0
-    town_errand_button(g,town_errand_tool(r,3),"Undo clear / Del / RT" if restore else "Clear stops / Del / RT",
-        "Phục hồi / Del / RT" if restore else "Xóa điểm / Del / RT",ink,paper)
+    pad:=pad_hint_ready()
+    for tool in 0..<4 {
+        town_errand_button(g,town_errand_tool(r,tool),town_errand_tool_copy(d,tool,pad,false),
+            town_errand_tool_copy(d,tool,pad,true),ink,paper)
+    }
     field_draft_text(g.vi_ui,"COUNTERS / READY NOW","QUẦY / ĐIỀU KIỆN HIỆN TẠI",x+6,y+109,414,15,ink)
     field_draft_text(g.vi_ui,"YOUR STOPS / ESTIMATED ARRIVAL","THỨ TỰ GHÉ / GIỜ ĐẾN DỰ KIẾN",r.x+467,y+109,415,15,ink)
     for i in 0..<TOWN_ERRAND_COUNT {
@@ -252,7 +290,8 @@ town_errand_draw :: proc(s:^Session) {
         comp:=town_errand_comparison(g,d,current)
         field_draft_text(g.vi_ui,town_errand_compare_copy(comp,false),town_errand_compare_copy(comp,true),x,y+433,620,14,ink)
         if town_errand_can_apply(comp) {
-            town_errand_button(g,town_errand_apply_rect(r),"Apply order / P / LB+Y","Áp thứ tự / P / LB+Y",ink,paper,13)
+            town_errand_button(g,town_errand_apply_rect(r),"Apply order / LB+Y" if pad else "Apply order / P",
+                "Áp thứ tự / LB+Y" if pad else "Áp thứ tự / P",ink,paper,13)
         }
         if comp.state==.Alternate || town_errand_can_apply(comp) {
             field_draft_text(g.vi_ui,town_errand_stop_series(comp.best.order,left_count,false),
@@ -261,8 +300,10 @@ town_errand_draw :: proc(s:^Session) {
     }
     field_draft_text(g.vi_ui,"Dusk doesn't close counters. Estimates omit stops, menus and gate animation.",
         "Các quầy vẫn mở khi tối. Không tính thời gian dừng, menu và hiệu ứng qua cổng.",x,y+476,865,14,ink)
-    field_draft_text(g.vi_ui,"N/RB: focus next pending counter. Uses current position and stock.",
-        "N/RB: chọn quầy tiếp theo. Dùng vị trí và hàng đang có.",x,y+499,865,14,ink)
-    field_draft_text(g.vi_ui,"Arrows: focus/order | Enter/A: add/remove | D/LB+A: done/undo | T/LT or Esc/B: map",
-        "Mũi tên: chọn/xếp | Enter/A: thêm/bỏ | D/LB+A: xong/bỏ dấu | T/LT hoặc Esc/B: về bản đồ",x,y+523,865,14,ink)
+    field_draft_text(g.vi_ui,
+        "RB: focus next pending counter. Uses current position and stock." if pad else
+            "N: focus next pending counter. Uses current position and stock.",
+        "RB: chọn quầy tiếp theo. Dùng vị trí và hàng đang có." if pad else
+            "N: chọn quầy tiếp theo. Dùng vị trí và hàng đang có.",x,y+499,865,14,ink)
+    field_draft_text(g.vi_ui,town_errand_footer_copy(pad,false),town_errand_footer_copy(pad,true),x,y+523,865,14,ink)
 }

@@ -140,8 +140,20 @@ log_tab :: proc(r:rl.Rectangle,i:int) -> rl.Rectangle {return {r.x+24+f32(i)*118
 log_x :: proc(r:rl.Rectangle)->rl.Rectangle {return {r.x+r.width-57,r.y+21,33,30}}
 journey_update :: proc(s:^Session) {
     log:=&s.journey
+    if pad_hold(READ_PANEL_PAD_MOD) {
+        up,down:=pad_press(.LEFT_FACE_UP),pad_press(.LEFT_FACE_DOWN)
+        left,right:=pad_press(.LEFT_FACE_LEFT),pad_press(.LEFT_FACE_RIGHT)
+        if up || down || left || right {
+            _,n:=log_visible(log)
+            if int(up)+int(down)+int(left)+int(right)==1 {
+                step:=LOG_PAGE_SIZE*(int(down)-int(up))
+                log.offset=journey_scroll(log.offset,n,step,left,right)
+            }
+            return
+        }
+    }
     if rl.IsKeyPressed(.TAB) || pad_press(.LEFT_TRIGGER_1) {log.filter=Journal_Filter((int(log.filter)+1)%4);log.offset=0}
-    if rl.IsMouseButtonPressed(.LEFT) {
+    if frame_mouse_pressed(.LEFT) {
         r:=log_panel_rect();p:=rl.GetMousePosition()
         if rl.CheckCollisionPointRec(p,log_x(r)) {s.game.panel=.None;return}
         for i in 0..<4 {
@@ -163,7 +175,9 @@ draw_journey :: proc(s:^Session) {
     locale_ui_text(vi,"FARM DAYBOOK","NHẬT KÝ NÔNG TRẠI",x+24,y+20,26,BAG_INK)
     summary:=journal_summary_chip(r)
     rl.DrawRectangleRounded(summary,0.27,7,BAG_DEEP)
-    locale_ui_text(vi,"T / RB: Summary","T/RB: Tổng kết",i32(summary.x)+10,i32(summary.y)+6,13 if vi else 14,BAG_CREAM)
+    pad:=pad_hint_ready()
+    locale_ui_text(vi,"RB: Summary" if pad else "T: Summary","RB: Tổng kết" if pad else "T: Tổng kết",
+        i32(summary.x)+10,i32(summary.y)+6,13 if vi else 14,BAG_CREAM)
     rl.DrawRectangleRounded(log_x(r),0.28,7,BAG_DEEP)
     rl.DrawText("X",x+i32(r.width)-46,y+27,18,BAG_CREAM)
     for filter in Journal_Filter {
@@ -184,10 +198,25 @@ draw_journey :: proc(s:^Session) {
     empty,retention:=journal_list_status(log,n,vi)
     if len(empty)>0 {locale_ui_text(vi,fmt.ctprintf("%s",empty),empty,x+25,y+150,16,BAG_INK)}
     if len(retention)>0 {locale_ui_text(vi,fmt.ctprintf("%s",retention),retention,x+24,y+421,13,BAG_DEEP)}
-    locale_ui_text(vi,"Tab: filter | Arrows/wheel: scroll | PgUp/PgDn, Home/End | L / Esc: close",
-        "Tab: lọc | Mũi tên/cuộn: xem | PgUp/PgDn, Home/End | L hoặc Esc: đóng",
-        x+24,y+447,13,BAG_INK)
+    en,vn:=journal_footer_copy(pad)
+    field_draft_text(vi,en,vn,f32(x+24),f32(y+444 if pad else y+447),r.width-48,13,BAG_INK)
+    if pad {
+        p_en,p_vi:=journal_pad_page_copy()
+        field_draft_text(vi,p_en,p_vi,f32(x+24),f32(y+462),r.width-48,13,BAG_INK)
+    }
 }
+journal_footer_copy :: proc(pad:bool)->(string,string) {
+    if pad {
+        return "LB: filter | D-pad: scroll | B: close","LB: lọc | D-pad: cuộn | B: đóng"
+    }
+    return "Tab: filter | Arrows/wheel: scroll | PgUp/PgDn, Home/End | L/Esc: close",
+        "Tab: lọc | Mũi tên/cuộn: xem | PgUp/PgDn, Home/End | L/Esc: đóng"
+}
+journal_pad_page_copy :: proc()->(string,string) {
+    return "Hold LT: up/down pages | left/right jumps to ends",
+        "Giữ LT: lên/xuống lật trang | trái/phải đến đầu/cuối"
+}
+
 test_journey_log :: proc() {
     g:=new_game()
     s:=Session{game=g}
@@ -236,6 +265,45 @@ test_journey_pagination :: proc() {
         test_require(locale_farm_glyphs_fit(LOG_LABELS_VI[filter],15,88),"Vietnamese daybook tab label fits")
     }
 }
+test_daybook_pad_ui :: proc() {
+    old_enabled,old_mock,old_frame,old_hint,old_prior:=pad_enabled,pad_mock,pad_frame,pad_last_hint,pad_previous
+    defer {pad_enabled,pad_mock,pad_frame,pad_last_hint,pad_previous=old_enabled,old_mock,old_frame,old_hint,old_prior}
+    pad_enabled,pad_mock=true,true
+    g:=new_game();g.day=6;g.demo_mode=true
+    s:=Session{game=g,camera=fit_camera(g.player,g.player,1)}
+    s.game.panel=.Ledger
+    for i in 0..<45 {log_entry(&s.journey,{kind=.Coins,source=.Trade,day=6,minute=240+i,delta=1})}
+    qa_pad_simultaneous(&s,.LEFT_TRIGGER_1) // All -> Farm
+    qa_pad_simultaneous(&s,.LEFT_TRIGGER_1) // Farm -> Town/Trade
+    _,count:=log_visible(&s.journey)
+    test_require(s.journey.filter==.Trade && s.journey.offset==0 && s.journey.truncated && count==36,
+        "Controller LB still cycles the wrapped, filtered Daybook list")
+    qa_pad_simultaneous(&s,READ_PANEL_PAD_MOD,.LEFT_FACE_DOWN)
+    test_require(s.journey.offset==LOG_PAGE_SIZE,"LT+down pages by the existing report size")
+    qa_pad_simultaneous(&s,READ_PANEL_PAD_MOD,.LEFT_FACE_DOWN)
+    qa_pad_simultaneous(&s,READ_PANEL_PAD_MOD,.LEFT_FACE_UP)
+    test_require(s.journey.offset==LOG_PAGE_SIZE,"LT+up reverses exactly one page")
+    qa_pad_simultaneous(&s,READ_PANEL_PAD_MOD,.LEFT_FACE_RIGHT)
+    bottom:=count-LOG_PAGE_SIZE
+    test_require(s.journey.offset==bottom,"LT+right goes to the oldest retained record page")
+    origin:=s.journey
+    qa_pad_simultaneous(&s,.RIGHT_TRIGGER_1)
+    qa_pad_simultaneous(&s,.LEFT_FACE_RIGHT)
+    qa_pad_simultaneous(&s,.RIGHT_FACE_RIGHT)
+    test_require(s.game.panel==.Ledger && s.journey==origin && s.game.clock==g.clock,
+        "RB and B round-trip through Summary without changing the filter, scroll, history or clock")
+    qa_pad_simultaneous(&s,READ_PANEL_PAD_MOD,.LEFT_FACE_LEFT)
+    test_require(s.journey.offset==0,"LT+left returns to the latest retained events")
+    qa_pad_simultaneous(&s,.LEFT_FACE_DOWN)
+    test_require(s.journey.offset==1,"Unmodified D-pad still scrolls precisely one row")
+    en,vn:=journal_footer_copy(true)
+    pe,pv:=journal_pad_page_copy()
+    room:=i32(log_panel_rect().width)-48
+    test_require(rl.MeasureText(fmt.ctprintf("%s",en),12)<=room && rl.MeasureText(fmt.ctprintf("%s",pe),12)<=room &&
+        vi_supported(vn) && vi_width(vn,12)<=room && vi_supported(pv) && vi_width(pv,12)<=room,
+        "Both lines of the actual controller Daybook footer fit both loaded game fonts")
+}
+
 capture_daybook :: proc(o:Options) {
     init_screen(o,true)
     defer rl.CloseWindow()
@@ -273,6 +341,10 @@ capture_daybook :: proc(o:Options) {
     s.game.inv[.Wheat]=1;s.game.stash[.Wheat]=1
     quest_open_map(&s.game)
     qa_render_panel(&s,"qa-daily-guide-chest-order.png")
+    s.game.panel=.Ledger;s.game.vi_ui=true;s.journey.filter=.All
+    pad_enabled,pad_mock,pad_last_hint=true,true,true
+    pad_frame={connected=true}
+    qa_render_panel(&s,"qa-daybook-controller-vi.png")
 }
 
 

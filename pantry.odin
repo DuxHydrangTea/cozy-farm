@@ -33,11 +33,7 @@ pantry_recipe :: proc(output: Item) -> (recipe: Trade_Recipe, found: bool) {
 }
 
 pantry_crop :: proc(item: Item) -> Crop {
-    if item==.None do return .None
-    for crop in Crop {
-        if crop_produce(crop)==item do return crop
-    }
-    return .None
+    return produce_crop(item)
 }
 
 pantry_beast :: proc(item: Item) -> Beast {

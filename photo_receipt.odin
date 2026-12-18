@@ -5,6 +5,8 @@ import "core:strings"
 import "core:testing"
 import rl "vendor:raylib"
 
+HUD_PHOTO_RECEIPT_TOP :: f32(153)
+
 Photo_Outcome :: enum {None, Saved, Capture_Failed, Folder_Protected, Write_Failed}
 Photo_Receipt :: struct {outcome:Photo_Outcome, basename:[84]u8, count:int}
 
@@ -62,19 +64,30 @@ photo_receipt_rows :: proc(receipt:^Photo_Receipt,vi:bool,width:i32)->Vi_Guide_R
     return vi_guide_flatten({status,detail,"","","",""},width,16)
 }
 
-photo_receipt_draw :: proc(g:^Game,sw,top:f32) {
+photo_receipt_layout :: proc(g:^Game,sw,top:f32)->(r:rl.Rectangle,rows:Vi_Guide_Rows,count:int) {
     receipt:=&g.photo_receipt
     if receipt.outcome==.None {return}
     width:=min(sw-36,710)
     if width<200 {return}
-    rows:=photo_receipt_rows(receipt,g.vi_ui,i32(width)-62)
-    count:=min(4,rows.count)
+    rows=photo_receipt_rows(receipt,g.vi_ui,i32(width)-62)
+    count=min(4,rows.count)
+    if count>0 {r={(sw-width)*0.5,top,width,f32(count*25+12)}}
+    return
+}
+
+photo_receipt_hit :: proc(g:^Game,p:rl.Vector2,sw,top:f32)->bool {
+    r,_,count:=photo_receipt_layout(g,sw,top)
+    return count>0 && rl.CheckCollisionPointRec(p,r)
+}
+
+photo_receipt_draw :: proc(g:^Game,sw,top:f32) {
+    r,rows,count:=photo_receipt_layout(g,sw,top)
     if count<=0 {return}
-    x:=(sw-width)*0.5
-    height:=f32(count*25+12)
+    receipt:=&g.photo_receipt
+    x:=r.x
     bg,ink:=BAG_CREAM,BAG_INK
     if g.high_contrast {bg,ink=SCENERY_HC_INK,SCENERY_HC_WHITE}
-    art_round(x,top,width,height,0.23,bg)
+    art_round(r.x,r.y,r.width,r.height,0.23,bg)
     mark_x,mark_y:=x+20,top+19
     if receipt.outcome==.Saved {
         art_line(mark_x-4,mark_y,mark_x,mark_y+4,2.2,ink)

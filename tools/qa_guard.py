@@ -272,6 +272,26 @@ def lease(root: Path, role: str, *, test_directory: Path | None = None) -> Itera
                 lock_byte(handle, release=True)
 
 
+WORKER_CUTOFF_ENV = "COZY_QA_WORKER_CUTOFF_UTC"
+WORKER_CUTOFF_EXIT = 78
+
+
+class Worker_Cutoff(RuntimeError):
+    """A coordinated worker has reached its deadline between owned children."""
+
+
+def check_worker_cutoff() -> None:
+    raw = os.environ.get(WORKER_CUTOFF_ENV)
+    if raw is None:
+        return
+    try:
+        cutoff = float(raw)
+    except ValueError as exc:
+        raise Worker_Cutoff("Invalid QA worker deadline; no process started") from exc
+    if not 0 < cutoff < float("inf") or time.time() >= cutoff:
+        raise Worker_Cutoff("QA worker reached its cutoff; no further child was launched")
+
+
 def check_child_scope(root: Path, command: list[str], cwd: Path) -> None:
     canonical = Path(os.path.abspath(cwd))
     working = canonical.resolve()
@@ -294,6 +314,7 @@ def tracked_child(command: list[str], *, cwd: Path, **kwargs: Any) -> Iterator[s
     prior = []
     if engine is not None:
         root, active = engine
+        check_worker_cutoff()
         check_child_scope(root, command, Path(cwd))
         prior = read_active_children(active)
     with subprocess.Popen(command, cwd=cwd, **kwargs) as child:
@@ -406,6 +427,9 @@ def guarded(root: Path, operation) -> int:
     try:
         with lease(root, "engine"):
             return operation()
+    except Worker_Cutoff as exc:
+        print(f"QA_CUTOFF: {exc}", file=sys.stderr, flush=True)
+        return WORKER_CUTOFF_EXIT
     except Busy as exc:
         print(f"QA_BUSY: {exc}", file=sys.stderr, flush=True)
         return BUSY_EXIT

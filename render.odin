@@ -661,6 +661,9 @@ Render_Frame_Pointer :: struct {
 }
 
 art_pointer_pick :: proc(g: ^Game, camera: rl.Camera2D) -> (Target,rl.Vector2,bool) {
+    // A stationary cursor is not a competing controller action. The input
+    // handoff switches back immediately on the next real desktop edge.
+    if pad_hint_ready() {return {},{},false}
     screen := rl.GetMousePosition()
     return inspect_world_pointer(g,camera,screen)
 }
@@ -1143,7 +1146,7 @@ art_hud_hint :: proc(g: ^Game, camera: rl.Camera2D, sw, sh: f32,precision:=false
         shown := art_fit_action_hint(scratch[:],hint,false,zone.width-44)
         art_center(shown,sw/2,zone.y+7,17,art_cream)
     }
-    if photo_receipt_current(g) {photo_receipt_draw(g,sw,153)}
+    if photo_receipt_current(g) {photo_receipt_draw(g,sw,HUD_PHOTO_RECEIPT_TOP)}
     else {hud_notice_draw(g,sw,sh)}
 }
 

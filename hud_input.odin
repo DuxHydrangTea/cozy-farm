@@ -24,7 +24,9 @@ hud_intercepts :: proc(g:^Game,p:rl.Vector2) -> bool {
     if g.area==.Farm && rl.CheckCollisionPointRec(p,{(w-342)/2,16,342,47}) {return true}
     status:=hud_save_status_rect(g)
     if status.width>0 && rl.CheckCollisionPointRec(p,status) {return true}
-    if hud_notice_hit(g,p,w,h) {return true}
+    if photo_receipt_current(g) {
+        if photo_receipt_hit(g,p,w,HUD_PHOTO_RECEIPT_TOP) {return true}
+    } else if hud_notice_hit(g,p,w,h) {return true}
     if rl.CheckCollisionPointRec(p,hud_action_strip(w,h)) || rl.CheckCollisionPointRec(p,guide_badge_rect(g,h)) {return true}
     return false
 }
@@ -46,10 +48,10 @@ world_pointer_ok :: proc(camera:rl.Camera2D,p:rl.Vector2,w,h:f32)->bool {
     return p.x>=0 && p.y>=0 && p.x<w && p.y<h && draw_view(camera,w,h).valid
 }
 
-inspect_world_pointer :: proc(g:^Game,camera:rl.Camera2D,screen:rl.Vector2) -> (Target,rl.Vector2,bool) {
+inspect_world_pointer :: proc(g:^Game,camera:rl.Camera2D,screen:rl.Vector2,npcs:^[len(QUEST_NPCS)]rl.Vector2=nil) -> (Target,rl.Vector2,bool) {
     if g.panel!=.None || !world_pointer_ok(camera,screen,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight())) || hud_intercepts(g,screen) {return {},{},false}
     point:=rl.GetScreenToWorld2D(screen,camera)
-    t:=target_at(g,point,true)
+    t:=target_at(g,point,true,npcs)
     if t.kind==.None {return t,point,false}
     center,reach:=target_reach(t,point,g.area)
     if t.kind==.NPC {center=npc_position(g,t.index)}

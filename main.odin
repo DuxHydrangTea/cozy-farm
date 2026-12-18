@@ -7,7 +7,7 @@ import "core:strings"
 Run_Mode :: enum {Play,Help,Version,Test,Demo_Test,Soak_Test,Conflict_Test,Migration_Test,Migration_Read,Exit_Test,Exit_Read,Exit_Conflict,Input_Replay,Controller_Test,Photo_Test,Save_Write,Save_Read,Save_Backup,Save_Export,Save_Safety_Test,Save_Safety_UI_Test,Save_Path_Guards_Test,Playtest_Keyboard,Playtest_Pad,Playtest_Profile,Playtest_Profile_Reopen,Farm_Shot,Town_Shot,Night_Shot,Stress_Shot,Paced_Shot,Long_Paced_Shot,Panorama_Shot,Rain_Shot,Winter_Shot,Rare_Shot,Rare_Bag,Panel_Shot,Night_Panels,Daybook_Shot,Dusk_Shot,Dusk_Test,Dusk_Guard_Test,Bed_Save_Test,Bed_Save_Read,Pause_Test,Pause_Shot,Walkthrough_Test,Overnight_Panels,Overnight_Replay,Overnight_Lighting,Comfort_Panels,Contrast_Shot,Comfort_Replay,Settings_Test,Artisan_Panels,Artisan_Replay,MigrationV2_Test,MigrationV2_Read,Hotbar_Test,Hotbar_Shot,Profile_Shot,Profile_Path_Test,Profile_Close_Test,Profile_Pair_Test,Vi_Guide_Shot,Vi_Guide_Test,Studio_Shot,Studio_Test,Studio_Storage_Test,Festival_Shot,Festival_Test,Festival_Schedule_Test,Orders_Test,Orders_Shot,MigrationV3_Test,MigrationV3_Read,Walk_Route_Test,Walk_Route_Shot,Chest_Test,Chest_Shot,MigrationV4_Test,MigrationV4_Read,Focus_Assist_Test,Focus_Assist_Shot,Scenery_View_Test,Care_Test,Care_Shot,Localized_UI_Test,Localized_UI_Shot,Locale_Settings_Test,Practice_Test,Practice_Shot,Practice_Safety_Test,Controls_Test,Controls_Shot,Lease_Prepare,Lease_Hold,Lease_Busy,Lease_After,Replay_Matrix_Test,Window_Pause_Test,Window_Pause_Shot,Focus_Precision_Test,Focus_Precision_Shot,Controller_Matrix_Test,Profile_Picker_Test,Profile_Picker_Shot,Profile_Catalog_Test,Save_Review_Test,Save_Review_Shot,Save_Review_Projection_Test,Frame_Pacer_Test,Guide_Shortcuts_Test,Click_Matrix_Test,Market_Outlook_Test,Market_Outlook_Shot,Localized_Panels_Test,Localized_Panels_Shot,Idle_Pacer_Test,Locale_Start_Test,Locale_Start_Shot,Panel_Pin_Test,Panel_Pin_Shot,Panel_Pin_Pure,Chest_Review_Test,Chest_Review_Shot,Chest_Review_Pure,Studio_Sky_Test,Studio_Sky_Shot,Studio_Sky_Pure,Bag_Search_Test,Bag_Search_Shot,Bag_Search_Pure,Vi_Guide_Large_Test,Vi_Guide_Large_Shot,Vi_Guide_Large_Pure,Journal_Summary_Test,Journal_Summary_Shot,Journal_Summary_Pure,Read_Panel_Dismiss_Test,Read_Panel_Dismiss_Shot,Read_Panel_Dismiss_Pure,Render_Parity_Shot,Render_Parity_Pure,Land_Plan_Pure,Land_Plan_Test,Land_Plan_Shot,Runtime_Input_Test,Runtime_Work_Test,Field_Draft_Pure,Field_Draft_Test,Field_Draft_Shot,Runtime_Frame_Test,Town_Errand_Pure,Town_Errand_Test,Town_Errand_Shot,Graphics_Host_Probe,End_To_End_Town,End_To_End_Studio,End_To_End_Profile,End_To_End_Reopen,End_To_End_Language,Modal_Persistence_Test}
 Options :: struct {mode:Run_Mode,w,h:i32,reduced_motion:bool,demo_mode:bool,qa_frames:int,no_gamepad:bool,launch_error:Launch_Arg_Error,profile_name:string,practice:bool,keep_unfocused:bool,choose_farm:bool,language:Launch_Language,workarea_dismissed:bool}
 KEY_SLOTS :: [9]rl.KeyboardKey{.ONE,.TWO,.THREE,.FOUR,.FIVE,.SIX,.SEVEN,.EIGHT,.NINE}
-Session :: struct {game:Game, camera:rl.Camera2D, elapsed:f32, fade:f32, swapped:bool, backup_until:f32, backup_review:Backup_Review, fx:[24]Plot_Fx, fx_head:int, bag_focus:Item, bag_bind_slot:int, reduced_motion:bool, diagnostics:bool,journey:Journey_Log,overview:bool,photo_requested:bool,pause_index:int,quit_requested:bool,vi_page:int,calendar_index:int,save_health:Save_Health_Summary,save_health_checked:bool,options_index:int,settings_token:Progress_Stamp,settings_state:Save_Status,settings_saved:bool,compost_index:int,pantry_index,pantry_batches:int,studio:Studio_State,order_armed:bool,walk_line:bool,walk_path:Walk_Route,walk_cooldown:f32,walk_pin:Quest_Waypoint,walk_area:Area,walk_origin,walk_goal:rl.Vector2,chest_filter:Storage_Filter,chest_index,chest_qty,chest_exact:int,chest_deposit,chest_source_only:bool,focus_active:bool,focus_index:int,focus_last:Target,care_index:int,practice_enabled:bool,practice_index:int,control_index:int,window_pause:Window_Pause_State,save_review_open:bool,real_frame_dt,real_frame_average:f32,pacer_native,pacer_idle:bool,outlook_item:Item,chest_review:Chest_Review_State,bag_query:Bag_Search_Input,bag_search_index:int,vi_large:bool,vi_chunk:int,journal_yesterday:bool,land_target:int,option_ui:Options_UI_State,field_draft:Field_Draft,capture:Capture_Frame_State,town_errand:Town_Errand,launch_notice:Launch_Window_Notice,commit_ui:Commit_Modal_State}
+Session :: struct {game:Game, camera:rl.Camera2D, elapsed:f32, fade:f32, swapped:bool, backup_until:f32, backup_review:Backup_Review, fx:[24]Plot_Fx, fx_head:int, bag_focus:Item, bag_bind_slot:int, reduced_motion:bool, diagnostics:bool,journey:Journey_Log,overview:bool,photo_requested:bool,pause_index:int,quit_requested:bool,vi_page:int,calendar_index:int,save_health:Save_Health_Summary,save_health_checked:bool,options_index:int,settings_token:Progress_Stamp,settings_state:Save_Status,settings_saved:bool,compost_index:int,pantry_index,pantry_batches:int,studio:Studio_State,order_armed:bool,walk_line:bool,walk_path:Walk_Route,walk_cooldown:f32,walk_pin:Quest_Waypoint,walk_area:Area,walk_origin,walk_goal:rl.Vector2,chest_filter:Storage_Filter,chest_index,chest_qty,chest_exact:int,chest_deposit,chest_source_only:bool,focus_active:bool,focus_index:int,focus_last:Target,care_index:int,practice_enabled:bool,practice_index:int,control_index:int,window_pause:Window_Pause_State,save_review_open:bool,real_frame_dt,real_frame_average:f32,pacer_native,pacer_idle:bool,outlook_item:Item,chest_review:Chest_Review_State,bag_query:Bag_Search_Input,bag_search_index:int,vi_large:bool,vi_chunk:int,journal_yesterday:bool,land_target:int,option_ui:Options_UI_State,field_draft:Field_Draft,capture:Capture_Frame_State,town_errand:Town_Errand,launch_notice:Launch_Window_Notice,commit_ui:Commit_Modal_State,presented_npcs:Presented_NPCs,save_health_from_profile:bool}
 
 main :: proc() {
     options:=get_options()
@@ -458,7 +458,7 @@ run_game :: proc(options:Options) -> Save_Status {
         w,h:=rl.GetScreenWidth(),rl.GetScreenHeight()
         step(&s,dt,w!=drawn_w || h!=drawn_h,real_dt)
         drawn_w,drawn_h=w,h
-        if !s.studio.active {s.camera=fit_camera(s.camera.target,s.game.player,dt,s.overview)}
+        if !s.studio.active {s.camera=fit_camera(s.camera.target,s.game.player,dt,s.overview,s.reduced_motion)}
         draw_frame(&s)
         frame_pacer_finish(&pacer)
         frame+=1
@@ -516,6 +516,9 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
             was_studio!=s.studio.active || was_focus!=s.focus_active) {backup_disarm(s)}
     }
     controller_begin()
+    old_pointer_guard:=frame_pointer_guard
+    frame_pointer_guard=viewport_changed
+    defer {frame_pointer_guard=old_pointer_guard}
     if launch_window_notice_input(&s.launch_notice,g.vi_ui) {return}
     if s.studio.active {studio_step(s,dt);return}
     if read_panel_dismiss_handle(s) {return}
@@ -531,19 +534,19 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
         return
     }
     if g.panel==.Ledger && (rl.IsKeyPressed(.T) || pad_press(.RIGHT_TRIGGER_1) ||
-       (rl.IsMouseButtonPressed(.LEFT) && rl.CheckCollisionPointRec(rl.GetMousePosition(),journal_summary_chip(log_panel_rect())))) {journal_summary_open(s);return}
+       (frame_mouse_pressed(.LEFT) && rl.CheckCollisionPointRec(rl.GetMousePosition(),journal_summary_chip(log_panel_rect())))) {journal_summary_open(s);return}
     if g.panel==.Bag_Search {
         if ui_back() {bag_search_close(s)} else {bag_search_update(s)}
         return
     }
     if g.panel==.Inventory && (rl.IsKeyPressed(.F) || (pad_hold(.LEFT_TRIGGER_1) && pad_press(.RIGHT_FACE_LEFT)) ||
-        (rl.IsMouseButtonPressed(.LEFT) && rl.CheckCollisionPointRec(rl.GetMousePosition(),bag_search_chip(bag_rect())))) {bag_search_open(s);return}
+        (frame_mouse_pressed(.LEFT) && rl.CheckCollisionPointRec(rl.GetMousePosition(),bag_search_chip(bag_rect())))) {bag_search_open(s);return}
     if g.panel==.Market_Outlook {
         if ui_back() || rl.IsKeyPressed(.TAB) || pad_press(.RIGHT_TRIGGER_1) {market_outlook_close(s)} else {market_outlook_update(s)}
         return
     }
     if g.panel==.Market && (rl.IsKeyPressed(.TAB) || pad_press(.RIGHT_TRIGGER_1) ||
-        (rl.IsMouseButtonPressed(.LEFT) && rl.CheckCollisionPointRec(rl.GetMousePosition(),market_outlook_chip(trade_rect())))) {market_outlook_open(s);return}
+        (frame_mouse_pressed(.LEFT) && rl.CheckCollisionPointRec(rl.GetMousePosition(),market_outlook_chip(trade_rect())))) {market_outlook_open(s);return}
     if g.panel==.Save_Health {save_health_update(s);return}
     if g.panel==.Controls {
         if rl.IsKeyPressed(.F) || ui_back() {g.panel=.None} else {controls_update(s)}
@@ -556,7 +559,7 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
     }
     if s.fade<=0 && g.panel==.None && !s.focus_active && (rl.IsKeyPressed(.F) || (pad_hold(.RIGHT_TRIGGER_1) && pad_press(.RIGHT_FACE_RIGHT))) {g.panel=.Controls;return}
     if s.focus_active {
-        if focus_tick(s) {s.fade=0.48;s.swapped=false}
+        if focus_tick(s) {begin_area_transition(s)}
         return
     }
     if s.fade<=0 && g.panel==.None && (rl.IsKeyPressed(.TAB) || (pad_hold(.LEFT_TRIGGER_1) && pad_press(.RIGHT_FACE_DOWN))) {
@@ -564,26 +567,20 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
         if !s.focus_active {tell(g,"Nothing in reach. Move closer to choose a target.")}
         return
     }
+    if read_panel_world_pad(s) {return}
     if s.fade<=0 && g.panel==.None && rl.IsKeyPressed(.O) {studio_begin(s);return}
     s.elapsed+=dt
     g.is_walking=false
     if s.fade>0 {
         s.fade=max(0,s.fade-dt)
-        if s.fade<=0.24 && !s.swapped {
-            before:=log_probe(g)
-            swap_area(g)
-            fx_reset(s)
-            log_change(s,before,.Travel)
-            s.camera=fit_camera(g.player,g.player,1,s.overview)
-            s.swapped=true
-        }
+        if s.fade<=0.24 && !s.swapped {perform_area_transition(s)}
         return
     }
     if panel_pin_handle(s) {return}
     if rl.IsKeyPressed(.F2) {s.photo_requested=true}
     fullscreen:=rl.IsKeyPressed(.F11)
     zoom_toggle:=rl.IsKeyPressed(.Z) || pad_press(.RIGHT_THUMB)
-    if fullscreen {capture_window_toggle(s)}
+    if fullscreen {frame_pointer_guard=true;capture_window_toggle(s)}
     if zoom_toggle {s.overview=!s.overview}
     if rl.IsKeyPressed(.F3) {s.diagnostics=!s.diagnostics}
     if rl.IsKeyPressed(.F7) {
@@ -604,8 +601,16 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
             s.commit_ui.receipt_visible=true
         }
     case .Export: backup_disarm(s);manual_snapshot(g)
-    case .Restore: backup_action(s);s.walk_path={};s.walk_pin=.None
-    case .Reload: backup_disarm(s);if reload_progress(g) {fx_reset(s)};s.camera=fit_camera(g.player,g.player,1,s.overview);s.walk_path={};s.walk_pin=.None
+    case .Restore:
+        restored:=backup_action(s)
+        s.walk_path={};s.walk_pin=.None
+        if restored {s.presented_npcs={};return}
+    case .Reload:
+        backup_disarm(s)
+        reloaded:=reload_progress(g)
+        s.camera=fit_camera(g.player,g.player,1,s.overview)
+        s.walk_path={};s.walk_pin=.None
+        if reloaded {progress_replacement_frame(s);return}
     }
     if commit_panel && persistence!=.None {return}
     if rl.IsKeyPressed(.F4) {options_open(s,g.panel==.Pause);return}
@@ -678,7 +683,7 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
     world_step(g,dt)
     route_refresh(s,dt)
     update_hotbar(g)
-    if try_interaction(s,viewport_changed || fullscreen || zoom_toggle) {s.fade=0.48;s.swapped=false}
+    if try_interaction(s,viewport_changed || fullscreen || zoom_toggle) {begin_area_transition(s)}
 }
 update_hotbar :: proc(g:^Game) {
     for k,i in KEY_SLOTS {if rl.IsKeyPressed(k) {g.slot=i;g.tool_pin=.None}}
@@ -690,10 +695,11 @@ try_interaction :: proc(s:^Session,geometry_changed:=false) -> bool {
     g:=&s.game
     if rl.IsKeyPressed(.E) || pad_press(.RIGHT_FACE_DOWN) {return apply_target(s,target_at(g,g.player))}
     // Absolute clicks refer to the last displayed geometry. Never apply them to a new view.
-    if !rl.IsMouseButtonPressed(.LEFT) || geometry_changed {return false}
+    if !frame_mouse_pressed(.LEFT) || geometry_changed {return false}
     screen:=rl.GetMousePosition()
     if hud_consumes_click(g,screen) {return false}
-    t,_,reachable:=inspect_world_pointer(g,s.camera,screen)
+    shown:=presented_npc_points(&s.presented_npcs,g)
+    t,_,reachable:=inspect_world_pointer(g,s.camera,screen,shown)
     if t.kind==.None {return false}
     if !reachable {
         tell(g,"Move closer before interacting.")
@@ -728,7 +734,7 @@ target_reach :: proc(t:Target,point:rl.Vector2,area:Area) -> (rl.Vector2,f32) {
 }
 draw_frame :: proc(s:^Session,legacy_render:bool=false) {
     ready_to_capture:=capture_draw_ready(s)
-    if s.studio.active {studio_render(s,ready_to_capture);return}
+    if s.studio.active {s.presented_npcs={};studio_render(s,ready_to_capture);return}
     rl.BeginDrawing()
     rl.ClearBackground({43,58,46,255})
     g:=&s.game
@@ -740,6 +746,7 @@ draw_frame :: proc(s:^Session,legacy_render:bool=false) {
                  pointer_hint=hint,legacy_animals=legacy_render)
     fx_draw(s)
     render_hud(g,s.camera,s.focus_active,pointer_hint=hint)
+    s.presented_npcs=record_presented_npcs(s)
     if s.focus_active {
         entries:=focus_candidates(g)
         focus_draw(s,&entries)

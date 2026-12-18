@@ -13,7 +13,7 @@ order_button :: proc(r:rl.Rectangle)->rl.Rectangle {
 
 order_update :: proc(s:^Session) {
     g:=&s.game
-    hit:=rl.IsMouseButtonPressed(.LEFT) && rl.CheckCollisionPointRec(rl.GetMousePosition(),order_button(order_rect()))
+    hit:=frame_mouse_pressed(.LEFT) && rl.CheckCollisionPointRec(rl.GetMousePosition(),order_button(order_rect()))
     if !ui_accept() && !hit {return}
     offer:=order_offer(g)
     if offer.status!=.Ready || !order_at_market(g) {s.order_armed=false;return}

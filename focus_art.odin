@@ -120,8 +120,8 @@ focus_art_buttons :: proc(r:rl.Rectangle,contrast:bool) {
 }
 
 focus_art_preview :: proc(s:^Session,r:rl.Rectangle,t:Target,ink:rl.Color) {
-    if s.game.vi_ui && s.game.area==.Town {
-        label:=focus_town_preview_vi(&s.game,t)
+    if s.game.vi_ui {
+        label:=focus_town_preview_vi(&s.game,t) if s.game.area==.Town else focus_farm_preview_vi(&s.game,t)
         if label=="" {return}
         size:=map_vi_size(label,i32(r.width)-34,14)
         vi_draw(label,i32(r.x+(r.width-f32(vi_width(label,size)))*0.5),i32(r.y)+24,size,ink)

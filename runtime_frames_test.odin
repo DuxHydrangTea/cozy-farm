@@ -17,6 +17,7 @@ test_runtime_frames :: proc(o:Options) {
     defer rl.CloseWindow()
     test_runtime_modal_timers()
     test_runtime_persistence_edges()
+    test_runtime_replacement_atomic()
     test_runtime_capture_latch()
     test_runtime_studio_phase()
     test_runtime_hidden_poll()

@@ -43,7 +43,7 @@ options_activate :: proc(s:^Session,i:int) {
 preferences_rect :: proc()->rl.Rectangle {return {f32(rl.GetScreenWidth()-716)/2,f32(rl.GetScreenHeight()-510)/2,716,510}}
 options_row :: proc(r:rl.Rectangle,i:int)->rl.Rectangle {return {r.x+24,r.y+93+42*f32(i),r.width-48,37}}
 options_update :: proc(s:^Session) {
-    if rl.IsMouseButtonPressed(.LEFT) {
+    if frame_mouse_pressed(.LEFT) {
         p:=rl.GetMousePosition();r:=preferences_rect()
         if rl.CheckCollisionPointRec(p,read_panel_close_rect(r)) {options_close(s);return}
         for i in 0..<OPTIONS_COUNT {
@@ -116,11 +116,14 @@ options_draw :: proc(s:^Session) {
     locale_ui_text(vi,"Arrows / D-pad / Home-End: select   Enter / A: apply   F4 / Esc / B: back",
         "Mũi tên / Home-End: chọn   Enter / A: dùng   F4 / Esc / B: quay lại",x+24,y+462,14,text)
 }
+COMPOST_CONTROLS_VI :: "Chọn hàng; nhấp Ủ hoặc Enter/A. Shift/RT: tối đa 5. K/Esc/B: đóng."
+
 near_compost :: proc(g:^Game)->bool {
     return g.area==.Farm && distance_sq(g.player,PROCESS_POS)<=85*85
 }
 compost_window :: proc()->rl.Rectangle {return {f32(rl.GetScreenWidth()-710)/2,f32(rl.GetScreenHeight()-400)/2,710,400}}
 compost_panel_row :: proc(r:rl.Rectangle,i:int)->rl.Rectangle {return {r.x+24,r.y+103+98*f32(i),r.width-48,85}}
+compost_make_button :: proc(row:rl.Rectangle)->rl.Rectangle {return {row.x+540,row.y+52,105,24}}
 compost_order_count :: proc(s:^Session,i:int)->int {
     count:=1
     if bulk_held() {count=clamp(compost_quote(&s.game,Compost_Blend(i)).max_batches,1,5)}
@@ -131,15 +134,23 @@ compost_panel_action :: proc(s:^Session,i:int) {
     _=compost_make(&s.game,Compost_Blend(i),compost_order_count(s,i))
 }
 compost_panel_update :: proc(s:^Session) {
-    s.compost_index=(clamp(s.compost_index,0,1)+int(ui_down())-int(ui_up())+2)%2
-    if rl.IsMouseButtonPressed(.LEFT) {
+    down,up:=ui_down(),ui_up()
+    if down || up {
+        s.compost_index=(clamp(s.compost_index,0,1)+int(down)-int(up)+2)%2
+        return
+    }
+    if frame_mouse_pressed(.LEFT) {
         p:=rl.GetMousePosition();r:=compost_window()
         for i in 0..<2 {
-            if rl.CheckCollisionPointRec(p,compost_panel_row(r,i)) {s.compost_index=i;compost_panel_action(s,i);return}
+            row:=compost_panel_row(r,i)
+            if !rl.CheckCollisionPointRec(p,row) {continue}
+            s.compost_index=i
+            if rl.CheckCollisionPointRec(p,compost_make_button(row)) {compost_panel_action(s,i)}
+            return
         }
         return
     }
-    if ui_accept() {compost_panel_action(s,s.compost_index)}
+    if ui_accept() {compost_panel_action(s,clamp(s.compost_index,0,1))}
 }
 compost_panel_render_row :: proc(s:^Session,r:rl.Rectangle,i:int) {
     blend:=Compost_Blend(i)
@@ -152,7 +163,7 @@ compost_panel_render_row :: proc(s:^Session,r:rl.Rectangle,i:int) {
     vi:=s.game.vi_ui
     title:="Phân ủ ruộng" if blend==.Field_Mulch else "Phân ủ vườn"
     locale_ui_text(vi,rule.title,title,x+14,y+8,19,ink)
-    locale_ui_text(vi,fmt.ctprintf("%d batches  |  Max %d  |  +%d fertilizer",count,quote.max_batches,quote.fertilizer_out),
+    locale_ui_text(vi,fmt.ctprintf("%d batch%s  |  Max %d  |  +%d fertilizer",count,"" if count==1 else "es",quote.max_batches,quote.fertilizer_out),
         fmt.tprintf("%d mẻ  |  Tối đa %d  |  +%d phân bón",count,quote.max_batches,quote.fertilizer_out),x+313,y+11,14,ink)
     for ingredient,j in rule.materials {
         label,local:=item_name(ingredient.item),chest_vi_item(ingredient.item)
@@ -169,14 +180,23 @@ compost_panel_render_row :: proc(s:^Session,r:rl.Rectangle,i:int) {
                 fmt.tprintf("%s: có đủ %d",local,need),x+14,py,14,ink)
         }
     }
+    en,vn:=compost_market_copy(quote)
+    locale_ui_text(vi,fmt.ctprintf("%s",en),vn,x+313,y+32,13,ink)
     if quote.room_required>0 {
         locale_ui_text(vi,fmt.ctprintf("Free %d fertilizer space",quote.room_required),
-            fmt.tprintf("Chừa %d chỗ đựng phân",quote.room_required),x+365,y+44,15,ink)
+            fmt.tprintf("Chừa %d chỗ đựng phân",quote.room_required),x+313,y+57,14,ink)
     } else if quote.status==.OK {
-        locale_ui_text(vi,"Ready","Có thể ủ",x+365,y+44,15,ink)
+        locale_ui_text(vi,"Ready","Có thể ủ",x+313,y+57,14,ink)
     } else {
-        locale_ui_text(vi,"Not ready","Chưa thể ủ",x+365,y+44,15,ink)
+        locale_ui_text(vi,"Not ready","Chưa thể ủ",x+313,y+57,14,ink)
     }
+    button:=compost_make_button(r)
+    ready:=quote.status==.OK
+    fill:=BAG_CREAM if chosen else BAG_DEEP
+    label:=BAG_DEEP if chosen else BAG_CREAM
+    if !ready {fill=rl.Fade(ink,0.22);label=ink}
+    rl.DrawRectangleRounded(button,0.32,6,fill)
+    locale_ui_text(vi,"Make","Ủ",i32(button.x)+31,i32(button.y)+(1 if vi else 5),14,label)
 }
 compost_panel_draw :: proc(s:^Session) {
     r:=compost_window();x,y:=i32(r.x),i32(r.y)
@@ -191,8 +211,10 @@ compost_panel_draw :: proc(s:^Session) {
         fmt.tprintf("Phân bón trong túi: %d",s.game.inv[.Fertilizer]),x+24,y+305,16,BAG_INK)
     feedback:=compost_panel_feedback(&s.game)
     if len(feedback)>0 {locale_ui_text(vi,fmt.ctprintf("%s",feedback),feedback,x+24,y+328,14,BAG_DEEP)}
-    locale_ui_text(vi,"Shift / RT: up to five  /  Enter/A: make  /  K or Esc/B: close",
-        "Shift / RT: tối đa 5 mẻ  /  Enter/A: ủ  /  K hoặc Esc/B: đóng",x+24,y+355,15,BAG_INK)
+    locale_ui_text(vi,"Gross Market values for comparison, not a payout.",
+        "Giá chợ chỉ để so sánh, không nhận xu.",x+24,y+350,13,BAG_DEEP)
+    locale_ui_text(vi,"Pick a row; click Make or press Enter/A. Shift/RT: max 5. K or Esc/B: close.",
+        COMPOST_CONTROLS_VI,x+24,y+372,14,BAG_INK)
 }
 capture_comfort_panels :: proc(o:Options) {
     init_screen(o,true)
@@ -245,6 +267,7 @@ test_comfort_panels :: proc(o:Options) {
     test_require(edge_safe && undo && home && !s.settings_saved && s.game.demo_mode &&
         profile_entry_status(SETTINGS_FILE,false)==.Missing,
         "explicit options save cannot write in demo; Home/End select only and Undo restores the opening snapshot")
+    test_compost_input_safety()
     fmt.println("QA_TEST_PASS")
 }
 

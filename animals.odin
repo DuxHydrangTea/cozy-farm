@@ -66,22 +66,29 @@ animal_ration_pending :: proc(a: Animal) -> bool {
 
 update_animals :: proc(g: ^Game, dt: f32) {
     daylight := grow_daylight_dt(g, dt)
-    if daylight <= 0 do return
-    for &a in g.animals {
-        if a.kind == .None || a.progress >= 1 do continue
-        if a.feed <= 0 {
+    if daylight>0 {advance_rations(g,f64(daylight))}
+}
+
+advance_rations :: proc(g:^Game,daylight:f64) {
+    for &a,i in g.animals {
+        track:=&g.timing.rations[i]
+        if a.kind==.None || a.progress>=1 {track^={};continue}
+        if a.feed<=0 {
+            track^={}
             // Recover the fully paid but just-shy-of-ready state from older saves.
-            if animal_paid_residue(a) do a.progress = 1
+            if animal_paid_residue(a) {a.progress=1}
             continue
         }
-        // Keep ONE elapsed timer. Independent progress and feed accumulation via f32
-        // can disagree by several frames, stranding a completely consumed ration.
-        a.feed = max(0, a.feed - daylight)
-        a.progress = max(a.progress, 1 - a.feed / beast_feed_seconds(a.kind))
-        if a.feed <= 0 || a.progress >= 1 {
-            a.progress = 1
-            a.feed = 0
-        }
+        if track.kind!=a.kind || track.progress!=a.progress {track^={kind=a.kind}}
+        feed:=max(0,timing_exact(&track.sample,a.feed)-daylight)
+        a.feed=timing_publish(&track.sample,feed)
+        // The ration is the sole progress clock. Keep legacy paid progress as the floor.
+        a.progress=max(a.progress,f32(1-feed/f64(beast_feed_seconds(a.kind))))
+        if a.feed<=0 || a.progress>=1 {
+            a.progress=1
+            a.feed=0
+            track^={}
+        } else {track.progress=a.progress}
     }
 }
 
@@ -102,12 +109,8 @@ collect_animal :: proc(g: ^Game, a: ^Animal) {
     tell(g, "Collected one product and one fertilizer.")
 }
 
-feed_crop :: proc(item: Item) -> bool {
-    if item == .None do return false
-    for crop in Crop {
-        if crop_produce(crop) == item do return true
-    }
-    return false
+feed_crop :: proc(item:Item)->bool {
+    return produce_crop(item)!=.None
 }
 
 animal_food_choices :: proc(beast: Beast, choice: Item) -> [6]Item {
@@ -262,52 +265,17 @@ farm_animals :: proc(g: ^Game, beast: Beast, choice := Item.None, batch := false
     }
 }
 
-pen_batch_preview :: proc(g: ^Game, beast: Beast, choice: Item) -> cstring {
-    plan := pen_batch_plan(g,beast,choice)
-    if plan.count < 2 do return nil
-    if plan.action == .Collect {
-        if !plan.enough do return "Batch collection needs more bag space"
-        return rl.TextFormat("Shift+E  Collect from %d animals", c.int(plan.count))
-    }
-    if !plan.enough do return rl.TextFormat("Batch needs %d suitable crops", c.int(plan.count))
-    return rl.TextFormat("Shift+E  Feed %d animals", c.int(plan.count))
+pen_batch_preview :: proc(g:^Game,beast:Beast,choice:Item)->cstring {
+    if g==nil || !care_beast_valid(beast) || g.level<beast_unlock(beast) {return nil}
+    return pen_batch_hint_copy(g,beast,choice,pen_batch_plan(g,beast,choice))
 }
 
-farm_pen_hint :: proc(g: ^Game, beast: Beast, choice := Item.None, batch := false) -> cstring {
-    if beast == .None || g.level < beast_unlock(beast) do return "Enclosure locked"
+farm_pen_hint :: proc(g:^Game,beast:Beast,choice:=Item.None,batch:=false)->cstring {
     if batch {
-        preview := pen_batch_preview(g,beast,choice)
-        if preview != nil do return preview
+        preview:=pen_batch_preview(g,beast,choice)
+        if preview!=nil {return preview}
     }
-    ready, hungry, busy := animal_activity(g, beast)
-    if ready != nil {
-        product_full:=g.inv[beast_product(beast)]>=INV_LIMIT
-        fertilizer_full:=g.inv[.Fertilizer]>=INV_LIMIT
-        if product_full && fertilizer_full {return "Make room for produce and fertilizer"}
-        if product_full {return "Make room for farm produce"}
-        if fertilizer_full {return "Make fertilizer room in the bag"}
-        return "E  Collect produce and fertilizer"
-    }
-    if hungry != nil {
-        food := animal_food(g, beast, choice)
-        if food != .None do return rl.TextFormat("E Feed one animal: %s", item_name(food))
-    }
-    if busy {
-        work: f32 = 1e6
-        for a in g.animals {
-            if a.kind == beast && a.feed > 0 {
-                work = min(work, a.feed)
-            }
-        }
-        n, dawn := grow_forecast(g, work)
-        if n<0 {return "Not enough daylight left for produce"}
-        return rl.TextFormat("Produce ready %ds after dawn", n) if dawn else rl.TextFormat("Produce ready in %ds", n)
-    }
-    if hungry != nil {
-        if feed_crop(choice) do return "Selected feed unavailable or unsuitable"
-        return animal_alternate_hint(beast)
-    }
-    return "Empty: buy animals in town"
+    return farm_pen_hud_prompt(farm_pen_prompt(g,beast,choice))
 }
 
 animal_shelter_amount :: proc(g: ^Game) -> f32 {

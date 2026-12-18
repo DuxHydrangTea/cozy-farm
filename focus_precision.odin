@@ -84,9 +84,29 @@ capture_focus_precision :: proc(o:Options) {
     focus_select(&s,1);focus_select(&s,1)
     qa_render_panel(&s,"qa-focus-precision-single.png")
     focus_cancel(&s)
-    qa_render_panel(&s,"qa-focus-precision-off.png")
+    // Hidden-window polling may restore the host's real pointer between
+    // frames at some viewport sizes. Reapply the synthetic hover before each
+    // draw so the ordinary pointer marker, not the keyboard fallback, is tested.
+    for _ in 0..<12 {
+        if rl.WindowShouldClose() {return}
+        rl.PlayAutomationEvent({type=QA_MOUSE_POS,params={i32(p.x),i32(p.y),0,0}})
+        draw_frame(&s)
+    }
+    qa_write_png("qa-focus-precision-off.png")
     s.game.clock=DUSK-10;s.game.player=plot_pos(0)
     s.game.plots[0]={crop=.Wheat,growth=0.3};s.game.inv[.Fertilizer]=1;s.game.tool_pin=.Fertilizer
     focus_select(&s,1)
     qa_render_panel(&s,"qa-focus-fertilizer-eta.png")
+    s.game.vi_ui=true
+    s.game.clock=DUSK-50
+    qa_render_panel(&s,"qa-focus-fertilizer-today-vi.png")
+    s.game.inv[.Fertilizer]=0
+    qa_render_panel(&s,"qa-focus-fertilizer-unavailable-vi.png")
+    focus_cancel(&s)
+    s.game.player=pen_pos(.Duck)
+    s.game.level=1;s.game.animals[0]={kind=.Duck,progress=0.9999}
+    s.game.tool_pin=.None;s.game.clock=DUSK
+    s.camera=fit_camera(s.game.player,s.game.player,1)
+    focus_select(&s,1)
+    qa_render_panel(&s,"qa-focus-residue-vi.png")
 }

@@ -307,6 +307,7 @@ test_town_errand_ui :: proc(o:Options) {
     fmt.printf("NOTE town route matrix: %d jobs, %.3f ms total, %.3f ms largest single solve\n",
         jobs,(rl.GetTime()-measure)*1000,max_ms)
     test_town_errand_native_modes(&g)
+    test_town_errand_inputs(&g)
     fmt.println("QA_TEST_PASS")
 }
 
@@ -369,6 +370,73 @@ test_town_errand_native_modes :: proc(base:^Game) {
         "Native Apply explicitly shortens the real route without moving visited ordinals, pin or player")
 }
 
+town_errand_input_sample :: proc(s:^Session,buttons:..rl.GamepadButton) {
+    pad_frame={connected=true}
+    for b in buttons {pad_frame.pressed[b]=true;pad_frame.down[b]=true}
+    qa_tick(s,0.017)
+    pad_frame={connected=true}
+    qa_tick(s,0.017)
+}
+
+test_town_errand_inputs :: proc(base:^Game) {
+    g:=base^;g.panel=.Town_Errand
+    s:=Session{game=g,camera=fit_camera(g.player,g.player,1)}
+    pad_mock,pad_enabled=true,true
+    d:=&s.town_errand
+    town_errand_toggle_stop(d,.Market)
+    town_errand_toggle_stop(d,.Seeds)
+    keep:=d.order
+    town_errand_input_sample(&s,.LEFT_FACE_DOWN,.RIGHT_FACE_DOWN)
+    test_require(d.focus==.Animals && d.count==2 && d.order==keep,
+        "Down plus A only focuses a new errand and cannot toggle the unseen counter")
+    town_errand_input_sample(&s,.RIGHT_FACE_DOWN)
+    test_require(d.count==3 && town_errand_index(d,.Animals)>=0,"A on its own frame toggles the visibly focused stop")
+    town_errand_input_sample(&s,.RIGHT_FACE_DOWN)
+    d.focus=.Tools
+    town_errand_input_sample(&s,.LEFT_FACE_DOWN,.LEFT_FACE_RIGHT)
+    test_require(d.focus==.Market && d.count==2 && d.order==keep,
+        "A diagonal navigation sample cannot reorder the newly focused Market stop")
+    town_errand_input_sample(&s,.LEFT_FACE_RIGHT)
+    test_require(d.order[0]==.Seeds && d.order[1]==.Market,"Explicit Right still reorders the focused stop")
+    d.focus=.Tools
+    town_errand_input_sample(&s,.LEFT_FACE_DOWN,.LEFT_TRIGGER_1,.RIGHT_FACE_DOWN)
+    test_require(d.focus==.Market && !d.done[.Market],
+        "Down plus LB+A consumes navigation without marking an unseen visit")
+    town_errand_input_sample(&s,.LEFT_TRIGGER_1,.RIGHT_FACE_DOWN)
+    test_require(d.done[.Market] && s.game==g,
+        "Standalone LB+A marks the displayed visit without changing the game")
+    town_errand_input_sample(&s,.RIGHT_TRIGGER_2)
+    clear:=d.count==0 && d.undo.valid && town_errand_tool_copy(d,3,true,false)=="Undo clear / RT"
+    town_errand_input_sample(&s,.RIGHT_TRIGGER_2)
+    test_require(clear && d.count==2 && d.done[.Market] && !d.undo.valid && s.game==g,
+        "RT still clears and restores the scratch route including marked visits")
+
+    // Measure every combination against the loaded pixel font and real button rails.
+    ok:=true
+    modes:=[2]bool{false,true}
+    for via_pad in modes {
+        for via_vi in modes {
+            for back in Town_Errand_Return {
+                for active in modes {
+                    fixture:=Town_Errand{back=back,sprint=active,shortest=active}
+                    fixture.undo.valid=active
+                    for tool in 0..<4 {
+                        label:=town_errand_tool_copy(&fixture,tool,via_pad,via_vi)
+                        room:=i32(town_errand_tool(town_errand_rect(),tool).width)-15
+                        fit:=rl.MeasureText(fmt.ctprintf("%s",label),12) if !via_vi else vi_width(label,12)
+                        if fit>room || (via_vi && !vi_supported(label)) {fmt.println("Town button rail:",label,fit,room);ok=false}
+                    }
+                    footer:=town_errand_footer_copy(via_pad,via_vi)
+                    ok=ok && (rl.MeasureText(fmt.ctprintf("%s",footer),12)<=865 if !via_vi else vi_supported(footer) && vi_width(footer,12)<=865)
+                }
+            }
+        }
+    }
+    test_require(ok && town_errand_tool_copy(&Town_Errand{back=.Farm},1,true,false)=="To farm / X" &&
+        town_errand_tool_copy(&Town_Errand{back=.Farm},1,false,true)=="Về trại / R",
+        "Actual keyboard/controller toolbar and footer labels fit both locales and show only their device binding")
+}
+
 capture_town_errand :: proc(o:Options) {
     init_screen(o,true)
     defer rl.CloseWindow()
@@ -391,9 +459,20 @@ capture_town_errand :: proc(o:Options) {
     _=town_errand_mark(&s.town_errand,.Tools)
     _=town_errand_fill_for_test(&s.game,&s.town_errand)
     qa_render_panel(&s,"qa-errand-town-vi.png")
+    old_mock,old_enabled,old_frame,old_hint:=pad_mock,pad_enabled,pad_frame,pad_last_hint
+    defer {pad_mock,pad_enabled,pad_frame,pad_last_hint=old_mock,old_enabled,old_frame,old_hint}
+    pad_mock,pad_enabled,pad_last_hint=true,true,true
+    pad_frame={connected=true}
+    qa_render_panel(&s,"qa-errand-controller-vi.png")
+    s.game.vi_ui=false;s.game.high_contrast=false
+    qa_render_panel(&s,"qa-errand-controller-en.png")
+    s.game.vi_ui=true;s.game.high_contrast=true;pad_last_hint=false
     town_errand_clear_stops(&s.town_errand)
     _=town_errand_fill_for_test(&s.game,&s.town_errand)
     qa_render_panel(&s,"qa-errand-home-vi.png")
+    pad_last_hint=true
+    qa_render_panel(&s,"qa-errand-controller-undo-vi.png")
+    pad_last_hint=false
 
     s.game.clock=DAY_LENGTH;s.game.inv[.Wheat]=6;s.game.coins=TRADE_COIN_LIMIT-sell_price(&s.game,.Wheat)
     town_errand_toggle_stop(&s.town_errand,.Market)

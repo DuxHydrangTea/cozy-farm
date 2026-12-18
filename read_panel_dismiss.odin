@@ -44,13 +44,13 @@ read_panel_dismiss_at :: proc(s:^Session,pressed:bool,at:rl.Vector2,w,h:i32)->bo
         market_outlook_close(s)
         return true
     }
-    if s.game.panel==.Save_Health {s.save_review_open=false}
+    if s.game.panel==.Save_Health {save_health_close(s);return true}
     s.game.panel=.None
     return true
 }
 
 read_panel_dismiss_handle :: proc(s:^Session)->bool {
-    if s.fade>0 || !rl.IsMouseButtonPressed(.LEFT) {return false}
+    if s.fade>0 || !frame_mouse_pressed(.LEFT) {return false}
     return read_panel_dismiss_at(s,true,rl.GetMousePosition(),rl.GetScreenWidth(),rl.GetScreenHeight())
 }
 

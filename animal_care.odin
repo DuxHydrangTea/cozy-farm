@@ -22,16 +22,10 @@ care_summary :: proc(g: ^Game, b: Beast) -> (s: Care_Summary) {
             s.ready += 1
             continue
         }
-        work := a.feed
-        if work<=0 {
-            // Match update_animals: only a previously paid rounding residue
-            // settles without food, on the first positive daylight step.
-            if animal_paid_residue(a) {
-                work=0
-            } else {
-                s.hungry += 1
-                continue
-            }
+        work:=animal_pending_work(a)
+        if work<0 {
+            s.hungry+=1
+            continue
         }
         s.working += 1
         if s.next_ready_work<0 || work<s.next_ready_work do s.next_ready_work=work

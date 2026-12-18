@@ -16,7 +16,7 @@ field_draft_adjust_rect :: proc(row:rl.Rectangle,op:int)->rl.Rectangle {
 field_draft_calendar_entry :: proc(s:^Session)->bool {
     if s.game.panel!=.Calendar {return false}
     if !rl.IsKeyPressed(.TAB) && !pad_press(.RIGHT_TRIGGER_1) &&
-        !(rl.IsMouseButtonPressed(.LEFT) && rl.CheckCollisionPointRec(rl.GetMousePosition(),field_draft_chip(calendar_window()))) {return false}
+        !(frame_mouse_pressed(.LEFT) && rl.CheckCollisionPointRec(rl.GetMousePosition(),field_draft_chip(calendar_window()))) {return false}
     s.field_draft={focus=Crop(clamp(s.calendar_index+1,int(Crop.Wheat),int(Crop.Moon_Plum)))}
     s.game.panel=.Field_Draft
     return true
@@ -42,7 +42,7 @@ field_draft_input :: proc(s:^Session) {
     d:=&s.field_draft
     r:=field_draft_rect()
     at:=rl.GetMousePosition()
-    click:=rl.IsMouseButtonPressed(.LEFT)
+    click:=frame_mouse_pressed(.LEFT)
     if ui_back() || rl.IsKeyPressed(.TAB) || rl.IsKeyPressed(.C) || pad_press(.RIGHT_TRIGGER_1) ||
         (click && rl.CheckCollisionPointRec(at,field_draft_close_button(r))) {
         d^={}

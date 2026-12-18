@@ -9,7 +9,7 @@ vi_guide_update :: proc(s:^Session) {
     chapter:=int(ui_right())-int(ui_left())
     if chapter!=0 {vi_guide_set_tab(s,(clamp(s.vi_page,0,2)+chapter+3)%3);return}
     r,p:=vi_guide_rect(),rl.GetMousePosition()
-    if rl.IsMouseButtonPressed(.LEFT) {
+    if frame_mouse_pressed(.LEFT) {
         if rl.CheckCollisionPointRec(p,vi_guide_scale_rect(r)) {vi_guide_scale_toggle(s);return}
         for i in 0..<3 {
             if rl.CheckCollisionPointRec(p,vi_guide_tab(r,i)) {vi_guide_set_tab(s,i);return}

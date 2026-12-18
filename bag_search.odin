@@ -81,7 +81,7 @@ bag_search_update :: proc(s:^Session) {
     if rl.IsKeyPressed(.END) {s.bag_search_index=last;navigation=true}
     if rl.IsKeyPressed(.PAGE_UP) {s.bag_search_index=max(0,s.bag_search_index-7);navigation=true}
     if rl.IsKeyPressed(.PAGE_DOWN) {s.bag_search_index=min(last,s.bag_search_index+7);navigation=true}
-    if rl.IsMouseButtonPressed(.LEFT) {
+    if frame_mouse_pressed(.LEFT) {
         r:=bag_search_rect();p:=rl.GetMousePosition()
         if rl.CheckCollisionPointRec(p,bag_search_back_rect(r)) {bag_search_close(s);return}
         if rl.CheckCollisionPointRec(p,bag_search_clear_rect(r)) {bag_search_reset_query(s);return}

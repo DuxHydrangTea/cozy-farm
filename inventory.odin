@@ -82,7 +82,7 @@ inventory_update :: proc(s:^Session) {
     mouse_wheel:=rl.GetMouseWheelMove()
     if mouse_wheel>0 {n=max(1,n-BAG_ROWS_PER_PAGE);navigation=true}
     if mouse_wheel<0 {n=min(len(g.inv)-1,n+BAG_ROWS_PER_PAGE);navigation=true}
-    if rl.IsMouseButtonPressed(.LEFT) {
+    if frame_mouse_pressed(.LEFT) {
         panel:=bag_rect();point:=rl.GetMousePosition()
         if rl.CheckCollisionPointRec(point,bag_close(panel)) {g.panel=.None;return}
         if rl.CheckCollisionPointRec(point,bag_reset_button(panel)) {bag_reset(s);return}
@@ -113,12 +113,16 @@ inventory_update :: proc(s:^Session) {
     }
 }
 item_use :: proc(item:Item) -> cstring {
-    switch item {
+    if crop:=seed_crop(item); crop!=.None {
+        rule:=CROP_RULES[crop]
+        if rule.season_required<0 {return "Seeds stall / plant in any season."}
+        seasons:=[4]string{"spring","summer","autumn","winter"}
+        season:=seasons[rule.season_required]
+        if rule.unlock_level<=0 {return fmt.ctprintf("Seeds stall / plant in %s.",season)}
+        return fmt.ctprintf("Seeds stall / plant in %s at farm level %d.",season,rule.unlock_level)
+    }
+    #partial switch item {
     case .None: return ""
-    case .Wheat_Seed: return "Seeds stall  /  plant in any season."
-    case .Berry_Seed: return "Seeds stall  /  plant in spring."
-    case .Melon_Seed: return "Seeds stall  /  plant in summer."
-    case .Pumpkin_Seed: return "Seeds stall  /  plant in autumn after the first upgrade."
     case .Wheat: return "Harvest  /  universal feed, bread and starter deliveries."
     case .Berry: return "Spring harvest  /  bee feed, orders and market."
     case .Melon: return "Summer harvest  /  duck feed, orders and market."
@@ -128,10 +132,7 @@ item_use :: proc(item:Item) -> cstring {
     case .Wool: return "Sheep fold  /  wool cake, deliveries and land upgrades."
     case .Duck_Egg: return "Duck pond  /  delivery, market and land upgrades."
     case .Honey: return "Apiary  /  wool cake, delivery and market."
-    case .Fertilizer: return "Collect with animal products  /  speed a growing crop."
-    case .Snow_Turnip_Seed: return "Rare seeds stall  /  winter, dairy-barn level."
-    case .Sunflower_Seed: return "Rare seeds stall  /  summer, sheepfold level."
-    case .Moon_Plum_Seed: return "Rare seeds stall  /  autumn, homestead level."
+    case .Fertilizer: return "Animal products or Workshop Compost / speed growing crops."
     case .Snow_Turnip: return "Winter rare crop  /  universal food or premium market sale."
     case .Sunflower: return "Summer rare crop  /  feeds hens, ducks and bees."
     case .Moon_Plum: return "Autumn rare crop  /  feeds sheep and bees."

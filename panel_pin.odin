@@ -56,9 +56,12 @@ panel_pin_current_rect :: proc(s:^Session)->rl.Rectangle {
 }
 panel_pin_handle :: proc(s:^Session)->bool {
     if panel_pin_route(s).pin==.None {return false}
-    clicked:=rl.IsMouseButtonPressed(.LEFT) &&
+    clicked:=frame_mouse_pressed(.LEFT) &&
         rl.CheckCollisionPointRec(rl.GetMousePosition(),panel_pin_rect(panel_pin_current_rect(s),panel_pin_reserve_close(s.game.panel)))
-    if !rl.IsKeyPressed(.P) && !clicked {return false}
+    if !rl.IsKeyPressed(.P) && !clicked && !pad_press(READ_PANEL_PAD_MOD) {return false}
+    // A pin is navigation only. In Courier this consumes the whole frame,
+    // including an overlapping A/click, and clears any prior delivery arm.
+    if s.game.panel==.Orders {s.order_armed=false}
     return panel_pin_apply(s)
 }
 panel_pin_draw :: proc(s:^Session,panel:rl.Rectangle) {
@@ -70,6 +73,7 @@ panel_pin_draw :: proc(s:^Session,panel:rl.Rectangle) {
     rl.DrawRectangleRounded(b,0.35,7,fill)
     panel_pin_mark(b.x+17,b.y+16,19,active,s.game.high_contrast)
     en,vi:=map_pin_action_caption(active)
+    if !active && pad_hint_ready() {en,vi="LT: Pin on Map","LT: Ghim"}
     locale_ui_text(s.game.vi_ui,en,vi,i32(b.x)+34,i32(b.y)+7,14,ink)
 }
 
@@ -106,6 +110,7 @@ test_panel_pins_ui :: proc(o:Options) {
         "Calendar pins most advanced existing crop of the selected type")
     test_require(s.game.inv==g.inv && s.game.plots==g.plots && s.game.coins==g.coins && !s.walk_line &&
         profile_entry_status(SAVE_FILE,false)==.Missing,"pinning never automatically walks, sells or saves")
+    test_read_panel_controller()
     fmt.println("QA_TEST_PASS")
 }
 
@@ -123,4 +128,13 @@ capture_panel_pins :: proc(o:Options) {
     s.game.panel=.Pantry
     _=panel_pin_apply(&s)
     qa_render_panel(&s,"qa-pin-pantry.png")
+    pad_enabled,pad_mock,pad_last_hint=true,true,true
+    pad_frame={connected=true}
+    s.game.guide={}
+    s.game.panel=.Calendar
+    qa_render_panel(&s,"qa-pin-calendar-controller.png")
+    s.game.panel=.Animal_Care;s.game.vi_ui=true;s.game.high_contrast=true
+    qa_render_panel(&s,"qa-pin-care-controller-vi.png")
+    s.game.panel=.Pantry
+    qa_render_panel(&s,"qa-pin-pantry-controller-vi.png")
 }

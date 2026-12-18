@@ -22,7 +22,7 @@ backup_recent :: proc(s:^Session,now:f64)->bool {
         (s.backup_review.wall_deadline==0 || (now>=0 && now<s.backup_review.wall_deadline))
 }
 
-backup_action :: proc(s:^Session) {
+backup_action :: proc(s:^Session) -> (restored:bool) {
     g:=&s.game
     if g.demo_mode {save_ui_tell(g,.Backup_Demo);return}
     probe:=check_profile_read(g)
@@ -34,7 +34,7 @@ backup_action :: proc(s:^Session) {
         status:=restore_backup(g,profile_save_path(g),expected,&stale)
         if stale {save_ui_tell(g,.Backup_Changed);return}
         switch status {
-        case .OK: fx_reset(s);g.save_token,_=read_progress_signature(profile_save_path(g));g.save_locked=!g.save_token.known;g.save_conflict_pending=false;g.last_protected_export={};g.panel=.None;g.npc_selected=-1;g.tool_pin=.None;g.guide={};if rl.IsWindowReady() {s.camera=fit_camera(g.player,g.player,1,s.overview)};save_ui_tell(g,.Backup_Restored)
+        case .OK: fx_reset(s);g.save_token,_=read_progress_signature(profile_save_path(g));g.save_locked=!g.save_token.known;g.save_conflict_pending=false;g.last_protected_export={};g.panel=.None;g.npc_selected=-1;g.tool_pin=.None;g.guide={};if rl.IsWindowReady() {s.camera=fit_camera(g.player,g.player,1,s.overview)};save_ui_tell(g,.Backup_Restored);return true
         case .Protected: save_ui_tell(g,.Backup_Primary_Protected)
         case .Unsupported_Version: save_ui_tell(g,.Backup_Newer)
         case .Invalid: save_ui_tell(g,.Backup_Invalid)
@@ -60,7 +60,7 @@ backup_action :: proc(s:^Session) {
         s.backup_until=s.elapsed+3.3
         save_ui_tell(g,.Backup_Confirm)
     } else {save_ui_tell(g,.Backup_None_Readable)}
-
+    return
 }
 
 

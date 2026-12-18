@@ -17,7 +17,7 @@ pantry_panel_update :: proc(s:^Session) {
     s.pantry_index=(clamp(s.pantry_index,0,count-1)+int(ui_down())-int(ui_up())+count)%count
     delta:=int(ui_right())-int(ui_left())
     if delta!=0 {pantry_change_count(s,delta*(5 if bulk_held() else 1))}
-    if !rl.IsMouseButtonPressed(.LEFT) {return}
+    if !frame_mouse_pressed(.LEFT) {return}
     cursor:=rl.GetMousePosition();r:=pantry_panel_rect()
     if rl.CheckCollisionPointRec(cursor,pantry_quantity_rect(r,-1)) {pantry_change_count(s,-1);return}
     if rl.CheckCollisionPointRec(cursor,pantry_quantity_rect(r,1)) {pantry_change_count(s,1);return}
@@ -71,6 +71,7 @@ pantry_panel_draw :: proc(s:^Session) {
     rl.DrawText("ARTISAN PANTRY",x+25,y+22,29,BAG_INK)
     panel_pin_draw(s,r)
     rl.DrawText("Plan ingredients here; make finished goods at the farm workshop.",x+25,y+61,17,BAG_INK)
+    pad:=pad_hint_ready()
     batches:=pantry_preview_count(s)
     selected:=clamp(s.pantry_index,0,len(TRADE_RECIPES)-1)
     plan:Pantry_Plan
@@ -84,7 +85,9 @@ pantry_panel_draw :: proc(s:^Session) {
         rl.DrawText(item_name(recipe.output),i32(row.x)+42,i32(row.y)+4,16,ink)
         rl.DrawText(fmt.ctprintf("Level %d",forecast.unlock_level),i32(row.x)+269,i32(row.y)+5,14,ink)
         rl.DrawText(pantry_status_label(forecast.status),i32(row.x)+390,i32(row.y)+4,15,ink)
-        trade_fit_text(pantry_batch_copy(forecast),row.x+568,row.y+5,204,14,ink)
+        binding:="RT+A" if pad else "Shift+Enter"
+        trade_fit_text(fmt.ctprintf("Total %d | %s %d",forecast.max_batches,binding,forecast.workshop_batch),
+            row.x+568,row.y+5,204,14,ink)
     }
     rl.DrawText("Ingredient check",x+27,y+259,18,BAG_DEEP)
     minus,plus:=pantry_quantity_rect(r,-1),pantry_quantity_rect(r,1)
@@ -95,7 +98,12 @@ pantry_panel_draw :: proc(s:^Session) {
     trade_fit_text(fmt.ctprintf("Plan %d",batches),f32(x+290),f32(y+261),86,14,BAG_INK)
     for m,i in plan.ingredients {pantry_draw_ingredient(x+28,y+296+37*i32(i),m)}
     rl.DrawText("Planning only. Totals use your bag. Forecasts show the next unit.",x+26,y+410,14,BAG_INK)
-    rl.DrawText("Up/Down: recipe | Left/Right: batches (Shift/RT: 5) | Click: select or +/- | J or Esc/B: close",x+26,y+443,14,BAG_INK)
+    field_draft_text(s.game.vi_ui,
+        "D-pad up/down: recipe | left/right: batches | RT + left/right: 5 | B: close" if pad else
+            "Up/down: recipe | left/right: batches | Shift + left/right: 5 | J/Esc: close",
+        "D-pad lên/xuống: món | trái/phải: số mẻ | RT + trái/phải: 5 | B: đóng" if pad else
+            "Lên/xuống: món | trái/phải: số mẻ | Shift + trái/phải: 5 | J/Esc: đóng",
+        f32(x+26),f32(y+443),r.width-52,14,BAG_INK)
 }
 capture_artisan_panels :: proc(o:Options) {
     init_screen(o,true)

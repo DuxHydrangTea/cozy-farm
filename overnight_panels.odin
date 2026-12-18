@@ -30,7 +30,7 @@ calendar_row_bounds :: proc(r:rl.Rectangle,i:int)->rl.Rectangle {
 calendar_update :: proc(s:^Session) {
     count:=int(Crop.Moon_Plum)
     s.calendar_index=(clamp(s.calendar_index,0,count-1)+int(ui_down())-int(ui_up())+count)%count
-    if rl.IsMouseButtonPressed(.LEFT) {
+    if frame_mouse_pressed(.LEFT) {
         r:=calendar_window()
         cursor:=rl.GetMousePosition()
         for i in 0..<count {
@@ -138,9 +138,13 @@ calendar_draw :: proc(s:^Session) {
     locale_ui_text(vi,calendar_detail(pick),calendar_detail_vi(pick),x+24,y+388,15,BAG_INK)
     plan:=calendar_plan_line(pick,vi)
     locale_ui_text(vi,fmt.ctprintf("%s",plan),plan,x+24,y+414,15,BAG_DEEP)
-    locale_ui_text(vi,"Up/Down or click: crop  |  Bag seeds only  |  C or Esc/B: close",
-        "Lên/xuống hoặc bấm: chọn cây  |  Chỉ gieo bằng hạt trong túi  |  C hoặc Esc/B: đóng",
-        x+24,y+448,14,BAG_INK)
+    if pad_hint_ready() {
+        locale_ui_text(vi,"D-pad up/down: crop | Bag seeds only | B: close",
+            "D-pad lên/xuống: chọn cây | Chỉ gieo bằng hạt trong túi | B: đóng",x+24,y+448,14,BAG_INK)
+    } else {
+        locale_ui_text(vi,"Up/down or click: crop | Bag seeds only | C/Esc: close",
+            "Lên/xuống hoặc bấm: chọn cây | Chỉ gieo bằng hạt trong túi | C/Esc: đóng",x+24,y+448,14,BAG_INK)
+    }
 }
 save_health_label :: proc(status:Save_Health_Status)->cstring {
     switch status {
@@ -157,6 +161,7 @@ save_health_label :: proc(status:Save_Health_Status)->cstring {
     return "Unknown"
 }
 show_save_health :: proc(s:^Session) {
+    s.save_health_from_profile=false
     s.game.panel=.Save_Health
     s.save_health_checked=false
     s.save_health={}
@@ -248,7 +253,8 @@ draw_save_health_vi :: proc(s: ^Session, x, y: i32, ink:rl.Color) {
         vi_draw(text.recovery, x+26, y+219, 18, ink)
     }
     vi_draw(SAVE_HEALTH_VI_COMPARE_NOTE, x+26, y+268, 16, ink)
-    vi_draw(SAVE_HEALTH_VI_KEYS, x+26, y+307, 16, ink)
+    _,vi:=save_health_back_copy(s)
+    vi_draw(vi, x+26, y+307, 16, ink)
 }
 
 save_health_vi_fits :: proc(text: string, size: i32) -> bool {
@@ -329,7 +335,8 @@ draw_save_health :: proc(s:^Session) {
         rl.DrawText(fmt.ctprintf("%s",save_health_recovery_reason(h,false)),x+26,y+219,18,colors.ink)
     }
     rl.DrawText("Nothing is changed by this panel.",x+26,y+268,16,colors.ink)
-    rl.DrawText("F12 or Esc/B: close",x+26,y+307,16,colors.ink)
+    en,_:=save_health_back_copy(s)
+    rl.DrawText(en,x+26,y+307,16,colors.ink)
 }
 capture_overnight_panels :: proc(o:Options) {
     init_screen(o,true)

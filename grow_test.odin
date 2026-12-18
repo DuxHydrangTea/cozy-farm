@@ -71,7 +71,9 @@ test_growth_round_two :: proc() {
     test_require(add_animal(&r,.Duck) && add_animal(&r,.Duck) && add_animal(&r,.Duck), "growth pen batch fixture")
     r.inv[.Wheat]=1
     r.inv[.Melon]=1
-    test_require(strings.contains(string(farm_pen_hint(&r,.Duck,.None,true)), "needs 3 suitable crops"), "growth feed preview shows unavailable batch")
+    feed_hint:=string(farm_pen_hint(&r,.Duck,.None,true))
+    test_require(strings.contains(feed_hint,"2/3 crops") && strings.contains(feed_hint,"Short 1"),
+        "growth feed preview reports exact mixed-stock batch shortage")
     farm_animals(&r,.Duck,.None,true)
     test_require(r.inv[.Wheat]==1 && r.inv[.Melon]==1 && r.animals[0].feed==0, "growth short mixed feed batch has no partial mutations")
     r.inv[.Berry]=1

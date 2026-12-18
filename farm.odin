@@ -18,16 +18,17 @@ Crop_Rule :: struct {
     seconds: f32,
     season_required: int, // -1 is the year-round staple.
     unlock_level: int,
+    base_seed_price: int,
 }
 @(rodata) CROP_RULES := [Crop]Crop_Rule{
     .None        = {},
-    .Wheat       = {.Wheat_Seed,       .Wheat,       84, -1, 0},
-    .Berry       = {.Berry_Seed,       .Berry,      102,  0, 0},
-    .Melon       = {.Melon_Seed,       .Melon,      114,  1, 0},
-    .Pumpkin     = {.Pumpkin_Seed,     .Pumpkin,    110,  2, 1},
-    .Snow_Turnip = {.Snow_Turnip_Seed, .Snow_Turnip, 96,  3, 2},
-    .Sunflower   = {.Sunflower_Seed,   .Sunflower,  112,  1, 3},
-    .Moon_Plum   = {.Moon_Plum_Seed,   .Moon_Plum,  118,  2, 4},
+    .Wheat       = {.Wheat_Seed,       .Wheat,       84, -1, 0,  5},
+    .Berry       = {.Berry_Seed,       .Berry,      102,  0, 0,  9},
+    .Melon       = {.Melon_Seed,       .Melon,      114,  1, 0, 12},
+    .Pumpkin     = {.Pumpkin_Seed,     .Pumpkin,    110,  2, 1, 15},
+    .Snow_Turnip = {.Snow_Turnip_Seed, .Snow_Turnip, 96,  3, 2, 19},
+    .Sunflower   = {.Sunflower_Seed,   .Sunflower,  112,  1, 3, 28},
+    .Moon_Plum   = {.Moon_Plum_Seed,   .Moon_Plum,  118,  2, 4, 34},
 }
 FERTILIZED_RATE :: 1.45
 TOOL_LEVEL_RATE :: 0.04
@@ -37,16 +38,19 @@ crop_seed :: proc(crop: Crop) -> Item {
 }
 
 seed_crop :: proc(item: Item) -> Crop {
-    #partial switch item {
-    case .Wheat_Seed: return .Wheat
-    case .Berry_Seed: return .Berry
-    case .Melon_Seed: return .Melon
-    case .Pumpkin_Seed: return .Pumpkin
-    case .Snow_Turnip_Seed: return .Snow_Turnip
-    case .Sunflower_Seed: return .Sunflower
-    case .Moon_Plum_Seed: return .Moon_Plum
-    case: return .None
+    if item<=.None || int(item)>=len(ITEM_NAMES) {return .None}
+    for rule,crop in CROP_RULES {
+        if rule.seed==item {return crop}
     }
+    return .None
+}
+
+produce_crop :: proc(item:Item)->Crop {
+    if item<=.None || int(item)>=len(ITEM_NAMES) {return .None}
+    for rule,crop in CROP_RULES {
+        if rule.produce==item {return crop}
+    }
+    return .None
 }
 
 crop_produce :: proc(crop: Crop) -> Item {
@@ -92,13 +96,18 @@ grow_daylight_dt :: proc(g: ^Game, dt: f32) -> f32 {
 
 update_farm :: proc(g: ^Game, dt: f32) {
     daylight := grow_daylight_dt(g, dt)
-    if daylight <= 0 do return
+    if daylight>0 {advance_plots(g,f64(daylight))}
+}
+
+advance_plots :: proc(g:^Game,daylight:f64) {
     for i in 0..<plot_capacity(g.level) {
-        p := &g.plots[i]
-        if p.crop == .None || p.growth >= 1 do continue
-        p.growth = min(1, p.growth + daylight * grow_rate(g, p^) / CROP_RULES[p.crop].seconds)
-        // Snap rounding noise close to maturity, including reproducible exact-duration steps.
-        if p.growth > 0.99999 do p.growth = 1
+        p:=&g.plots[i]
+        track:=&g.timing.plots[i]
+        if p.crop==.None || p.growth>=1 {track^={};continue}
+        if track.crop!=p.crop {track^={crop=p.crop}}
+        growth:=timing_exact(&track.sample,p.growth)
+        growth=min(1,growth+daylight*f64(grow_rate(g,p^))/f64(CROP_RULES[p.crop].seconds))
+        p.growth=timing_publish(&track.sample,growth)
     }
 }
 
@@ -243,8 +252,12 @@ plant_plot :: proc(g: ^Game, p: ^Plot, item: Item) {
     tell(g, "Seed planted.")
 }
 
-farm_cannot_buy_wheat_seed :: proc(g: ^Game) -> bool {
-    needed := seed_price(.Wheat_Seed) - g.coins
+farm_cannot_buy_wheat_seed :: proc(g:^Game)->bool {
+    return farm_seed_purse_short(g,g.coins)
+}
+
+farm_seed_purse_short :: proc(g: ^Game,funds:int) -> bool {
+    needed := seed_price(.Wheat_Seed) - funds
     if needed <= 0 do return false
     // If ordinary market proceeds can pay for Wheat, there is still a normal path.
     for n, item in g.inv {
@@ -323,41 +336,12 @@ farm_batch_preview :: proc(g: ^Game, index: int, item: Item) -> cstring {
 }
 
 farm_plot_hint :: proc(g: ^Game, index: int, item: Item, batch := false, pad_hint := false) -> cstring {
-    if index < 0 || index >= plot_capacity(g.level) do return "Locked plot"
+    if g==nil || index<0 || index>=plot_capacity(g.level) {return "Locked plot"}
     if batch {
-        preview := farm_batch_preview(g,index,item)
-        if preview != nil do return preview
+        preview:=farm_batch_preview(g,index,item)
+        if preview!=nil {return preview}
     }
-    p := g.plots[index]
-    if p.growth>=1 {
-        if g.inv[crop_produce(p.crop)]>=INV_LIMIT do return "Bag full. Harvest will wait."
-        return "E  Harvest"
-    }
-    if p.crop != .None {
-        n, dawn := grow_forecast(g, crop_work_left(g, p))
-        if item == .Fertilizer && !p.fertilized && has(g, item, 1) {
-            if g.day==LAST_PLAYABLE_DAY {
-                p.fertilized=true
-                seconds,_:=grow_forecast(g,crop_work_left(g,p))
-                if seconds>=0 {return rl.TextFormat("E Fertilize | ready in %ds",seconds)}
-                return "Not enough daylight, even with fertilizer"
-            }
-            return rl.TextFormat("E Fertilize | ready %ds after dawn", n) if dawn else rl.TextFormat("E Fertilize | ready in %ds", n)
-        }
-        if n<0 {return "Not enough daylight left to ripen"}
-        return rl.TextFormat("Crop ready %ds after dawn", n) if dawn else rl.TextFormat("Crop ready in %ds", n)
-    }
-    crop := seed_crop(item)
-    if crop == .None || !can_plant_crop(crop, g.day, g.level) || !has(g, item, 1) {
-        if emergency_seed_available(g) {
-            return "E  Plant a free wheat seed" if item == .Wheat_Seed else hud_seed_selection_hint(g,true,pad_hint)
-        }
-        if crop==.None && farm_chest_plantable_seed(g)!=.None do return "Plantable seeds are in the farmhouse chest."
-        if crop == .None do return hud_seed_selection_hint(g,false,pad_hint)
-        if !can_plant_crop(crop, g.day, g.level) do return crop_season_hint(crop,g.day,g.level)
-        return "Out of selected seed"
-    }
-    return "E  Plant seed"
+    return farm_plot_hud_prompt(g,farm_plot_prompt(g,index,item),pad_hint)
 }
 
 Farm_Ledger :: struct {

@@ -10,6 +10,7 @@ test_require :: proc(ok:bool,label:string) {
     os.exit(1)
 }
 test_game :: proc() {
+    test_world_timing()
     test_market_outlook_model()
     test_market_lot()
     test_market_outlook_crop()

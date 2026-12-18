@@ -41,6 +41,7 @@ test_runtime_input :: proc(o:Options) {
 
     init_screen(o,true)
     defer rl.CloseWindow()
+    test_runtime_dispatch_views()
     g:=new_game();g.demo_mode=true;g.level=4;g.slot=1;g.player=(plot_pos(0)+plot_pos(1))*0.5
     s:=Session{game=g,camera=fit_camera(g.player,g.player,1)}
     camera:=s.camera;w,h:=f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight())

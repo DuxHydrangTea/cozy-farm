@@ -12,12 +12,16 @@ profile_health_button :: proc(r:rl.Rectangle)->rl.Rectangle {
 
 profile_panel_update :: proc(s:^Session) {
     r:=profile_panel_rect()
-    if rl.IsMouseButtonPressed(.LEFT) {
+    if frame_mouse_pressed(.LEFT) {
         p:=rl.GetMousePosition()
         if rl.CheckCollisionPointRec(p,read_panel_close_rect(r)) {s.game.panel=.None;return}
-        if rl.CheckCollisionPointRec(p,profile_health_button(r)) {show_save_health(s);return}
+        if rl.CheckCollisionPointRec(p,profile_health_button(r)) {profile_open_save_health(s);return}
     }
-    if pad_press(.RIGHT_TRIGGER_1) {show_save_health(s)}
+    if pad_press(.RIGHT_TRIGGER_1) {profile_open_save_health(s)}
+}
+profile_open_save_health :: proc(s:^Session) {
+    show_save_health(s)
+    s.save_health_from_profile=true
 }
 
 profile_panel_safe_label :: proc(g:^Game,vi:bool)->string {
@@ -117,9 +121,11 @@ profile_panel_draw :: proc(s:^Session) {
         locale_ui_text(g.vi_ui,"Profiles keep separate progress, backups and copies.",
             "Mỗi hồ sơ có bản lưu, bản dự phòng và bản sao riêng.",x+27,y+369,15,colors.muted)
     }
-    locale_ui_text(g.vi_ui,"F10 / Esc / B: Close","F10 / Esc / B: Đóng",x+27,y+415,15,colors.ink)
-    save_ui_button(profile_health_button(r),g.vi_ui,g.high_contrast,
-        "Save health (F12/RB)","Bản lưu (F12/RB)")
+    close_en,health_en:cstring="F10 / Esc: close","Save health (F12)"
+    close_vi,health_vi:="F10 / Esc: đóng","Bản lưu (F12)"
+    if pad_hint_ready() {close_en,health_en,close_vi,health_vi="B: close","RB: save health","B: đóng","RB: bản lưu"}
+    locale_ui_text(g.vi_ui,close_en,close_vi,x+27,y+415,15,colors.ink)
+    save_ui_button(profile_health_button(r),g.vi_ui,g.high_contrast,health_en,health_vi)
 }
 
 capture_profile_panel :: proc(o:Options) {

@@ -11,11 +11,13 @@ import re
 import subprocess
 import sys
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from qa_guard import BUSY_EXIT, Busy, ScopeError, atomic_json, check_child_scope, lease, process_identity, tracked_child, child_records, repository, utc_now
+from qa_guard import (BUSY_EXIT, WORKER_CUTOFF_ENV, WORKER_CUTOFF_EXIT, Busy, ScopeError, atomic_json,
+                      check_child_scope, lease, process_identity, still_running, tracked_child,
+                      child_records, repository, utc_now)
 
 from qa_json import load_json_object
 
@@ -24,6 +26,7 @@ OUT = ROOT / "qa-results"
 STAMP = re.compile(r"[0-9]{8}T[0-9]{12}Z")
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,59}")
 MIN_SECONDS = {"headless": 60, "graphics": 240, "package": 35}
+MAX_OBSERVE_SECONDS = {"headless": 900, "graphics": 2700, "package": 900}
 DISPLAY_ERROR = re.compile(
     r"unable to (?:open|initialize).*display|cannot open display|no available video device|"
     r"wgl:.*(?:failed|unsupported)|glfw:.*(?:display|monitor|context).*failed|"
@@ -231,13 +234,45 @@ def diagnose_report(report_path: Path, phase: str) -> tuple[str, list[dict]]:
     return ("blocked" if phase == "graphics" and display_failures == len(failures) else "failed"), failures
 
 
-def invoke(tool: str, args: list[str], log: Path, state: dict) -> int:
+def worker_cutoff(state: dict, phase_name: str, now: datetime) -> datetime:
+    maximum = now + timedelta(seconds=MAX_OBSERVE_SECONDS[phase_name])
+    requested = deadline_value(state.get("deadline"))
+    return min(maximum, requested) if requested else maximum
+
+
+def wait_owned_worker(child: subprocess.Popen, seconds: float) -> int | None:
+    """Wait only for the owned worker. Do not signal or wait for its descendants."""
+    try:
+        return child.wait(timeout=max(0, seconds))
+    except subprocess.TimeoutExpired:
+        return None
+
+
+def recorded_worker_active(attempt: dict) -> bool:
+    record = attempt.get("worker")
+    if record is None:
+        return False
+    must(isinstance(record, dict), "Invalid recorded worker identity")
+    rows = child_records(record)
+    must(len(rows) == 1, "Checkpoint must identify exactly one worker")
+    return still_running(rows[0])
+
+
+def invoke(tool: str, args: list[str], log: Path, state: dict, path: Path,
+           attempt: dict, phase_name: str) -> int | None:
     environment = dict(os.environ)
     environment["COZY_QA_SNAPSHOT_SHA256"] = state["snapshot"]["snapshot_sha256"]
+    cutoff = worker_cutoff(state, phase_name, datetime.now(timezone.utc))
+    environment[WORKER_CUTOFF_ENV] = str(cutoff.timestamp())
     with log.open("x", encoding="utf-8", newline="\n") as handle:
         child = subprocess.Popen([sys.executable, "-B", str(ROOT / "tools" / tool), *args],
                                  cwd=ROOT, env=environment, stdout=handle, stderr=subprocess.STDOUT)
-        return child.wait()  # Worker owns the engine lock and its own per-case timeouts.
+        _, creation = process_identity(child.pid)
+        attempt["worker"] = {"pid": child.pid, "creation": creation}
+        attempt["worker_cutoff_utc"] = cutoff.isoformat()
+        write_state(path, state)
+        # Deliberately not a Popen context manager: __exit__ would wait again.
+        return wait_owned_worker(child, (cutoff - datetime.now(timezone.utc)).total_seconds())
 
 
 def engine_idle() -> None:
@@ -282,6 +317,10 @@ def phase_run(path: Path, state: dict, phase_name: str, args) -> bool:
         return True
     previous = phase["attempts"][-1] if phase["attempts"] else None
     if previous and previous.get("status") == "running":
+        if recorded_worker_active(previous):
+            write_state(path, state, "worker_pending",
+                        f"{phase_name} worker is still owned by its engine; no second worker started")
+            return False
         expected = archive_for(previous["run_id"]) if is_package else report_for(previous["run_id"])
         if expected.exists():
             if is_package and not expected.with_suffix(".manifest.json").exists():
@@ -337,7 +376,17 @@ def phase_run(path: Path, state: dict, phase_name: str, args) -> bool:
         else:
             command.extend(("--min-fps", "60", "--max-p95-ms", "16.67"))
     print(f"RUN {phase_name} {attempt['artifact']}", flush=True)
-    code = invoke(tool, command, logfile, state)
+    code = invoke(tool, command, logfile, state, path, attempt, phase_name)
+    if code is None:
+        # The already-launched native case may finish under its own deadline.
+        # Keep the worker identity and original evidence; resume reads it later.
+        write_state(path, state, "worker_pending", f"{phase_name} cutoff reached; worker was not terminated")
+        return False
+    if code == WORKER_CUTOFF_EXIT:
+        attempt.update(status="deferred", exit_code=code, finished_at_utc=utc_now())
+        phase["status"] = "deferred"
+        write_state(path, state, "deadline_deferred", f"{phase_name} stopped safely before the next child")
+        return False
     attempt["exit_code"] = code
     require_same_snapshot(state)
     if code == 0:
@@ -444,7 +493,7 @@ def main() -> int:
     parser.add_argument("--package", action="store_true", help="Stage ZIP only after verified graphical QA")
     parser.add_argument("--retry-failed", action="store_true", help="Explicitly retry a prior failing phase with identical inputs")
     parser.add_argument("--deadline", help="Latest time window as ISO-8601 with explicit offset")
-    parser.add_argument("--timeout", type=float, default=45, help="Per process QA timeout in seconds; driver does not kill the worker")
+    parser.add_argument("--timeout", type=float, default=45, help="Per-process QA timeout; each phase also has a bounded observation deadline")
     parser.add_argument("--self-test", action="store_true", help="Test checkpoints and mutex only; no game launched")
     args = parser.parse_args()
     must(0 < args.timeout < float("inf"), "Timeout must be finite and positive")

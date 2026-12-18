@@ -800,7 +800,7 @@ npc_panel_update :: proc(g: ^Game) {
     r:=quest_panel_rect(is_map)
     if is_map {
         quest_map_keys(g)
-        if rl.IsMouseButtonPressed(.LEFT) {
+        if frame_mouse_pressed(.LEFT) {
             mouse:=rl.GetMousePosition()
             if rl.CheckCollisionPointRec(mouse,quest_close_rect(r)) {quest_close_panel(g)}
             else {quest_map_click(g,r,mouse)}
@@ -808,7 +808,7 @@ npc_panel_update :: proc(g: ^Game) {
         return
     }
     quest_conversation_input(g,r,ui_up() || ui_down() || rl.IsKeyPressed(.TAB),ui_accept(),
-        rl.IsMouseButtonPressed(.LEFT),rl.GetMousePosition())
+        frame_mouse_pressed(.LEFT),rl.GetMousePosition())
 }
 quest_close_panel :: proc(g:^Game) {
     g.panel,g.npc_selected,g.guide.show_help,g.guide.show_roadmap,g.guide.show_profile_help,g.guide.show_photo_help = .None,-1,false,false,false,false

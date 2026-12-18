@@ -56,6 +56,22 @@ focus_town_preview_vi :: proc(g:^Game,t:Target)->string {
     return ""
 }
 
+focus_farm_preview_vi :: proc(g:^Game,t:Target)->string {
+    if g==nil || g.area!=.Farm {return ""}
+    #partial switch t.kind {
+    case .Gate: return "Đến phố chợ"
+    case .Bed:
+        if !night(g.clock) {return "Có thể ngủ sau khi trời tối"}
+        if g.day==LAST_PLAYABLE_DAY {return "Xem lại ngày cuối"}
+        if sleep_review_needed(g) {return "Xem việc còn lại trước khi ngủ"}
+        return "Ngủ đến sáng mai"
+    case .Process: return "Mở xưởng"
+    case .Plot: return farm_plot_focus_vi(g,farm_plot_prompt(g,t.index,selected_item(g)))
+    case .Pen: return farm_pen_focus_vi(farm_pen_prompt(g,Beast(t.index),selected_item(g)))
+    }
+    return ""
+}
+
 focus_stale_notice :: proc(vi:bool)->string {
     return "Mục tiêu đã ngoài tầm tương tác." if vi else "That target is no longer in reach."
 }

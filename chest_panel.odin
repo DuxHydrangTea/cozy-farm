@@ -159,7 +159,7 @@ chest_locale_caption :: proc(vi:bool,english:cstring,vietnamese:string,x,y,size,
 chest_update :: proc(s:^Session) {
     g:=&s.game
     if !farm_chest_near(g) {g.panel=.None;s.chest_review={};return}
-    r:=chest_rect();point:=rl.GetMousePosition();click:=rl.IsMouseButtonPressed(.LEFT)
+    r:=chest_rect();point:=rl.GetMousePosition();click:=frame_mouse_pressed(.LEFT)
     before:=chest_items(s)
     previous:=chest_item_at(&before,s.chest_index)
     old_index:=s.chest_index

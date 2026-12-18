@@ -28,7 +28,7 @@ land_plan_open :: proc(s:^Session) {
 land_plan_entry :: proc(s:^Session)->bool {
     if s.game.panel!=.Tools {return false}
     if rl.IsKeyPressed(.TAB) || pad_press(.RIGHT_TRIGGER_1) ||
-        (rl.IsMouseButtonPressed(.LEFT) && rl.CheckCollisionPointRec(rl.GetMousePosition(),land_plan_chip(trade_rect()))) {
+        (frame_mouse_pressed(.LEFT) && rl.CheckCollisionPointRec(rl.GetMousePosition(),land_plan_chip(trade_rect()))) {
         land_plan_open(s)
         return true
     }
@@ -37,7 +37,7 @@ land_plan_entry :: proc(s:^Session)->bool {
 land_plan_update :: proc(s:^Session) {
     if s.game.panel!=.Land_Plan {return}
     r:=land_plan_rect()
-    click:=rl.IsMouseButtonPressed(.LEFT)
+    click:=frame_mouse_pressed(.LEFT)
     p:=rl.GetMousePosition()
     if ui_back() || rl.IsKeyPressed(.TAB) || pad_press(.RIGHT_TRIGGER_1) ||
         (click && rl.CheckCollisionPointRec(p,land_plan_back(r))) {

@@ -43,7 +43,7 @@ practice_update :: proc(s:^Session) {
     if !s.game.demo_mode || !s.practice_enabled {s.game.panel=.None;return}
     if ui_up() {s.practice_index=(clamp(s.practice_index,0,3)+3)%4}
     if ui_down() {s.practice_index=(clamp(s.practice_index,0,3)+1)%4}
-    if rl.IsMouseButtonPressed(.LEFT) {
+    if frame_mouse_pressed(.LEFT) {
         point:=rl.GetMousePosition()
         r:=practice_rect()
         for i in 0..<4 {

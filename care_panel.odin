@@ -19,7 +19,7 @@ care_select :: proc(s:^Session,delta:int) {
 care_update :: proc(s:^Session) {
     if ui_up() || ui_left() {care_select(s,-1)}
     if ui_down() || ui_right() {care_select(s,1)}
-    if rl.IsMouseButtonPressed(.LEFT) {
+    if frame_mouse_pressed(.LEFT) {
         point:=rl.GetMousePosition();r:=care_rect()
         for i in 0..<5 {if rl.CheckCollisionPointRec(point,care_row(r,i)) {s.care_index=i;break}}
     }
@@ -45,7 +45,9 @@ care_date_line :: proc(g:^Game,summary:Care_Summary)->cstring {
 CARE_VI_TITLE :: "CHĂM SÓC VẬT NUÔI"
 CARE_VI_SUBTITLE :: "Chỉ xem. Dùng E tại khu nuôi."
 CARE_VI_SCOPE :: "Chỉ xem. Đến chuồng hoặc trại ong và dùng E để cho ăn hoặc thu sản phẩm."
-CARE_VI_NAV :: "Lên/Xuống hoặc nhấp: chọn loài | Y, Esc/B: đóng"
+CARE_VI_NAV :: "Lên/xuống hoặc nhấp: chọn loài | Y, Esc: đóng"
+CARE_PAD_VI_NAV :: "D-pad: chọn loài | B: đóng"
+CARE_PAD_VI_SCOPE :: "Chỉ xem. Đến chuồng hoặc trại ong và dùng A để cho ăn hoặc thu sản phẩm."
 @(rodata) CARE_VI_COLS := [4]string{"Đang nuôi","Có sản phẩm","Đang đói","Chờ sản phẩm"}
 
 care_date_line_vi :: proc(summary:Care_Summary,final_day:=false)->string {
@@ -68,7 +70,7 @@ care_draw :: proc(s:^Session) {
     rl.DrawRectangleRounded(r,0.050,12,BAG_CREAM)
     if g.vi_ui {
         vi_draw(CARE_VI_TITLE,x+29,y+12,22,BAG_INK)
-        vi_draw(CARE_VI_SUBTITLE,x+29,y+49,13,BAG_DEEP)
+        vi_draw("Chỉ xem. Dùng A tại khu nuôi." if pad_hint_ready() else CARE_VI_SUBTITLE,x+29,y+49,13,BAG_DEEP)
         cols:=[4]i32{283,404,530,650}
         for label,i in CARE_VI_COLS {vi_draw(label,x+cols[i],y+68,13,BAG_INK)}
     } else {
@@ -106,11 +108,15 @@ care_draw :: proc(s:^Session) {
     if len(feed)>0 {locale_ui_text(g.vi_ui,fmt.ctprintf("%s",feed),feed,x+44,y+385,15,BAG_DEEP)}
     locale_ui_text(g.vi_ui,care_collection_line(g,beast),care_collection_line_vi(g,beast),x+44,y+411,15,BAG_DEEP)
     if g.vi_ui {
-        vi_draw(CARE_VI_SCOPE,x+29,y+441,12,BAG_INK)
-        vi_draw(CARE_VI_NAV,x+29,y+465,12,BAG_DEEP)
+        pad:=pad_hint_ready()
+        vi_draw(CARE_PAD_VI_SCOPE if pad else CARE_VI_SCOPE,x+29,y+441,12,BAG_INK)
+        vi_draw(CARE_PAD_VI_NAV if pad else CARE_VI_NAV,x+29,y+465,12,BAG_DEEP)
     } else {
-        rl.DrawText(care_guide_footer(),x+29,y+451,16,BAG_INK)
-        rl.DrawText("Up / Down or click: species  |  Y or Esc/B: close",x+29,y+474,15,BAG_DEEP)
+        pad:=pad_hint_ready()
+        rl.DrawText("Read only. Use A at a pen or apiary to feed or collect." if pad else care_guide_footer(),
+            x+29,y+451,16,BAG_INK)
+        rl.DrawText("D-pad: species | B: close" if pad else "Up/down or click: species | Y/Esc: close",
+            x+29,y+474,15,BAG_DEEP)
     }
     panel_pin_draw(s,r)
 }
@@ -198,7 +204,9 @@ test_locale_care :: proc() {
         "localized care differentiates locked, ready, hungry and empty states")
     test_require(care_vi_text_fits(CARE_VI_SCOPE,12,770) && care_vi_text_fits(CARE_VI_NAV,12,770) &&
         vi_line_height(12)<=24 && strings.contains(CARE_VI_SCOPE,"dùng E") &&
-        strings.contains(CARE_VI_NAV,"Y, Esc/B"),
+        strings.contains(CARE_VI_NAV,"Y, Esc") && strings.contains(CARE_PAD_VI_NAV,"B: đóng") &&
+        !strings.contains(CARE_PAD_VI_NAV,"Y") && care_vi_text_fits(CARE_PAD_VI_SCOPE,12,770) &&
+        care_vi_text_fits(CARE_PAD_VI_NAV,12,770),
         "localized care footer fits and preserves actual interaction and close keys")
     g:=new_game(); g.level=4
     for item in Item {if item!=.None {g.inv[item]=INV_LIMIT}}

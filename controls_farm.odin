@@ -9,8 +9,8 @@ controls_farm_rows :: proc() -> [7]Control_Row {
         {"Open farmhouse chest","B","LB+B","Stand near the farmhouse chest."},
         {"Open compost","K","-","Stand beside the farm workshop."},
         {"Animal care","Y","RB+Y","Check animal status without feeding them."},
-        {"Planting calendar","C","-","See sowing dates and harvest estimates."},
-        {"Recipe pantry","J","-","Check recipe ingredients and sources."},
+        {"Planting calendar","C","LT+D-pad Up","See sowing dates and harvest estimates."},
+        {"Recipe pantry","J","LT+D-pad Down","Check recipe ingredients and sources."},
     }
 }
 
@@ -44,8 +44,8 @@ test_controls_farm :: proc() {
         strings.contains(string(rows[3].note),"farm workshop"),
         "farm control labels keep chest and compost proximity and opener accurate")
     test_require(string(rows[4].keys)=="Y" && string(rows[4].pad)=="RB+Y" &&
-        string(rows[5].keys)=="C" && string(rows[5].pad)=="-" &&
-        string(rows[6].keys)=="J" && string(rows[6].pad)=="-",
-        "farm control labels do not invent calendar or pantry controller shortcuts")
+        string(rows[5].keys)=="C" && string(rows[5].pad)=="LT+D-pad Up" &&
+        string(rows[6].keys)=="J" && string(rows[6].pad)=="LT+D-pad Down",
+        "farm control labels show the live controller shortcuts into Calendar and Pantry")
 }
 

@@ -28,7 +28,7 @@ controls_update :: proc(s:^Session) {
     if rl.IsKeyPressed(.TAB) {controls_move(s,-1 if shift_held() else 1)}
     else if ui_left() || pad_press(.LEFT_TRIGGER_1) {controls_move(s,-1)}
     else if ui_right() || pad_press(.RIGHT_TRIGGER_1) {controls_move(s,1)}
-    if rl.IsMouseButtonPressed(.LEFT) {
+    if frame_mouse_pressed(.LEFT) {
         r:=controls_rect(); p:=rl.GetMousePosition()
         for i in 0..<4 {
             if rl.CheckCollisionPointRec(p,controls_tab_rect(r,i)) {s.control_index=i;return}
