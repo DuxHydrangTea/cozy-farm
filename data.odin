@@ -2,7 +2,7 @@ package cozy_farm
 
 Item :: enum {None,Wheat_Seed,Berry_Seed,Melon_Seed,Pumpkin_Seed,Wheat,Berry,Melon,Pumpkin,Egg,Milk,Wool,Duck_Egg,Honey,Fertilizer,Bread,Cheese,Wool_Cake,Snow_Turnip_Seed,Sunflower_Seed,Moon_Plum_Seed,Snow_Turnip,Sunflower,Moon_Plum,Berry_Tart,Sunflower_Crunch,Moon_Preserve}
 Area :: enum {Farm,Town}
-Panel :: enum {None,Seeds,Animals,Tools,Market,Recipes,Processor,Inventory,Map,NPC,Ledger,Sleep_Check,Pause,Calendar,Save_Health,Options,Compost,Pantry,Farm_Profile,Guide_VI,Festival,Orders,Chest,Animal_Care,Practice,Controls,Market_Outlook,Bag_Search,Ledger_Summary,Land_Plan,Field_Draft,Town_Errand,Field_Prep}
+Panel :: enum {None,Seeds,Animals,Tools,Market,Recipes,Processor,Inventory,Map,NPC,Ledger,Sleep_Check,Pause,Calendar,Save_Health,Options,Compost,Pantry,Farm_Profile,Guide_VI,Festival,Orders,Chest,Animal_Care,Practice,Controls,Market_Outlook,Bag_Search,Ledger_Summary,Land_Plan,Field_Draft,Town_Errand,Field_Prep,Farm_Chores}
 @(rodata) ITEM_NAMES := [Item]cstring {
     .None="Hands", .Wheat_Seed="Wheat seed", .Berry_Seed="Berry seed", .Melon_Seed="Melon seed", .Pumpkin_Seed="Pumpkin seed",
     .Wheat="Wheat", .Berry="Berry", .Melon="Melon", .Pumpkin="Pumpkin", .Egg="Egg", .Milk="Milk", .Wool="Wool",

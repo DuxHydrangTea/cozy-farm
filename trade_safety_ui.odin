@@ -104,6 +104,7 @@ trade_fit_text :: proc(label:cstring,x,y:f32,width,normal:i32,color:rl.Color) {
 }
 
 trade_refusal_vi :: proc(reason:string)->string {
+    if reason==TRADE_QUANTITY_CHANGED {return "Số lượng đã đổi. Xem lại rồi chọn lần nữa."}
     switch reason {
     case "Not enough coins": return "Chưa đủ xu."
     case "Bag is full": return "Túi không còn chỗ."

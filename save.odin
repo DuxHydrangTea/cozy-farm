@@ -92,6 +92,7 @@ save_apply :: proc(g: ^Game, payload: []byte) -> Save_Status {
     candidate.player = {s.player[0], s.player[1]}
     candidate.area, candidate.inv, candidate.stash = s.area, s.inv, s.stash
     candidate.plots, candidate.animals, candidate.quests = s.plots, s.animals, s.quests
+    candidate.animal_roster_revision+=1 // A load invalidates even an identical prior roster preview.
     if !save_validate(&candidate) { return .Invalid }
     g^ = candidate
     return .OK

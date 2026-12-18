@@ -10,6 +10,7 @@ test_require :: proc(ok:bool,label:string) {
     os.exit(1)
 }
 test_game :: proc() {
+    test_presented_policy()
     test_world_timing()
     test_market_outlook_model()
     test_market_lot()
@@ -111,6 +112,7 @@ test_game :: proc() {
     test_vi_save_lines()
     test_starter_route_budget()
     test_farm_dusk_report()
+    test_farm_chores()
     fmt.println("QA_TEST_PASS")
 }
 test_save_write :: proc() {

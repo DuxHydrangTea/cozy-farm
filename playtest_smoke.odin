@@ -113,6 +113,7 @@ test_playtest_keyboard :: proc(o:Options) {
     qa_press_key(&s,.DOWN)
     quote,coins:=sell_price(&s.game,.Wheat),s.game.coins
     playtest_key(.LEFT_SHIFT,true)
+    qa_tick(&s,0.017) // Review the native five-unit quote before confirming.
     qa_press_key(&s,.ENTER)
     playtest_key(.LEFT_SHIFT,false)
     qa_tick(&s,0.017)

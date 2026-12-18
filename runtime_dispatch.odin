@@ -26,6 +26,7 @@ presented_npc_points :: proc(sample:^Presented_NPCs,g:^Game)->^[len(QUEST_NPCS)]
 }
 
 begin_area_transition :: proc(s:^Session) {
+    s.photo_requested=false
     if s.reduced_motion {
         s.fade=0
         perform_area_transition(s)
@@ -39,7 +40,7 @@ perform_area_transition :: proc(s:^Session) {
     fx_reset(s)
     s.walk_path={}
     s.walk_pin=.None
-    s.presented_npcs={}
+    clear_presented_world(s)
     log_change(s,before,.Travel)
     s.camera=fit_camera(g.player,g.player,1,s.overview,s.reduced_motion)
     s.swapped=true
@@ -47,5 +48,11 @@ perform_area_transition :: proc(s:^Session) {
 
 progress_replacement_frame :: proc(s:^Session) {
     fx_reset(s)
+    clear_presented_world(s)
+}
+
+clear_presented_world :: proc(s:^Session) {
     s.presented_npcs={}
+    s.presented_hud={}
+    s.photo_requested=false
 }

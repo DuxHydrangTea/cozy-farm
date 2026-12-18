@@ -56,15 +56,17 @@ map_route_copy :: proc(g:^Game)->(en:cstring,vi:string,active:bool) {
             "Chưa ghim. Chọn một nơi hoặc bước gợi ý.",false
     }
     pin:=g.guide.pin
-    final:=quest_waypoint_label(pin)
+    chest:=pin==.Bed && quest_roadmap_chest_pinned(g)
+    final:cstring="Farmhouse chest" if chest else quest_waypoint_label(pin)
+    final_vi:="Rương cạnh nhà" if chest else map_waypoint_vi(pin)
     area,_:=quest_landmark(g,pin)
     if area!=g.area {
         gate:=Quest_Waypoint.Farm_Gate if g.area==.Farm else Quest_Waypoint.Town_Gate
         return fmt.ctprintf("Pinned: %s | First: %s",final,leg),
-            fmt.tprintf("Đã ghim: %s | Qua %s trước.",map_waypoint_vi(pin),map_waypoint_vi(gate)),true
+            fmt.tprintf("Đã ghim: %s | Qua %s trước.",final_vi,map_waypoint_vi(gate)),true
     }
     return fmt.ctprintf("Pinned: %s",final),
-        fmt.tprintf("Đã ghim: %s",map_waypoint_vi(pin)),true
+        fmt.tprintf("Đã ghim: %s",final_vi),true
 }
 
 map_route_rect :: proc(r:rl.Rectangle)->rl.Rectangle {

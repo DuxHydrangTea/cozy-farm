@@ -50,6 +50,7 @@ add_animal :: proc(g: ^Game, beast: Beast) -> bool {
     for &a in g.animals {
         if a.kind == .None {
             a = {kind = beast}
+            g.animal_roster_revision+=1
             return true
         }
     }

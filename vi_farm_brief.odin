@@ -14,13 +14,18 @@ vi_farm_brief :: proc(g: ^Game) -> [2]string {
 }
 
 vi_farm_priority :: proc(g: ^Game, ledger: Farm_Ledger) -> string {
-    if ledger.plots_ready>0 {
-        if g.area==.Town do return "Về trại để thu hoạch những ô đã chín."
-        return "Đứng cạnh ô đã chín và bấm E để thu hoạch."
+    survey:=quest_daily_survey(g)
+    if survey.first_plot>=0 {
+        name:=vi_farm_crop(g.plots[survey.first_plot].crop)
+        return fmt.tprintf("Về trại thu hoạch %s; túi còn chỗ.",name) if g.area==.Town else
+            fmt.tprintf("Đến ô %d để thu hoạch %s; túi còn chỗ.",survey.first_plot+1,name)
     }
-    if ledger.animals_ready>0 {
-        if g.area==.Town do return "Về trại lấy sản phẩm ở chuồng vật nuôi."
-        return "Đến chuồng có sản phẩm và bấm E để lấy."
+    if survey.first_beast!=.None {
+        return fmt.tprintf("Lấy sản phẩm ở %s; túi còn chỗ.",vi_farm_pen(survey.first_beast))
+    }
+    if ledger.plots_ready>0 || ledger.animals_ready>0 {
+        if survey.blocked[.Fertilizer] {return "Túi đầy phân bón; chừa chỗ trước khi thu sản phẩm."}
+        return "Có đồ đã sẵn; chừa chỗ trong túi trước khi thu."
     }
     beast, count := vi_feed_ready(g)
     if count>0 {

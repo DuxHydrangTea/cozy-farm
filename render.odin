@@ -788,7 +788,7 @@ art_forecast_weather :: proc(day: int, elapsed: f32, contrast:=false,preview:=St
     }
 }
 
-render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock:=f32(-1), clean:=false, walk:^Walk_Route=nil,full_view:=false,precision:=false,sky:=Studio_Weather.Live,pointer_hint:^Render_Frame_Pointer=nil,legacy_animals:=false,light_override:=f32(-1),weather_override:=f32(-1)) {
+render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock:=f32(-1), clean:=false, walk:^Walk_Route=nil,full_view:=false,precision:=false,sky:=Studio_Weather.Live,pointer_hint:^Render_Frame_Pointer=nil,legacy_animals:=false,light_override:=f32(-1),weather_override:=f32(-1),chore_marker:=Farm_Chore_Marker{}) {
     if pointer_hint!=nil {pointer_hint^={}}
     town := g.area == .Town
     theme := 229 if town else 501
@@ -819,6 +819,7 @@ render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock
         }
         walk_route_draw_world(walk,g,elapsed)
         quest_waypoint_world(g,elapsed)
+        if chore_marker.target.kind!=.None {farm_chores_world_draw(chore_marker,g)}
     }
     art_player_avatar(g,elapsed)
     art_air(WORLD_W,WORLD_H,elapsed,theme,view)

@@ -69,6 +69,7 @@ test_animal_care :: proc() {
         "animal care never forecasts a night completion")
     test_animal_care_residue()
     test_paid_pen_actions()
+    test_r15_progression()
 }
 
 test_paid_pen_actions :: proc() {

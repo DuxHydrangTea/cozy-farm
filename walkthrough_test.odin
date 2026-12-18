@@ -25,6 +25,7 @@ walkthrough_fade :: proc(s:^Session) {
 walkthrough_trade_batch :: proc(s:^Session) {
     pad_frame={connected=true}
     pad_frame.down[.RIGHT_TRIGGER_2]=true
+    qa_tick(s,0.02) // The batch quote must be presented before A.
     pad_frame.pressed[.RIGHT_FACE_DOWN]=true
     pad_frame.down[.RIGHT_FACE_DOWN]=true
     qa_tick(s,0.02)

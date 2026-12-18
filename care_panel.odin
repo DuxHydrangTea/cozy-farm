@@ -65,6 +65,7 @@ care_date_line_vi :: proc(summary:Care_Summary,final_day:=false)->string {
 }
 
 care_draw :: proc(s:^Session) {
+    if s.rehome.open {care_rehome_draw(s);return}
     g:=&s.game;r:=care_rect();x,y:=i32(r.x),i32(r.y)
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{22,30,23,170})
     rl.DrawRectangleRounded(r,0.050,12,BAG_CREAM)
@@ -121,6 +122,7 @@ care_draw :: proc(s:^Session) {
         rl.DrawText("D-pad: species | B: close" if pad else "Up/down or click: species | Y/Esc: close",
             x+29,y+474,15,BAG_DEEP)
     }
+    care_rehome_entry_draw(s,r)
     panel_pin_draw(s,r)
 }
 test_care_ui :: proc(o:Options) {
@@ -141,6 +143,7 @@ test_care_ui :: proc(o:Options) {
     test_require(s.game.clock==g.clock && s.game.coins==g.coins,"viewing leaves time and coins fixed")
     qa_press_key(&s,.ESCAPE)
     test_require(s.game.panel==.None && profile_entry_status(SAVE_FILE,false)==.Missing,"close returns to world with no file")
+    test_rehome_native()
     fmt.println("QA_TEST_PASS")
 }
 capture_care :: proc(o:Options) {
@@ -164,6 +167,7 @@ capture_care :: proc(o:Options) {
     s.game.animals[2]={kind=.Duck,progress=1};s.game.inv[.Duck_Egg]=INV_LIMIT-2
     s.care_index=1
     qa_render_panel(&s,"qa-care-vi-partial.png")
+    capture_rehome_panels(&s)
 }
 
 

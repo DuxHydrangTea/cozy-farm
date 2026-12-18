@@ -83,17 +83,21 @@ profile_picker_draw_language :: proc(s:^Profile_Picker,r:rl.Rectangle) {
 profile_picker_select :: proc(s:^Profile_Picker)->(string,bool) {
     return profile_pick(&s.catalog,s.row,profile_slug_value(&s.field),s.typed)
 }
-profile_picker_step :: proc(s:^Profile_Picker) {
+profile_picker_step :: proc(s:^Profile_Picker,pointer_allowed:=true) {
+    old_pointer_guard:=frame_pointer_guard
+    frame_pointer_guard=old_pointer_guard || !pointer_allowed
+    defer {frame_pointer_guard=old_pointer_guard}
     controller_begin()
     if launch_window_notice_input(&s.launch_notice,s.vi_ui) {return}
     if ui_back() {s.closed=true;return}
     r:=profile_picker_rect()
-    clicked:=rl.IsMouseButtonPressed(.LEFT)
+    clicked:=frame_mouse_pressed(.LEFT)
     point:=rl.GetMousePosition()
     if rl.IsKeyPressed(.F4) || pad_press(.RIGHT_FACE_UP) || (clicked && rl.CheckCollisionPointRec(point,profile_picker_language_rect(r))) {
         profile_picker_toggle_language(s)
         return
     }
+    prior_row,prior_typed:=s.row,s.typed
     if rl.IsKeyPressed(.TAB) || pad_press(.RIGHT_TRIGGER_1) {
         s.typed=!s.typed
         s.input_feedback=.None
@@ -117,7 +121,7 @@ profile_picker_step :: proc(s:^Profile_Picker) {
     }
     submit:=profile_picker_pointer(s,r,point,clicked,rl.GetMouseWheelMove())
     if !clicked && ui_accept() {submit=true}
-    if submit {_,s.accepted=profile_picker_select(s)}
+    if submit && profile_picker_choice_settled(prior_row,prior_typed,s) {_,s.accepted=profile_picker_select(s)}
 }
 profile_picker_draw :: proc(s:^Profile_Picker) {
     r:=profile_picker_rect();x,y:=i32(r.x),i32(r.y)
@@ -253,15 +257,32 @@ test_locale_profile_picker :: proc() {
         s.row==1 && s.typed && !s.accepted && !s.closed && s.field==old_field && s.catalog==old_catalog,
         "picker language is temporary and never changes the ASCII name, catalog, or selected farm")
 }
+profile_picker_choice_settled :: proc(row:int,typed:bool,s:^Profile_Picker)->bool {
+    return row==s.row && typed==s.typed
+}
+
+profile_picker_frame_admission :: proc(was_focused,focused:bool,painted,current:[2]i32)->(bool,bool) {
+    if !was_focused || !focused {return false,false}
+    return true,painted==current && current[0]>0 && current[1]>0
+}
+
 run_profile_picker :: proc(o:^Options)->(string,Launch_Language,bool) {
     pad_enabled=!o.no_gamepad
     notice:=init_screen(o^)
     defer rl.CloseWindow()
     s:=Profile_Picker{catalog=profile_catalog_read(),vi_ui=launch_language_vietnamese(o.language,false),launch_notice=notice}
     launch_window_notice_log(notice,s.vi_ui)
+    was_focused:=false
+    painted:[2]i32
     for !rl.WindowShouldClose() && !s.closed && !s.accepted {
-        profile_picker_step(&s)
-        profile_picker_draw(&s)
+        focused:=rl.IsWindowFocused() && !rl.IsWindowMinimized()
+        current:=[2]i32{rl.GetScreenWidth(),rl.GetScreenHeight()}
+        admitted,absolute_pointer:=profile_picker_frame_admission(was_focused,focused,painted,current)
+        if admitted {profile_picker_step(&s,absolute_pointer)}
+        if !rl.IsWindowMinimized() {profile_picker_draw(&s)}
+        else {rl.PollInputEvents();rl.WaitTime(FRAME_PACER_IDLE_PERIOD)}
+        was_focused=focused
+        painted=current if focused else [2]i32{}
     }
     if !s.accepted || s.closed {return "",o.language,false}
     choice,ok:=profile_picker_select(&s)

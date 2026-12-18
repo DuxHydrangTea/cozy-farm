@@ -59,7 +59,8 @@ quest_landmark :: proc(g: ^Game, pin: Quest_Waypoint) -> (Area, rl.Vector2) {
             if p.crop == .None do return .Farm, plot_pos(i)
         }
         return .Farm, plot_pos(0)
-    case .Bed: return .Farm, BED_POS
+    case .Bed:
+        return .Farm,(FARM_CHEST_POS if quest_roadmap_chest_pinned(g) else BED_POS)
     case .Pens:
         road := g.guide.roadmap_pin
         if g.guide.pin==.Pens && road.pin==.Pens && road.beast!=.None do return .Farm,pen_pos(road.beast)
@@ -94,7 +95,10 @@ quest_waypoint_target :: proc(g: ^Game) -> (rl.Vector2, cstring, bool) {
     pin := g.guide.pin
     if pin <= .None || pin > .Theo do return {}, nil, false
     area, point := quest_landmark(g,pin)
-    if area == g.area do return point, quest_waypoint_label(pin), true
+    if area == g.area {
+        label:cstring="Farmhouse chest" if pin==.Bed && quest_roadmap_chest_pinned(g) else quest_waypoint_label(pin)
+        return point,label,true
+    }
     if g.area == .Farm do return GATE_FARM, quest_waypoint_label(.Farm_Gate), true
     return GATE_TOWN, quest_waypoint_label(.Town_Gate), true
 }
@@ -823,6 +827,8 @@ quest_conversation_input :: proc(g:^Game,r:rl.Rectangle,cycle,confirm,click:bool
     if cycle {
         g.guide.quest_slot=1-clamp(g.guide.quest_slot,0,1)
         g.guide.keyboard=true
+        // Moving focus must paint the new terms before a confirm can spend.
+        return
     }
     // Keyboard/pad confirm is one choice, even if a mouse button also fires.
     if confirm {
@@ -1754,6 +1760,7 @@ test_quest_daily_planner :: proc() {
 
 Quest_Milestone_Action :: enum {
     None, Harvest, Plant, Grow, Seeds, Collect, Feed, Await_Pen, Buy_Animal, Kitchen, Sell, Deliver, Upgrade,
+    Fetch_Ingredient, Compost,
 }
 
 Quest_Milestone_Route :: struct {
@@ -1762,6 +1769,7 @@ Quest_Milestone_Route :: struct {
     item, supply: Item,
     beast: Beast,
     plot, count: int,
+    blend:Compost_Blend,
 }
 
 Quest_Milestone_Need :: struct {item: Item, required, owned, missing, held: int}
@@ -1790,6 +1798,7 @@ quest_milestone_crop_route :: proc(g: ^Game, item: Item) -> Quest_Milestone_Rout
             if g.inv[seed]>0 || (seed==.Wheat_Seed && emergency_seed_available(g)) {
                 return {action=.Plant,pin=.Field,item=item,supply=seed,plot=empty}
             }
+            if in_chest:=quest_roadmap_chest(g,seed,1); in_chest.action!=.None do return in_chest
             if seed_reason(g,seed,1)=="" do return {action=.Seeds,pin=.Seeds,item=item,supply=seed}
         }
     }
@@ -1830,7 +1839,7 @@ quest_milestone_beast_route :: proc(g: ^Game, item: Item, beast: Beast, reserve:
 
 quest_milestone_rank :: proc(action: Quest_Milestone_Action) -> int {
     #partial switch action {
-    case .Harvest,.Collect,.Kitchen,.Deliver,.Upgrade: return 0
+    case .Harvest,.Collect,.Kitchen,.Deliver,.Upgrade,.Fetch_Ingredient,.Compost: return 0
     case .Plant,.Feed: return 1
     case .Seeds,.Buy_Animal,.Sell: return 2
     case .Grow,.Await_Pen: return 3
@@ -1838,10 +1847,14 @@ quest_milestone_rank :: proc(action: Quest_Milestone_Action) -> int {
     return 10
 }
 
-quest_milestone_source :: proc(g: ^Game, item: Item, reserve: [Item]int, raw_only := false) -> Quest_Milestone_Route {
+quest_milestone_source :: proc(g:^Game,item:Item,reserve:[Item]int,raw_only:=false,needed:=1)->Quest_Milestone_Route {
+    chest:=quest_roadmap_chest(g,item,needed)
+    if chest.action!=.None {return chest}
     crop := quest_milestone_crop_route(g,item)
     if crop.action!=.None do return crop
     if item==.Fertilizer {
+        compost:=quest_roadmap_compost(g,needed,reserve)
+        if compost.action!=.None {return compost}
         best: Quest_Milestone_Route
         for beast in Beast {
             if beast==.None || beast_count(g,beast)==0 do continue
@@ -1861,7 +1874,7 @@ quest_milestone_source :: proc(g: ^Game, item: Item, reserve: [Item]int, raw_onl
         for m in recipe.materials {
             if m.item==.None || g.inv[m.item]-reserve[m.item]>=m.count do continue
             unmet=true
-            route:=quest_milestone_source(g,m.item,reserve,true)
+            route:=quest_milestone_source(g,m.item,reserve,true,m.count-max(0,g.inv[m.item]-reserve[m.item]))
             if quest_milestone_rank(route.action)<quest_milestone_rank(best.action) do best=route
         }
         if !unmet do return {action=.Kitchen,pin=.Kitchen,item=item}
@@ -1903,7 +1916,8 @@ quest_milestone :: proc(g: ^Game) -> (m: Quest_Milestone) {
     for need in m.needs {
         if need.item==.None || need.owned-need.held>=need.required do continue
         all_ready=false
-        route := quest_milestone_source(g,need.item,reserve)
+        missing:=need.required-max(0,need.owned-need.held)
+        route := quest_milestone_source(g,need.item,reserve,false,missing)
         if quest_milestone_rank(route.action)<quest_milestone_rank(m.route.action) do m.route=route
     }
     if all_ready && m.coins_missing==0 {
@@ -1942,6 +1956,9 @@ quest_roadmap_action_label :: proc(route: Quest_Milestone_Route) -> cstring {
     case .Await_Pen: return fmt.ctprintf("Check the fed %s for %s after some daylight.",beast_name(route.beast),item_name(route.item))
     case .Buy_Animal: return fmt.ctprintf("Buy a %s to produce %s.",beast_name(route.beast),item_name(route.item))
     case .Kitchen: return fmt.ctprintf("Make %s in the Farm kitchen.",item_name(route.item))
+    case .Fetch_Ingredient: return fmt.ctprintf("Take %d %s from the farmhouse chest.",route.count,item_name(route.item))
+    case .Compost: return fmt.ctprintf("At the workshop, press K to make %d %s batch%s.",route.count,
+        compost_recipe(route.blend).title,"" if route.count==1 else "es")
     case .Sell: return fmt.ctprintf("Sell %d spare %s at the Market.",route.count,item_name(route.item))
     }
     return nil

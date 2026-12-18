@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import zipfile
 from dataclasses import asdict
@@ -15,6 +16,26 @@ STUDIO_IMAGES = ("qa-e2e-small-display-vi.png", "qa-e2e-small-display-en.png", "
                  "qa-e2e-studio-receipt-vi.png", "qa-e2e-studio-receipt-en.png")
 PHOTO_PATTERN = re.compile(r"screenshots/cozy-photo-day000004-farm-studio-[A-Za-z0-9_-]+\.png")
 RECOVERY_NAME = "profiles/cozy-qa-recovery.json"
+TOWN_STAGES = (("errand-plan", "Farm", 2), ("errand-market", "Town", 2),
+               ("errand-seeds", "Town", 2), ("errand-dawn", "Farm", 3))
+STUDIO_STAGES = (("studio-toggle", "Farm", 4), ("studio-fresh-capture", "Farm", 4))
+
+
+def verify_native_stages(text: str, stages: list[dict], *, studio: bool) -> None:
+    expected = STUDIO_STAGES if studio else TOWN_STAGES
+    # Refuse extra malformed stage lines rather than ignoring them during parse.
+    count = sum(line.startswith("PLAYTEST_STAGE ") for line in text.splitlines())
+    if len(stages) != len(expected) or count != len(expected):
+        raise ValueError("Combined workflow checkpoint count differs from the contract")
+    prior = 0.0
+    for row, (name, area, day) in zip(stages, expected):
+        if (row.get("id"), row.get("mode"), row.get("area"), row.get("day"), row.get("viewport")) != (
+                name, "keyboard", area, day, list(SIZE)):
+            raise ValueError(f"{name}: wrong checkpoint identity, input mode, area, day or viewport")
+        elapsed = row.get("elapsed_game_seconds")
+        if type(elapsed) not in (int, float) or not math.isfinite(elapsed) or elapsed < prior:
+            raise ValueError(f"{name}: unexpected elapsed game time")
+        prior = elapsed
 
 
 def fixture(ctx, work: Path, *, stored_vi: bool | None = None) -> None:
@@ -58,11 +79,11 @@ def visual_case(ctx, exe: Path, work: Path, timeout: float, *, studio: bool) -> 
     flag = "--test-e2e-studio" if studio else "--test-e2e-town"
     text, checks = run_native(ctx, exe, work, timeout, flag)
     ctx.verify_viewports(text, SIZE, len(names))
-    expected_stages = ("studio-toggle", "studio-fresh-capture") if studio else (
-        "errand-plan", "errand-market", "errand-seeds", "errand-dawn")
     stages = ctx.playtest_stages_from_log(text)
-    if tuple(stage["id"] for stage in stages) != expected_stages:
-        raise ctx.QAFailure("Combined workflow did not complete the expected checkpoints")
+    try:
+        verify_native_stages(text, stages, studio=studio)
+    except ValueError as exc:
+        raise ctx.QAFailure(str(exc)) from exc
     expected = {ctx.SMOKE_MARKER_NAME, "runtime.log", *names}
     photos = verify_files(ctx, work, expected | ({"screenshots/"} if studio else set()),
                           PHOTO_PATTERN if studio else None)

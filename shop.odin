@@ -165,9 +165,12 @@ trade_seed_budget_low :: proc(g:^Game,funds:int)->bool {
 buy_animal :: proc(g:^Game, beast:Beast) -> bool {
     reason := animal_reason(g,beast)
     if reason!="" { tell(g,reason); return false }
+    missing:=animal_last_slot_missing(g,beast)
     if !add_animal(g,beast) { return false }
     g.coins -= animal_price(beast)
-    if trade_seed_budget_low(g,g.coins) {
+    if missing!=.None {
+        tell(g,animal_last_slot_copy(missing,g.vi_ui,true))
+    } else if trade_seed_budget_low(g,g.coins) {
         tell(g,"Animal bought. Your seed budget is low.")
     } else {
         tell(g,"Your new animal is waiting at the farm.")
@@ -310,8 +313,24 @@ Trade_View :: struct {
     refusal: string,
 }
 trade_view: Trade_View
+Trade_Painted_Quantity :: struct {panel:Panel,want:int}
+@(private) trade_painted_quantity:Trade_Painted_Quantity
+TRADE_QUANTITY_CHANGED :: "Quantity changed; review the offer, then choose again."
 
-shop_reset :: proc() { trade_view={focus=-1} }
+shop_reset :: proc() {trade_view={focus=-1};trade_painted_quantity={}}
+
+trade_quote_changed :: proc(g:^Game,current:^Trade_Menu,filter:Trade_Market_Filter,target,want:int,shown:Trade_Painted_Quantity)->bool {
+    if !(g.panel==.Seeds || g.panel==.Market || g.panel==.Processor) ||
+        target<0 || target>=current.count || shown.panel!=g.panel ||
+        shown.want<=0 || shown.want==want {return false}
+    // Only on an activation plus a newly changed modifier. The idle path still
+    // builds no menu, and pre-held Shift/RT never enters this branch.
+    previous:=trade_menu(g,shown.want,filter)
+    if target>=previous.count {return true}
+    old,new:=previous.rows[target],current.rows[target]
+    return trade_row_key(g.panel,&previous,target,g.level)!=trade_row_key(g.panel,current,target,g.level) ||
+        old.count!=new.count || (old.reason=="")!=(new.reason=="")
+}
 
 trade_ingredients :: proc(g:^Game, materials:[3]Trade_Material,n:=1) -> cstring {
     a,b,c := materials[0],materials[1],materials[2]
@@ -431,8 +450,14 @@ trade_animal_rows :: proc(g:^Game, m:^Trade_Menu) {
         price:=animal_price(b)
         reason:=animal_reason(g,b)
         action:=fmt.ctprintf("Buy  |  %d g",price)
-        if reason=="" && trade_seed_budget_low(g,g.coins-price) {
-            action=fmt.ctprintf("Buy  |  %d g  |  Low seed budget",price)
+        if reason=="" {
+            missing:=animal_last_slot_missing(g,b)
+            if missing!=.None {
+                action=fmt.ctprintf("Buy %d g | Last slot",price)
+                detail=fmt.ctprintf("%s",animal_last_slot_copy(missing,false,false))
+            } else if trade_seed_budget_low(g,g.coins-price) {
+                action=fmt.ctprintf("Buy  |  %d g  |  Low seed budget",price)
+            }
         }
         trade_push(m,{beast_name(b),detail,.None,b,reason,action,1,nil})
     }
@@ -915,6 +940,12 @@ shop_update :: proc(g:^Game) {
             if rl.CheckCollisionPointRec(p,trade_row_rect(r,i)) { mouse_row=i+trade_view.offset; break }
         }
     }
+    target:=trade_activation(click,enter_pressed && !trade_view.enter_held,mouse_row,trade_view.focus,m.count)
+    if trade_quote_changed(g,&m,trade_view.filter,target,want,trade_painted_quantity) {
+        trade_view.enter_held=enter_down || enter_pressed
+        trade_view.refusal=TRADE_QUANTITY_CHANGED
+        return
+    }
     trade_dispatch(g,&trade_view,&m,shown,want,click,enter_pressed,enter_down,mouse_row)
 }
 
@@ -999,8 +1030,10 @@ trade_draw_history :: proc(g:^Game,m:^Trade_Menu,r:rl.Rectangle) {
 shop_draw :: proc(g:^Game) {
     view:=trade_view
     filter:=view.filter if view.panel==g.panel else Trade_Market_Filter.All
-    m:=trade_menu(g,trade_modifier(),filter)
-    if m.title==nil { return }
+    want:=trade_modifier()
+    m:=trade_menu(g,want,filter)
+    if m.title==nil {return}
+    trade_painted_quantity={g.panel,want}
     r:=trade_rect()
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{32,44,35,145})
     rl.DrawRectangleRounded({r.x+6,r.y+9,r.width,r.height},0.08,9,{30,39,29,160})

@@ -15,6 +15,7 @@ Game :: struct {
     stash:[Item]int,
     plots:[36]Plot,
     animals:[20]Animal,
+    animal_roster_revision:u64, // Runtime identity, not part of Save_Data.
     player:rl.Vector2,
     area:Area,
     slot:int,

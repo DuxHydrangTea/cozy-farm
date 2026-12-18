@@ -6,6 +6,8 @@ Land_Plan_Need :: struct {item:Item,required,bag,chest,seek,held,keep_gap:int}
 Land_Plan_Goal :: enum {
     None, Make_Room, Buy_Bees, Bee_Pen_Full, Save_Bee_Coins, Find_Bee_Feed, Feed_Bees,
     Await_Honey, Free_Fertilizer_Space, Collect_Honey, Fetch_Honey, Gather_Wool, Harvest_Wheat, Craft_Cake, Sell_Cake,
+    Fetch_Cake, Fetch_Wool, Buy_Sheep, Sheep_Pen_Full, Save_Sheep_Coins, Find_Sheep_Feed, Feed_Sheep,
+    Await_Wool, Free_Wool_Fertilizer, Fetch_Wheat,
 }
 Land_Plan_View :: struct {
     valid,achieved,next:bool,
@@ -57,6 +59,7 @@ land_plan_end_goal :: proc(g:^Game)->Land_Plan_Goal {
     if g.inv[.Wool_Cake]>0 {
         return .Sell_Cake if trade_sale_reason(g,.Wool_Cake,1,sell_price(g,.Wool_Cake))=="" else .Make_Room
     }
+    if g.stash[.Wool_Cake]>0 {return .Fetch_Cake}
     if g.inv[.Honey]==0 {
         if g.stash[.Honey]>0 {return .Fetch_Honey}
         ready,hungry,busy:=animal_activity(g,.Bee)
@@ -72,8 +75,23 @@ land_plan_end_goal :: proc(g:^Game)->Land_Plan_Goal {
         if animal_reason(g,.Bee)!="" {return .Save_Bee_Coins}
         return .Buy_Bees
     }
-    if g.inv[.Wool]==0 {return .Gather_Wool}
-    if g.inv[.Wheat]<2 {return .Harvest_Wheat}
+    if g.inv[.Wool]==0 {
+        if g.stash[.Wool]>0 {return .Fetch_Wool}
+        ready,hungry,busy:=animal_activity(g,.Sheep)
+        if ready!=nil {
+            return .Free_Wool_Fertilizer if g.inv[.Fertilizer]>=INV_LIMIT else .Gather_Wool
+        }
+        if hungry!=nil && animal_food(g,.Sheep,.None)!=.None {return .Feed_Sheep}
+        if busy {return .Await_Wool}
+        if hungry!=nil {return .Find_Sheep_Feed}
+        if !animal_can_add(g,.Sheep) {return .Sheep_Pen_Full}
+        if animal_reason(g,.Sheep)!="" {return .Save_Sheep_Coins}
+        return .Buy_Sheep
+    }
+    if g.inv[.Wheat]<2 {
+        if g.stash[.Wheat]>=2-g.inv[.Wheat] {return .Fetch_Wheat}
+        return .Harvest_Wheat
+    }
     return .Craft_Cake
 }
 

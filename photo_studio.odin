@@ -33,26 +33,33 @@ studio_anchors :: proc(g:^Game)->[4]Photo_Anchor {
 }
 
 studio_begin :: proc(s:^Session) {
+    s.photo_requested=false
     s.studio=Studio_State{active=true,overlay=true,camera=s.camera,anchor=-1,weather_elapsed=s.elapsed}
     studio_bound(&s.studio.camera,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()))
 }
 
 studio_step :: proc(s:^Session,dt:f32) {
     q:=&s.studio
-    if rl.IsKeyPressed(.O) || ui_back() {q.active=false;return}
+    if rl.IsKeyPressed(.O) || ui_back() {q.shot=false;q.active=false;return}
+    fresh_shot:=rl.IsKeyPressed(.F2) || pad_press(.RIGHT_FACE_DOWN)
+    w,h:=f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight())
     if rl.IsKeyPressed(.F11) {
         if q.toggle_bookmark_valid {q.camera=q.toggle_bookmark;q.toggle_bookmark_valid=false}
         else {q.toggle_bookmark=q.camera;q.toggle_bookmark_valid=true}
         capture_window_toggle(s)
         studio_bound(&q.camera,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()))
-        if rl.IsKeyPressed(.F2) || pad_press(.RIGHT_FACE_DOWN) {q.shot=true}
+        // This F11 may defer a fresh F2 into its expected viewport. A request
+        // waiting for an earlier framing never crosses a second explicit toggle.
+        q.shot=fresh_shot
         return
     }
+    before:=q.camera
+    studio_bound(&before,w,h) // Passive resize is not a composition edit.
+    old_light,old_sky,old_anchor:=q.light,q.sky,q.anchor
     if rl.IsKeyPressed(.H) || pad_press(.RIGHT_THUMB) {q.overlay=!q.overlay}
     if rl.IsKeyPressed(.Y) || pad_press(.RIGHT_FACE_LEFT) {studio_weather_cycle(s,1)}
     if rl.IsKeyPressed(.T) || pad_press(.LEFT_TRIGGER_1) {q.light=(q.light+1)%len(STUDIO_LABELS)}
     if rl.IsKeyPressed(.TAB) || pad_press(.RIGHT_TRIGGER_1) {
-        q.toggle_bookmark_valid=false
         q.anchor=q.anchor_next
         q.anchor_next=(q.anchor+1)%4
         chosen:=studio_anchors(&s.game)[q.anchor]
@@ -70,12 +77,18 @@ studio_step :: proc(s:^Session,dt:f32) {
     pan:=slip*(290*dt/q.camera.zoom)
     trigger:=int(pad_hold(.RIGHT_TRIGGER_2))-int(pad_hold(.LEFT_TRIGGER_2))
     zoom_delta:=rl.GetMouseWheelMove()*0.13+f32(trigger)*dt*0.8
-    if pan!={} || zoom_delta!=0 {q.toggle_bookmark_valid=false}
     q.camera.zoom+=zoom_delta
-    studio_pan_anchor(q,pan,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()))
+    studio_pan_anchor(q,pan,w,h)
+    reframed:=q.camera!=before || q.anchor!=old_anchor
+    if reframed {q.toggle_bookmark_valid=false}
+    studio_capture_intent(q,fresh_shot,reframed || q.light!=old_light || q.sky!=old_sky)
     q.feedback=max(0,q.feedback-dt)
     q.weather_elapsed=studio_weather_tick(q.weather_elapsed,dt,s.reduced_motion)
-    if rl.IsKeyPressed(.F2) || pad_press(.RIGHT_FACE_DOWN) {q.shot=true}
+}
+
+studio_capture_intent :: proc(q:^Studio_State,fresh,changed:bool) {
+    if fresh {q.shot=true}
+    else if changed {q.shot=false}
 }
 
 studio_pan_anchor :: proc(q:^Studio_State,pan:rl.Vector2,w,h:f32) {

@@ -96,7 +96,8 @@ CHEST_IMAGES = ("qa-chest-world.png", "qa-chest-store.png", "qa-chest-take.png",
 FOCUS_IMAGES = ("qa-focus-first.png", "qa-focus-next.png", "qa-focus-cancelled.png")
 VIEW_PARITY_SCENES = ("farm", "town", "night")
 ANIMAL_CARE_IMAGES = ("qa-care-ready.png", "qa-care-dawn.png", "qa-care-locked.png",
-                      "qa-care-vi.png", "qa-care-vi-feed.png", "qa-care-vi-partial.png")
+                      "qa-care-vi.png", "qa-care-vi-feed.png", "qa-care-vi-partial.png",
+                      "qa-care-rehome-preview.png", "qa-care-rehome-confirm-vi.png")
 LOCALIZED_IMAGES = ("qa-locale-options-en.png", "qa-locale-options-vi.png", "qa-locale-hud-vi.png",
                     "qa-locale-pause-vi.png", "qa-locale-market-vi.png", "qa-locale-calendar-vi.png")
 PRACTICE_IMAGES = ("qa-practice-board.png", "qa-practice-field.png", "qa-practice-market.png", "qa-practice-rest.png", "qa-practice-care.png")

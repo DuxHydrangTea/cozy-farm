@@ -65,7 +65,6 @@ test_end_to_end_town :: proc(o:Options) {
     pad_enabled=false
     g:=new_game();g.demo_mode=true;g.day=2;g.clock=DUSK-2;g.inv[.Wheat]=8;g.guide.pin=.Market
     s:=Session{game=g,camera=fit_camera(g.player,g.player,1),reduced_motion=true}
-    playtest_stage(&s,"errand-plan","keyboard")
     before,stat:=save_payload(&s.game);defer delete(before)
     e2e_plan_town(&s)
     trip:=town_errand_trip(&s.game,&s.town_errand,s.town_errand.order)
@@ -75,9 +74,9 @@ test_end_to_end_town :: proc(o:Options) {
     test_require(stat==.OK && during_status==.OK && string(before)==string(during) && s.game.guide.pin==g.guide.pin &&
         dark && a.status==.Ready && b.status==.Ready && town_errand_courier(&s.game,false)=="Today's courier: ready to deliver.",
         "e2e/planner correctly foresees after-dusk visits and readiness without changing progress or pin")
+    playtest_stage(&s,"errand-plan","keyboard")
     qa_write_png("qa-e2e-errand-plan.png")
     e2e_leave_planner(&s)
-    playtest_stage(&s,"errand-market","keyboard")
     test_require(e2e_walk(&s,GATE_FARM),"e2e/ordinary keys approach the outbound gate")
     qa_press_key(&s,.E);playtest_keyboard_fade(&s)
     test_require(s.game.area==.Town && e2e_walk(&s,town_errand_point(.Market)),"e2e/ordinary gate and walk reach planned Market approach")
@@ -88,6 +87,7 @@ test_end_to_end_town :: proc(o:Options) {
     qa_press_key(&s,.ENTER)
     test_require(s.game.inv[.Wheat]==g.inv[.Wheat]-1 && s.game.coins==g.coins+quote,
         "e2e/explicit Market sale uses live quote and exact one-unit debit from stock")
+    playtest_stage(&s,"errand-market","keyboard")
     qa_press_key(&s,.ESCAPE);qa_press_key(&s,.G)
     offer:=order_offer(&s.game)
     test_require(s.game.panel==.Orders && offer.status==.Ready && order_at_market(&s.game),"e2e/Courier is ready at the planned Market")
@@ -99,7 +99,6 @@ test_end_to_end_town :: proc(o:Options) {
         "e2e/Courier rewards one deliberate claim and never rewards same-day repeat")
     qa_press_key(&s,.ESCAPE)
     e2e_mark_town_visit(&s,.Market)
-    playtest_stage(&s,"errand-seeds","keyboard")
     test_require(e2e_walk(&s,town_errand_point(.Seeds)),"e2e/real keyboard route reaches the second planned counter")
     qa_press_key(&s,.E)
     test_require(s.game.panel==.Seeds,"e2e/real Seeds counter opens only after interaction")
@@ -107,9 +106,9 @@ test_end_to_end_town :: proc(o:Options) {
     qa_press_key(&s,.DOWN);qa_press_key(&s,.ENTER)
     test_require(s.game.inv[.Wheat_Seed]==g.inv[.Wheat_Seed]+1 && s.game.coins==old_coins-cost,
         "e2e/explicit Seeds purchase uses live price and changes exactly one bag unit")
+    playtest_stage(&s,"errand-seeds","keyboard")
     qa_press_key(&s,.ESCAPE)
     e2e_mark_town_visit(&s,.Seeds)
-    playtest_stage(&s,"errand-dawn","keyboard")
     test_require(e2e_walk(&s,GATE_TOWN),"e2e/keys reach planned homeward gate")
     qa_press_key(&s,.E);playtest_keyboard_fade(&s)
     test_require(s.game.area==.Farm && playtest_walk_keyboard(&s,{FARM_START.x,GATE_FARM.y}) &&
@@ -138,6 +137,7 @@ test_end_to_end_town :: proc(o:Options) {
         town_errand_counter(&s.game,.Market).status==.Ready && town_errand_counter(&s.game,.Seeds).status==.Ready &&
         expected>=s.game.clock && !dark_next,
         "e2e/fresh plan recomputes dawn travel, market stock, seasonal seed readiness and the next Courier")
+    playtest_stage(&s,"errand-dawn","keyboard")
     qa_write_png("qa-e2e-errand-dawn.png")
     playtest_expect_no_global_game_files()
     fmt.println("QA_TEST_PASS")
@@ -236,7 +236,6 @@ test_end_to_end_studio :: proc(o:Options) {
     old:=s.studio.camera
     old_borderless:=rl.IsWindowState({.BORDERLESS_WINDOWED_MODE})
     saved,_:=save_payload(&s.game);defer delete(saved)
-    playtest_stage(&s,"studio-toggle","keyboard")
     playtest_key(.F11,true);playtest_key(.F2,true)
     step(&s,0.017)
     draw_frame(&s)
@@ -262,7 +261,7 @@ test_end_to_end_studio :: proc(o:Options) {
         s.studio.camera==old && s.studio.anchor==0 && s.studio.light==1 && s.studio.overlay &&
         profile_entry_status(PLAYER_PHOTO_DIRECTORY,true)==.Missing,
         "e2e/actual F11 roundtrip returns 960x600 composition intact without exporting the stale shot")
-    playtest_stage(&s,"studio-fresh-capture","keyboard")
+    playtest_stage(&s,"studio-toggle","keyboard")
     qa_press_key(&s,.H)
     qa_render_panel(&s,"qa-e2e-studio-clean.png")
     qa_press_key(&s,.H)
@@ -280,6 +279,7 @@ test_end_to_end_studio :: proc(o:Options) {
         strings.has_prefix(basename,"cozy-photo-day000004-farm-studio-") &&
         strings.has_suffix(basename,".png") && os.base(photos[0])==basename && !s.studio.shot,
         "e2e/fresh settled F2 exports exactly one appropriately named image and a basename-only receipt")
+    playtest_stage(&s,"studio-fresh-capture","keyboard")
     locales:=[2]bool{true,false}
     for vi in locales {
         s.game.vi_ui=vi

@@ -45,7 +45,7 @@ Mở bằng `--lang=vi` hoặc `--lang=en` để chọn ngôn ngữ cho lần ch
 | F6 | Xuất một bản sao tiến trình; không thay save chính |
 | F8 | Xem bản dự phòng; bấm lại theo nhắc trên màn hình để khôi phục |
 
-Thanh công cụ mặc định: **1** tay không, **2** hạt lúa mì, **3** hạt dâu, **4** hạt dưa, **5** hạt bí, **6** phân bón, **7** lúa mì, **8** dâu, **9** dưa. Chọn nông sản để cho ăn theo ý mình; nếu không chọn, game dùng thức ăn phù hợp trong túi hoặc lúa mì. **Shift + chuột trái** ở một số hàng cửa tiệm để mua/bán theo nhóm; số lượng hiện trên dòng giao dịch.
+Thanh công cụ mặc định: **1** tay không, **2** hạt lúa mì, **3** hạt dâu, **4** hạt dưa, **5** hạt bí, **6** phân bón, **7** lúa mì, **8** dâu, **9** dưa. Chọn nông sản để cho ăn theo ý mình; nếu không chọn, game dùng thức ăn phù hợp trong túi hoặc lúa mì. **Shift + chuột trái** ở một số hàng cửa tiệm để mua/bán theo nhóm; số lượng hiện trên dòng giao dịch. Giữ **Shift** hoặc **RT** cho đến khi thấy số lượng mới, rồi hãy xác nhận.
 
 ## Chơi nhanh bằng tiếng Việt
 
@@ -480,7 +480,7 @@ Lệnh thứ hai mở các ca thử tự động ở 960×600 và chỉ dùng h�
 
 Khi có người thử trực tiếp, hãy dùng một thư mục riêng với hồ sơ thử, rồi đánh dấu đạt hoặc ghi lại lỗi cho từng mục sau:
 
-- Bàn phím: đi từ nhà ra ruộng, gieo và thu hoạch; dùng Shift+Enter bán đúng lô, Esc đóng chợ, rồi về nhà.
+- Bàn phím: đi từ nhà ra ruộng, gieo và thu hoạch; dùng Shift, xem số lượng mới rồi nhấn Enter bán đúng lô, Esc đóng chợ, rồi về nhà.
 - Tay cầm thật: rút tay cầm khi đang giữ nút xác nhận ở Chợ; kết nối lại, thả rồi nhấn mới. Không được bán thêm trước lần nhấn mới.
 - Mất tiêu điểm: chuyển sang cửa sổ khác, quay lại và tiếp tục. Nút tiếp tục không được đồng thời thực hiện thao tác trong game.
 - Giao diện 960×600: kiểm tra Chợ, HUD và bộ chọn hồ sơ bằng tiếng Anh và tiếng Việt với tương phản cao.

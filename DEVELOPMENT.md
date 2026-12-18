@@ -1278,3 +1278,9 @@ launch overrides and throwaway-ZIP help checks. Profiles, progress and options
 are generated in new QA case directories. The reports distinguish actual native
 window geometry changes from synthetic focus events. This does not count as
 physical playtesting or release eligibility and does not stage a release.
+
+### Reviewed input and deferred capture
+
+Trade accepts a changed batch size only after its offer is painted; hold Shift/RT, then confirm. A quest slot change, active-farm selection movement, or a parcel that ripens on the click frame cannot silently confirm the newly selected action. Manual Save and Export consume the action frame so the written revision matches the resources on screen. Desktop Resume and the transient HUD notice use presented geometry, not a newly resized or expired overlay.
+
+Studio still defers a fresh F2 through the F11 viewport change, but a later explicit change to the lens, anchor, light, weather, or mode drops the old request. A pan that clamps to the same position does not discard the restored borderless bookmark. End-to-end evidence now marks real post-action states, including Farm morning on day three; this remains a generated-fixture diagnostic, not release or hands-on certification.

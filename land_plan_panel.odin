@@ -73,8 +73,7 @@ land_plan_goal_copy :: proc(g:^Game,goal:Land_Plan_Goal,vi:bool)->string {
     case .Make_Room: return "Chừa chỗ trong túi xu rồi bán bánh len." if vi else "Make room in the coin pouch, then sell the Wool Cake."
     case .Buy_Bees: return "Bắt đầu nuôi ong để lấy mật." if vi else "Start keeping bees for honey."
     case .Bee_Pen_Full:
-        return fmt.tprintf("Đã đủ %d vật nuôi; chưa mua được ong.",len(g.animals)) if vi else
-            fmt.tprintf("Farm has %d animals. No room to add bees.",len(g.animals))
+        return "Hết chỗ cho ong; xem mục tìm nhà mới." if vi else "No room for bees. See Rehome in Animal Care."
     case .Save_Bee_Coins:
         gap:=max(0,animal_price(.Bee)-g.coins)
         return fmt.tprintf("Thiếu %d xu để mua ong.",gap) if vi else fmt.tprintf("Coins still needed for bees: %d.",gap)
@@ -85,7 +84,21 @@ land_plan_goal_copy :: proc(g:^Game,goal:Land_Plan_Goal,vi:bool)->string {
     case .Feed_Bees: return "Cho ong ăn để lấy mật." if vi else "Feed the bees to start a honey ration."
     case .Await_Honey: return "Chờ đàn ong làm xong mẻ mật." if vi else "Let the bees finish their honey."
     case .Collect_Honey: return "Thu mật đã sẵn tại tổ ong." if vi else "Collect honey at the apiary."
-    case .Gather_Wool: return "Kiếm len từ cừu đã cho ăn." if vi else "Gather wool from fed sheep."
+    case .Gather_Wool: return "Thu len đã sẵn tại chuồng cừu." if vi else "Collect the ready wool at the sheep pen."
+    case .Fetch_Cake: return "Lấy bánh len đã làm trong rương." if vi else "Take your finished Wool Cake from the farmhouse chest."
+    case .Fetch_Wool: return "Lấy một phần len trong rương." if vi else "Take one wool from the farmhouse chest."
+    case .Buy_Sheep: return "Mua cừu để lấy len." if vi else "Buy a sheep to source wool."
+    case .Sheep_Pen_Full: return "Đã hết chỗ cho cừu; xem mục tìm nhà mới." if vi else "No room for sheep. See Rehome in Animal Care."
+    case .Save_Sheep_Coins:
+        gap:=max(0,animal_price(.Sheep)-g.coins)
+        return fmt.tprintf("Thiếu %d xu để mua cừu.",gap) if vi else fmt.tprintf("Coins still needed for sheep: %d.",gap)
+    case .Find_Sheep_Feed: return "Tìm lúa mì hoặc bí ngô cho cừu." if vi else "Find wheat or another suitable feed for sheep."
+    case .Feed_Sheep: return "Cho cừu ăn để lấy len." if vi else "Feed the sheep to start a wool ration."
+    case .Await_Wool: return "Chờ cừu đã ăn tạo len." if vi else "Let the paid wool ration finish."
+    case .Free_Wool_Fertilizer: return "Chừa một chỗ đựng phân bón rồi thu len." if vi else "Free one fertilizer space before collecting wool."
+    case .Fetch_Wheat:
+        n:=max(0,2-g.inv[.Wheat])
+        return fmt.tprintf("Lấy %d phần lúa mì trong rương.",n) if vi else fmt.tprintf("Take %d wheat from the farmhouse chest.",n)
     case .Harvest_Wheat: return "Chuẩn bị hai phần lúa mì." if vi else "Set aside two wheat for the cake."
     case .Craft_Cake: return "Đã đủ nguyên liệu: làm bánh len ở xưởng." if vi else "Ingredients ready: craft a Wool Cake at the workshop."
     case .Sell_Cake: return "Mang bánh len đến chợ để bán." if vi else "Take the Wool Cake to the Harvest Market."

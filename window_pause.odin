@@ -8,7 +8,7 @@ WINDOW_PAUSE_VI_RESUME :: "Enter / A hoặc nhấp chuột để tiếp tục"
 WINDOW_PAUSE_VI_AWAY :: "Quay lại cửa sổ này trước"
 WINDOW_PAUSE_VI_BODY :: "Rời cửa sổ: giờ và thao tác tạm dừng."
 
-Window_Pause_State :: struct {blocked, focused:bool}
+Window_Pause_State :: struct {blocked, focused:bool, resume_view:[2]i32}
 
 // False means skip the whole current frame, including the frame consuming Resume.
 // A button held across a focus change cannot apply a world action in that frame.
@@ -16,7 +16,7 @@ window_pause_update :: proc(state:^Window_Pause_State,enabled,focused,resume:boo
     if !enabled {state^={focused=focused};return true}
     previously_focused:=state.focused
     state.focused=focused
-    if !focused {state.blocked=true;return false}
+    if !focused {state.blocked=true;state.resume_view={};return false}
     if !state.blocked {return true}
     if previously_focused && resume {state.blocked=false}
     return false
@@ -25,6 +25,7 @@ window_pause_update :: proc(state:^Window_Pause_State,enabled,focused,resume:boo
 window_pause_guard :: proc(s:^Session,enabled,focused,resume:bool)->bool {
     was_blocked:=s.window_pause.blocked
     proceed:=window_pause_update(&s.window_pause,enabled,focused,resume)
+    if !focused && s.rehome.consent.armed {care_rehome_disarm(s)}
     if !was_blocked && s.window_pause.blocked {
         // Destructive confirmations and pending capture are never carried across an app switch.
         backup_disarm(s)
@@ -36,12 +37,12 @@ window_pause_guard :: proc(s:^Session,enabled,focused,resume:bool)->bool {
     return proceed
 }
 
-window_pause_accept :: proc()->bool {
+window_pause_accept :: proc(s:^Session)->bool {
     if rl.IsKeyDown(.W) || rl.IsKeyDown(.A) || rl.IsKeyDown(.S) || rl.IsKeyDown(.D) ||
        rl.IsKeyDown(.UP) || rl.IsKeyDown(.DOWN) || rl.IsKeyDown(.LEFT) || rl.IsKeyDown(.RIGHT) ||
        shift_held() || pad_hold(.RIGHT_TRIGGER_2) || pad_motion()!={0,0} {return false}
     return rl.IsKeyPressed(.ENTER) || rl.IsKeyPressed(.KP_ENTER) || pad_press(.RIGHT_FACE_DOWN) ||
-        window_pause_pointer_accept(rl.IsMouseButtonPressed(.LEFT),rl.GetMousePosition(),
+        window_pause_shown_pointer(&s.window_pause,rl.IsMouseButtonPressed(.LEFT),rl.GetMousePosition(),
             rl.GetScreenWidth(),rl.GetScreenHeight())
 }
 
@@ -51,6 +52,11 @@ window_pause_rect :: proc(w,h:i32)->rl.Rectangle {
 
 window_pause_resume_rect :: proc(box:rl.Rectangle)->rl.Rectangle {
     return {box.x+34,box.y+131,512,47}
+}
+
+window_pause_shown_pointer :: proc(state:^Window_Pause_State,pressed:bool,point:rl.Vector2,w,h:i32)->bool {
+    return state.blocked && state.focused && state.resume_view==[2]i32{w,h} &&
+        window_pause_pointer_accept(pressed,point,w,h)
 }
 
 window_pause_pointer_accept :: proc(pressed:bool,point:rl.Vector2,w,h:i32)->bool {
@@ -77,6 +83,7 @@ window_pause_draw :: proc(s:^Session) {
     }
     b:=window_pause_resume_rect(box)
     if s.window_pause.focused {
+        s.window_pause.resume_view={w,h}
         fill,chip_ink:=options_row_palette(true,contrast)
         art_round(b.x,b.y,b.width,b.height,0.24,fill)
         art_line(b.x+12,b.y+18,b.x+18,b.y+23,2,chip_ink)
