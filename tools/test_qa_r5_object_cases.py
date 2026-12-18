@@ -61,6 +61,45 @@ class CropSheetFixtures(unittest.TestCase):
         self.assertEqual(variants["lower_only"][cases.LOWER_CROPS],variants["both_valid"][cases.LOWER_CROPS])
         self.assertNotEqual(variants["corrupt_main"][cases.MAIN_CROPS],variants["both_valid"][cases.MAIN_CROPS])
 
+    def test_four_berry_stages_and_decoys_occupy_different_lower_sheet_rows(self):
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/"lower.png"
+            path.write_bytes(cases.crop_fixture_sheets("both_valid")[cases.LOWER_CROPS])
+            sheet=read_raster(path,(112,256))
+            for j in range(4):
+                x=32+16*j
+                def pixel(px,py):
+                    at=4*(py*112+px)
+                    return tuple(sheet[at:at+4])
+                crown,foot=cases.crop_stage_colors(1,j)
+                red_top,red_foot=cases.rejected_red_root_colors(j)
+                self.assertNotEqual((crown,foot),(red_top,red_foot))
+                self.assertEqual(pixel(x+4,109),crown)
+                self.assertEqual(pixel(x+6,120),foot)
+                self.assertEqual(pixel(x+4,141),red_top)
+                self.assertEqual(pixel(x+6,152),red_foot)
+
+    def test_already_valid_berry_marker_cannot_hide_the_old_row(self):
+        w,h=cases.VIEW
+        before=bytes(w*h*4)
+        raster=bytearray(before)
+        def put(x,y,rgba):
+            at=4*(y*w+x)
+            raster[at:at+4]=bytes(rgba)
+        for i in range(4):
+            for j in range(4):
+                x,y=int(110+64*1.6*i),int(92+64*1.6*j)
+                crown,foot=cases.crop_stage_colors(i,j)
+                put(x,y-25,crown)
+                put(x,y+9,foot)
+        sheets=frozenset({cases.MAIN_CROPS,cases.LOWER_CROPS})
+        cases.compare_crop_regions(raster,before,sheets)
+        j=2
+        x,y=int(110+64*1.6),int(92+64*1.6*j)
+        put(x-4,y-25,cases.rejected_red_root_colors(j)[0])
+        with self.assertRaisesRegex(qa.QAFailure,"rejected red-root row y128"):
+            cases.compare_crop_regions(raster,before,sheets)
+
     def test_tomato_row_marker_is_rejected_as_melon_even_if_both_sheets_open(self):
         w,h=cases.VIEW
         baseline=bytes(w*h*4)

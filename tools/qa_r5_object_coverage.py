@@ -28,7 +28,8 @@ EXACT_PROOF = {
     "buildings":{"buildings":list(PROVEN_GROUPS["buildings"]),"furnishings":["chest"],
                  "cases":list(STRUCTURE_STATES),"anchored_native_pixels":True,"contrast_uses_fallback":True},
     "crops":{"verified_crops":list(PROVEN_GROUPS["crops"]),"intentional_geometry_only":["melon"],
-             "independent_sheets":["main","lower"],"stage_probes_per_image":20,
+             "independent_sheets":["main","lower"],"berry_source_y":96,"red_root_decoy_rejected_y":128,
+             "stage_probes_per_image":20,
              "cases":list(CROP_VARIANTS),"anchored_native_pixels":True},
     "ui":{"icons":list(PROVEN_GROUPS["icons"]),"props":list(PROVEN_GROUPS["props"]),
            "unsupported_icon_aliases":False,"tight_vietnamese_caption_unchanged":True,
@@ -69,6 +70,8 @@ def extend_native_coverage(base:dict,structures:dict,crops:dict,ui:dict)->dict:
             row["fixture_sources"]=["isolated_no_assets","generated_corrupt_and_wrong_size","generated_valid_rgba"]
         if group=="crops":
             row["intentional_geometry_only"]=["melon"]
+            row["berry_source_y"]=96
+            row["red_root_decoy_rejected_y"]=128
     return {"scope":"synthetic_object_art_r5","licensed_pack_used_for_rendering":False,
             "release_eligible":False,"covers_unlisted_objects":False,"coverage":list(rows.values())}
 
