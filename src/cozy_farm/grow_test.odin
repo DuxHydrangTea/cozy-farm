@@ -103,6 +103,7 @@ test_growth_round_two :: proc() {
     test_farm_ledger_paid_residue()
     test_favorite_rations()
     test_courier_feed_reserve()
+    test_batch_fertilizer_dusk_projection()
 }
 
 test_growth_batch_diagnostics :: proc() {
@@ -315,4 +316,31 @@ test_courier_feed_reserve :: proc() {
     farm_animals(&g,.Cow,.Wheat)
     test_require(g.inv[.Wheat]==amount-1 && g.animals[0].feed==92,
         "explicit option spends the order crop even without another available feed")
+}
+test_batch_fertilizer_dusk_projection :: proc() {
+    g:=new_game()
+    g.clock=DUSK-25
+    g.plots[0]={crop=.Wheat,growth=0.65} // bonus crosses the threshold
+    g.plots[1]={crop=.Wheat,growth=0.85} // would ripen anyway
+    g.plots[2]={crop=.Wheat,growth=0.2}  // still needs more daylight
+    g.inv[.Fertilizer]=3
+    before:=g
+    hint:=string(farm_batch_preview(&g,1,.Fertilizer))
+    test_require(strings.contains(hint,"1/3 newly ripe by dusk") && g==before,
+        "fertilizer dusk preview only counts newly ripe crops and changes no field")
+    g.inv[.Fertilizer]=2
+    blocked:=string(farm_batch_preview(&g,1,.Fertilizer))
+    test_require(strings.contains(blocked,"short 1") && !strings.contains(blocked,"by dusk"),
+        "short fertilizer stock preserves priority of the existing missing-stock report")
+    g.inv[.Fertilizer]=3
+    g.clock=DUSK
+    test_require(!strings.contains(string(farm_batch_preview(&g,1,.Fertilizer)),"by dusk"),
+        "preview at night does not claim a crop will ripen today")
+    g.clock=DUSK-25
+    farm_plot(&g,1,.Fertilizer,true)
+    world_step(&g,25)
+    world_step(&before,25)
+    test_require(g.inv[.Fertilizer]==0 && g.plots[0].growth==1 && before.plots[0].growth<1 &&
+        g.plots[1].growth==1 && before.plots[1].growth==1 && g.plots[2].growth<1 && before.plots[2].growth<1,
+        "real fertilize and dusk match forecast with adjacent already-ripe and still-growing cases")
 }
