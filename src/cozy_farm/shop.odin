@@ -1137,6 +1137,16 @@ shop_draw :: proc(g:^Game) {
             tip=nil
         }
     }
+    if g.panel==.Processor && tip!=nil {
+        row:=trade_preview_row(&view,&m,r,shown,offset,rl.GetMousePosition(),use_pad,g.panel)
+        if row!=nil {
+            compare:=artisan_spread_copy(artisan_spread(g,row.item,row.count),g.vi_ui)
+            if compare!="" {
+                field_draft_text(g.vi_ui,compare,compare,r.x+24,r.y+r.height-53,r.width-48,14,TRADE_INK)
+                tip=nil
+            }
+        }
+    }
     if tip!=nil { trade_text(tip,r.x+24,r.y+r.height-54,15,TRADE_INK) }
     menu_input_draw(trade_input_footer(g.panel,use_pad),g.vi_ui,r.x+24,
         r.y+r.height-(35 if g.vi_ui else 32),i32(r.width)-48,16,TRADE_INK)
@@ -1578,6 +1588,7 @@ trade_tests :: proc() {
     trade_reordered_focus_tests()
     trade_advice_tests()
     test_courier_sale_reserve()
+    test_artisan_spread()
     trade_receipt_tests()
     trade_filter_tests()
     trade_scarcity_tests()
