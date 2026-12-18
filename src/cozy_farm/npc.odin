@@ -876,7 +876,8 @@ quest_draw_conversation :: proc(g: ^Game, r: rl.Rectangle) {
     person := people[i]
     quest_text(person.name, r.x+24, r.y+21, 30, Q_INK)
     quest_text(person.role, r.x+24, r.y+59, 16, Q_MUTED)
-    quest_text(person.greeting, r.x+24, r.y+88, 18, Q_INK)
+    greeting:=neighbor_greeting(i,g.clock)
+    locale_ui_text(g.vi_ui,greeting.en,greeting.vi,i32(r.x)+24,i32(r.y)+88,18,Q_INK)
     for q, slot in g.quests.records[i] {
         y := r.y+120+f32(slot)*94
         is_ready:=quest_delivery_status(g,q)==.Ready
