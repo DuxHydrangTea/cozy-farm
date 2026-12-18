@@ -192,6 +192,15 @@ farm_harvested_plot :: proc(g:^Game,index:int)->bool {
     return regrows
 }
 
+farm_wheat_seed_bonus :: proc(g:^Game,p:Plot)->bool {
+    return g.level>=1 && p.crop==.Wheat && p.fertilized && p.growth>=1
+}
+
+farm_batch_seed_bonus :: proc(g:^Game,tiles:[]int)->(count:int) {
+    for i in tiles {if farm_wheat_seed_bonus(g,g.plots[i]) {count+=1}}
+    return min(count,max(0,INV_LIMIT-g.inv[.Wheat_Seed]))
+}
+
 farm_batch_harvest :: proc(g: ^Game, tiles: []int) -> bool {
     yield, fits := farm_batch_yield(g,tiles)
     if !fits {
@@ -201,9 +210,17 @@ farm_batch_harvest :: proc(g: ^Game, tiles: []int) -> bool {
     for n, kind in yield {
         if n > 0 do give(g, kind, n)
     }
+    seeds:=farm_batch_seed_bonus(g,tiles)
+    if seeds>0 {_=give(g,.Wheat_Seed,seeds)}
     regrew:=false
     for i in tiles { if farm_harvested_plot(g,i) {regrew=true} }
-    if regrew {
+    if seeds>0 && regrew {
+        tell(g,fmt.tprintf("Bụi dâu sẽ mọc lại. Giữ %d hạt lúa.",seeds) if g.vi_ui else
+            fmt.tprintf("Berry bushes regrow. Saved %d wheat seeds.",seeds))
+    } else if seeds>0 {
+        tell(g,fmt.tprintf("Đã thu hoạch và giữ %d hạt lúa.",seeds) if g.vi_ui else
+            fmt.tprintf("Harvested and saved %d wheat seeds.",seeds))
+    } else if regrew {
         tell(g, "Đã thu hoạch. Bụi dâu được bón phân sẽ mọc lại." if g.vi_ui else
             "Harvested. Fertilized berry bushes will regrow.")
     } else {tell(g, "Nearby crops harvested.")}
@@ -224,8 +241,11 @@ farm_plot :: proc(g: ^Game, index: int, item: Item, batch := false) {
             tell(g, "Bag full. The harvest will wait.")
             return
         }
+        saved_seed:=farm_wheat_seed_bonus(g,p^) && give(g,.Wheat_Seed,1)
         if farm_harvested_plot(g,index) {
             tell(g, "Đã hái dâu. Bụi dâu sẽ mọc lại." if g.vi_ui else "Picked a berry. The bush will regrow.")
+        } else if saved_seed {
+            tell(g,"Thu lúa và giữ một hạt giống." if g.vi_ui else "Harvested wheat and saved one seed.")
         } else {tell(g, "Harvest collected. Sell it, feed an animal, or cook with it.")}
     } else if item == .Fertilizer {
         if p.fertilized {
@@ -361,6 +381,8 @@ farm_batch_preview :: proc(g: ^Game, index: int, item: Item) -> cstring {
     case .Harvest:
         harvest, fits := farm_batch_yield(g,tiles[:count])
         if !fits do return farm_batch_room_hint(g,harvest)
+        seeds:=farm_batch_seed_bonus(g,tiles[:count])
+        if seeds>0 {return fmt.ctprintf("Shift+E Harvest %d | +%d wheat seed",count,seeds)}
         return rl.TextFormat("Shift+E  Harvest %d plots", c.int(count))
     case .Fertilize:
         if !has(g,item,count) do return fmt.ctprintf("Batch needs %d fertilizer (short %d)",count,count-g.inv[item])

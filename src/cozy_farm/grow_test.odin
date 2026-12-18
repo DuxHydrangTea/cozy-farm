@@ -19,7 +19,10 @@ test_growth_round_one :: proc() {
     test_require(r.inv[.Wheat]==998 && r.plots[2].growth==1, "growth batch harvest no partial bag overrun")
     r.inv[.Wheat]=990
     farm_plot(&r,1,.None,true)
-    test_require(r.inv[.Wheat]==994 && r.plots[1].crop==.None, "growth batch harvest commit")
+    test_require(r.inv[.Wheat]==994 && r.plots[1].crop==.None && r.inv[.Wheat_Seed]==4,
+        "growth batch harvest commits every fertilized wheat seed bonus")
+    // Separate the emergency-seed scenario from the harvest reward.
+    r.inv[.Wheat_Seed]=0
     r.inv[.Wheat]=0
     r.coins=0
     r.inv[.Melon_Seed]=1
