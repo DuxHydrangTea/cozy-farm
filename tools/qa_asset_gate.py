@@ -191,6 +191,7 @@ REVIEWED_RUNTIME = {
         ), (
             'assets/Animals/Cow/Cow_01.png',
             'assets/Animals/Duck/Duck_01.png',
+            'assets/Animals/Sheep/Sheep_01.png',
         ), ()),
     ),
     'src/cozy_farm/farm_plot_soil.odin': (
