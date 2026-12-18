@@ -153,7 +153,10 @@ market_outlook_draw :: proc(s:^Session) {
         rl.DrawText(">" if i==1 else "<",i32(b.x)+20,i32(b.y)+8,18,BAG_CREAM)
     }
     if g.vi_ui {
-        vi_draw(market_outlook_title_vi(&v),x+101,y+75,20,BAG_INK)
+        title:=market_outlook_title_vi(&v)
+        x_label:=f32(x+101)
+        shift:=item_icon_caption_offset(v.item,x_label,f32(y+82),vi_width(title,20),598)
+        vi_draw(title,i32(x_label+shift),y+75,20,BAG_INK)
         market_outlook_plot({r.x+26,r.y+120,747,139},&v,g.high_contrast,true)
         field_draft_text(true,lot,lot,f32(x+29),f32(y+269),742,15,BAG_INK)
         first,second:=market_outlook_caption_vi(&v)
@@ -166,7 +169,9 @@ market_outlook_draw :: proc(s:^Session) {
         return
     }
     title:=fmt.ctprintf("%s  |  In bag: %d",item_name(v.item),v.bag)
-    rl.DrawText(title,x+101,y+80,22,BAG_INK)
+    x_label:=f32(x+101)
+    shift:=item_icon_caption_offset(v.item,x_label,f32(y+82),rl.MeasureText(title,22),598)
+    rl.DrawText(title,i32(x_label+shift),y+80,22,BAG_INK)
     market_outlook_plot({r.x+26,r.y+120,747,139},&v,g.high_contrast)
     field_draft_text(false,lot,lot,f32(x+29),f32(y+273),742,15,BAG_INK)
     first,second:=market_outlook_caption(&v)

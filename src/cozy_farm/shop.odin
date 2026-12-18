@@ -1036,6 +1036,7 @@ shop_update :: proc(g:^Game) -> (receipt:Trade_Receipt) {
 
 trade_row_icon_item :: proc(panel:Panel,item:Item)->Item {
     if panel==.Seeds && seed_crop(item)!=.None {return item}
+    if panel==.Market && market_outlook_sellable(item) {return item}
     return .None
 }
 
