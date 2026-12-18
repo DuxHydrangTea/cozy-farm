@@ -8,8 +8,8 @@ farm_gate_pavement_box :: proc(p:rl.Vector2)->rl.Rectangle {
     return {p.x-43,p.y-3,86,26}
 }
 
-terrain_gate_pavement_rects :: proc(cell:Terrain_Tile_Cell,box:rl.Rectangle)->(src,dst:rl.Rectangle,ok:bool) {
-    src,dst,ok=terrain_ground_path_rects(.Farm,cell,box)
+terrain_gate_pavement_rects :: proc(cell:Terrain_Tile_Cell,box:rl.Rectangle,area:=Area.Farm)->(src,dst:rl.Rectangle,ok:bool) {
+    src,dst,ok=terrain_ground_path_rects(area,cell,box)
     if !ok {return {},{},false}
     // The upper-left 2x2 block is filled brick. Its adjacent atlas cells
     // are decorative frames; never sample them to complete a partial tile.
@@ -21,14 +21,17 @@ terrain_gate_pavement_rects :: proc(cell:Terrain_Tile_Cell,box:rl.Rectangle)->(s
 }
 
 terrain_gate_pavement_draw :: proc(p:rl.Vector2,view:Draw_View)->bool {
+    return terrain_pavement_draw(.Farm,farm_gate_pavement_box(p),view)
+}
+
+terrain_pavement_draw :: proc(area:Area,box:rl.Rectangle,view:Draw_View)->bool {
     texture:=terrain_ground_texture(.Gate_Pavement)
     if texture.id==0 {return false}
-    box:=farm_gate_pavement_box(p)
     if !draw_view_hits(view,box.x,box.y,box.x+box.width,box.y+box.height) {return true}
-    cells:=terrain_map_visible_cells(.Farm,{box.x,box.y,box.x+box.width,box.y+box.height,true})
+    cells:=terrain_map_visible_cells(area,{box.x,box.y,box.x+box.width,box.y+box.height,true})
     for row in cells.row_begin..<cells.row_end {
         for col in cells.col_begin..<cells.col_end {
-            src,dst,ok:=terrain_gate_pavement_rects({col,row},box)
+            src,dst,ok:=terrain_gate_pavement_rects({col,row},box,area)
             if ok {rl.DrawTexturePro(texture,src,dst,{},0,rl.WHITE)}
         }
     }

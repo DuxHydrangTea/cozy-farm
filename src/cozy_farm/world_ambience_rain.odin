@@ -58,6 +58,7 @@ world_ambience_headless_test :: proc(t:^testing.T) {
     test_terrain_pond_ripple(t)
     test_terrain_gate_pavement(t)
     test_terrain_pond_deck(t)
+    test_terrain_fountain_art(t)
     test_world_cloud_shadow(t)
     test_world_autumn_wind(t)
     test_farm_gate_forecast_ambience(t)
