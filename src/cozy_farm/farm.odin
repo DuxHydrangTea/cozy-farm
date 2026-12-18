@@ -341,6 +341,19 @@ farm_batch_room_hint :: proc(g:^Game,yield:[Item]int)->cstring {
     return fmt.ctprintf("Free bag room: %s",note)
 }
 
+farm_fertilizer_dusk_wins :: proc(g:^Game,tiles:[]int)->(count:int) {
+    daylight:=max(0,DUSK-g.clock)
+    if daylight<=0 {return 0}
+    for i in tiles {
+        before:=g.plots[i]
+        if before.crop==.None || before.fertilized || before.growth>=1 {continue}
+        after:=before
+        after.fertilized=true
+        if crop_work_left(g,before)>daylight && crop_work_left(g,after)<=daylight {count+=1}
+    }
+    return
+}
+
 farm_batch_preview :: proc(g: ^Game, index: int, item: Item) -> cstring {
     action, tiles, count := farm_batch_targets(g,index,item)
     if count < 2 do return nil
@@ -351,6 +364,8 @@ farm_batch_preview :: proc(g: ^Game, index: int, item: Item) -> cstring {
         return rl.TextFormat("Shift+E  Harvest %d plots", c.int(count))
     case .Fertilize:
         if !has(g,item,count) do return fmt.ctprintf("Batch needs %d fertilizer (short %d)",count,count-g.inv[item])
+        gains:=farm_fertilizer_dusk_wins(g,tiles[:count])
+        if gains>0 {return fmt.ctprintf("Shift+E Fertilize %d | %d/%d newly ripe by dusk",count,gains,count)}
         return rl.TextFormat("Shift+E  Fertilize %d plots", c.int(count))
     case .Plant:
         if !has(g,item,count) do return fmt.ctprintf("Batch needs %d seeds (short %d)",count,count-g.inv[item])
