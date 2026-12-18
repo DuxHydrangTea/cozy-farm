@@ -89,6 +89,20 @@ normal source, asset-free compilation, PE payload, and existing ZIP checks even
 when the art and fallback cases pass. Never copy a licensed pack into a test
 fixture or share raw pack paths, images or hashes in a QA report.
 
+
+To see what was actually exercised, run
+`python tools/qa_object_art_coverage.py` (or use `--exe <candidate.exe>` to
+scan and test an existing Windows candidate). The short JSON table distinguishes
+geometry fallback from decoded synthetic sprites, and labels untested groups
+rather than assuming they rendered. `--fallback-only` explicitly skips the
+positive sprite and edge cases. The current matrix covers the four existing
+trees, one chicken sheet and the plaza bench; the exact edge pair is a tree
+canopy in the normal camera and a bench back using the Studio camera at
+960×600 and 1280×720. It does not certify untested buildings, icons or crops,
+any particular licensed pack, or release eligibility. The existing build
+payload audit can still compare declared local sheets read-only, independently
+of the generated art used to render these cases.
+
 ## Terrain tile grid
 
 Use 16 x 16 source pixels per terrain cell for the local Cute Fantasy
