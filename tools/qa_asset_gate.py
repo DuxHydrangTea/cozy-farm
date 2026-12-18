@@ -96,6 +96,9 @@ REVIEWED_RUNTIME = {
             ('farm_care_hay_draw', 'e0473b54c53fb9acd72dba20d6972e902d442ee55db12febf7eaa4447cc5c418'),
         ), ('assets/Outdoor decoration/Hay_Bales.png',), ()),
     ),
+    'src/cozy_farm/farm_chest_art.odin': (
+        ((('farm_chest_open_sprite', '33f9d40983cc9fe222ccb8d8214ed4ffaafb56815df0663c54e6f7d4c52a22ee'),), (), ()),
+    ),
     # End reviewed Farm object sprite sites.
     'src/cozy_farm/town_lantern_art.odin': (
         ((
