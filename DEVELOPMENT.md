@@ -67,6 +67,9 @@ can next be fed. It is not a watering station, source of feed or new target.
 The optional local `assets/Outdoor decoration/Water_Troughs.png` uses only the
 empty horizontal frame, and is omitted in high contrast, clean photos, or
 when the sheet is missing. Check with `--test-farm-world-access --qa-livestock-assets`.
+Animal Care may use a single optional local `assets/Outdoor decoration/Hay_Bales.png`
+pictogram to identify the feed-stock line, not a new feed item. The accessible
+text and bag counts are authoritative; inspect with `--qa-animal-care --qa-livestock-assets`.
 Use `--qa-livestock-assets` with a private Farm capture to compare load
 and fallback; no pack art is ever shipped.
 The farm and town use the full-tree frames of the oak,

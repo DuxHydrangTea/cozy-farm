@@ -111,6 +111,14 @@ REVIEWED_RUNTIME = {
             ('farm_feed_trough_draw', 'bc3d06d7195de5436686eae58530832bd92660d2aa92b3c0d1ce833b95009a1d'),
         ), ('assets/Outdoor decoration/Water_Troughs.png',), ()),
     ),
+    'src/cozy_farm/farm_care_hay.odin': (
+        ((
+            ('@atlas_type_declarations', '1'),
+            ('farm_care_hay_assets_close', '1da5778be94af936397965e9b45d63b3969881691c7a52ee2d6b8c9d27c1798f'),
+            ('farm_care_hay_assets_open', '5a4d0011f93893c6b2bf768f5c3f76236fe7ed93b9f792583fc619dd8a4537f0'),
+            ('farm_care_hay_draw', 'e0473b54c53fb9acd72dba20d6972e902d442ee55db12febf7eaa4447cc5c418'),
+        ), ('assets/Outdoor decoration/Hay_Bales.png',), ()),
+    ),
     # End reviewed Farm object sprite sites.
     'src/cozy_farm/town_lantern_art.odin': (
         ((
