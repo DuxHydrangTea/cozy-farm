@@ -179,6 +179,19 @@ farm_batch_yield :: proc(g: ^Game, tiles: []int) -> (yield: [Item]int, fits: boo
     return
 }
 
+BERRY_REGROWTH_START :: f32(0.35)
+
+farm_berry_regrows :: proc(g:^Game,p:Plot)->bool {
+    return p.crop==.Berry && p.fertilized && can_plant_crop(.Berry,g.day,g.level)
+}
+
+farm_harvested_plot :: proc(g:^Game,index:int)->bool {
+    regrows:=farm_berry_regrows(g,g.plots[index])
+    g.plots[index]=Plot{crop=.Berry,growth=BERRY_REGROWTH_START} if regrows else Plot{}
+    g.timing.plots[index]={}
+    return regrows
+}
+
 farm_batch_harvest :: proc(g: ^Game, tiles: []int) -> bool {
     yield, fits := farm_batch_yield(g,tiles)
     if !fits {
@@ -188,8 +201,12 @@ farm_batch_harvest :: proc(g: ^Game, tiles: []int) -> bool {
     for n, kind in yield {
         if n > 0 do give(g, kind, n)
     }
-    for i in tiles { g.plots[i] = {} }
-    tell(g, "Nearby crops harvested.")
+    regrew:=false
+    for i in tiles { if farm_harvested_plot(g,i) {regrew=true} }
+    if regrew {
+        tell(g, "Đã thu hoạch. Bụi dâu được bón phân sẽ mọc lại." if g.vi_ui else
+            "Harvested. Fertilized berry bushes will regrow.")
+    } else {tell(g, "Nearby crops harvested.")}
     return true
 }
 
@@ -207,8 +224,9 @@ farm_plot :: proc(g: ^Game, index: int, item: Item, batch := false) {
             tell(g, "Bag full. The harvest will wait.")
             return
         }
-        p^ = {}
-        tell(g, "Harvest collected. Sell it, feed an animal, or cook with it.")
+        if farm_harvested_plot(g,index) {
+            tell(g, "Đã hái dâu. Bụi dâu sẽ mọc lại." if g.vi_ui else "Picked a berry. The bush will regrow.")
+        } else {tell(g, "Harvest collected. Sell it, feed an animal, or cook with it.")}
     } else if item == .Fertilizer {
         if p.fertilized {
             tell(g, "This crop is already fertilized.")

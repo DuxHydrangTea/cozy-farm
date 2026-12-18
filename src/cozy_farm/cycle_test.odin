@@ -1,5 +1,6 @@
 package cozy_farm_runtime
 test_cycle_resources :: proc() {
+    test_farm_berry_regrowth()
     g:=new_game()
     test_require(add_animal(&g,.Chicken),"buyable starter livestock can be housed")
     for i in 0..<6 {farm_plot(&g,i,.Wheat_Seed)}
@@ -24,3 +25,35 @@ test_cycle_resources :: proc() {
 }
 
 
+test_farm_berry_regrowth :: proc() {
+    g:=Game{day=1}
+    g.plots[0]={crop=.Berry,growth=1,fertilized=true}
+    test_require(farm_plot_prompt(&g,0,.None).regrows,"ripened fertilized spring berry previews regrowth")
+    g.inv[.Berry]=INV_LIMIT
+    before:=g.plots
+    farm_plot(&g,0,.None)
+    test_require(g.plots==before && g.inv[.Berry]==INV_LIMIT,"full berry stack leaves ripe bush untouched")
+    g.inv[.Berry]=INV_LIMIT-1
+    farm_plot(&g,0,.None)
+    test_require(g.inv[.Berry]==INV_LIMIT && g.plots[0]==Plot{crop=.Berry,growth=BERRY_REGROWTH_START},
+        "harvest awards exactly one berry and leaves an unfertilized bush at 35 percent")
+    g.inv[.Berry]=0
+    update_farm(&g,102)
+    farm_plot(&g,0,.None)
+    test_require(g.plots[0]==Plot{} && g.inv[.Berry]==1,"regrown berry without new fertilizer clears after picking")
+    g.day=8
+    g.plots[0]={crop=.Berry,growth=1,fertilized=true}
+    farm_plot(&g,0,.None)
+    test_require(g.plots[0]==Plot{} && g.inv[.Berry]==2,"out-of-season fertilized berry still clears")
+    g.day=1
+    g.plots[0]={crop=.Berry,growth=1,fertilized=true}
+    g.plots[1]={crop=.Wheat,growth=1,fertilized=true}
+    g.inv[.Wheat]=INV_LIMIT
+    before=g.plots
+    farm_plot(&g,0,.None,true)
+    test_require(g.plots==before && g.inv[.Berry]==2,"blocked mixed harvest leaves the entire batch untouched")
+    g.inv[.Wheat]=0
+    farm_plot(&g,0,.None,true)
+    test_require(g.plots[0]==Plot{crop=.Berry,growth=BERRY_REGROWTH_START} && g.plots[1]==Plot{} &&
+        g.inv[.Berry]==3 && g.inv[.Wheat]==1,"mixed harvest grants each item and regrows only the fertilized spring berry")
+}
