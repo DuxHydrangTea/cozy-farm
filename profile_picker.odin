@@ -9,6 +9,7 @@ Profile_Picker :: struct {
     catalog:Profile_Catalog,
     field:Profile_Slug_Input,
     input_feedback:Profile_Input_Feedback,
+    launch_notice:Launch_Window_Notice,
     row:int,
     typed,accepted,closed,vi_ui,language_changed:bool,
 }
@@ -84,6 +85,7 @@ profile_picker_select :: proc(s:^Profile_Picker)->(string,bool) {
 }
 profile_picker_step :: proc(s:^Profile_Picker) {
     controller_begin()
+    if launch_window_notice_input(&s.launch_notice,s.vi_ui) {return}
     if ui_back() {s.closed=true;return}
     r:=profile_picker_rect()
     clicked:=rl.IsMouseButtonPressed(.LEFT)
@@ -185,6 +187,7 @@ profile_picker_draw :: proc(s:^Profile_Picker) {
         x+25,y+(388 if s.vi_ui else 393),15 if s.vi_ui else 16,BAG_DEEP)
     locale_ui_text(s.vi_ui,"Each named farm keeps its own progress and backup.",PICKER_VI_BACKUP,
         x+25,y+(413 if s.vi_ui else 419),15 if s.vi_ui else 16,BAG_DEEP)
+    launch_window_notice_draw(s.launch_notice,s.vi_ui)
     rl.EndDrawing()
     free_all(context.temp_allocator)
 }
@@ -250,11 +253,12 @@ test_locale_profile_picker :: proc() {
         s.row==1 && s.typed && !s.accepted && !s.closed && s.field==old_field && s.catalog==old_catalog,
         "picker language is temporary and never changes the ASCII name, catalog, or selected farm")
 }
-run_profile_picker :: proc(o:Options)->(string,Launch_Language,bool) {
+run_profile_picker :: proc(o:^Options)->(string,Launch_Language,bool) {
     pad_enabled=!o.no_gamepad
-    init_screen(o)
+    notice:=init_screen(o^)
     defer rl.CloseWindow()
-    s:=Profile_Picker{catalog=profile_catalog_read(),vi_ui=launch_language_vietnamese(o.language,false)}
+    s:=Profile_Picker{catalog=profile_catalog_read(),vi_ui=launch_language_vietnamese(o.language,false),launch_notice=notice}
+    launch_window_notice_log(notice,s.vi_ui)
     for !rl.WindowShouldClose() && !s.closed && !s.accepted {
         profile_picker_step(&s)
         profile_picker_draw(&s)
@@ -262,6 +266,7 @@ run_profile_picker :: proc(o:Options)->(string,Launch_Language,bool) {
     if !s.accepted || s.closed {return "",o.language,false}
     choice,ok:=profile_picker_select(&s)
     if !ok {return "",o.language,false}
+    o.workarea_dismissed=s.launch_notice.dismissed
     return strings.clone(choice,context.allocator),profile_picker_launch_language(&s,o.language),true
 }
 

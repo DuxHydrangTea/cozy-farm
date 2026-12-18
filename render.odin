@@ -21,6 +21,17 @@ art_rect :: proc(x, y, w, h: f32, fill: rl.Color) {
     rl.DrawRectangleRec({x, y, w, h}, fill)
 }
 
+// Draw an inset geometry-only outline without relying on a separate Raylib primitive.
+art_rect_outline :: proc(box:rl.Rectangle,weight:f32,ink:rl.Color) {
+    t:=clamp(weight,0,min(box.width,box.height)*0.5)
+    if t<=0 {return}
+    x,y,w,h:=box.x,box.y,box.width,box.height
+    art_rect(x,y,w,t,ink)
+    art_rect(x,y+h-t,w,t,ink)
+    art_rect(x,y+t,t,h-2*t,ink)
+    art_rect(x+w-t,y+t,t,h-2*t,ink)
+}
+
 art_round :: proc(x, y, w, h, roundness: f32, fill: rl.Color) {
     rl.DrawRectangleRounded({x, y, w, h}, roundness, 6, fill)
 }

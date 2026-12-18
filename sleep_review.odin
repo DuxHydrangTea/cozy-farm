@@ -28,13 +28,15 @@ finish_sleep :: proc(g:^Game) {
     if !advance_day(g) {return}
     g.panel=.None
     npc_update(g,0)
-    if g.demo_mode {tell(g,"A new morning. Demo did not access your save.")}
-    else {
-        save_morning(g)
-        if old_season!=season(g.day) && g.notice=="A new morning. Progress saved." {
-            labels:=[4]string{"Spring begins. Progress saved.","Summer begins. Progress saved.","Autumn begins. Progress saved.","Winter begins. Progress saved."}
-            tell(g,labels[season(g.day)])
-        }
+    if g.demo_mode {tell(g,morning_copy(.Demo,g.vi_ui))}
+    else if save_morning(g)==.Saved && old_season!=season(g.day) {
+        // Notices remain visible across frames, so they cannot reference scratch text.
+        vi:=[4]string{"Mùa xuân bắt đầu. Đã lưu tiến trình.","Mùa hè bắt đầu. Đã lưu tiến trình.",
+            "Mùa thu bắt đầu. Đã lưu tiến trình.","Mùa đông bắt đầu. Đã lưu tiến trình."}
+        en:=[4]string{"Spring begins. Progress saved.","Summer begins. Progress saved.",
+            "Autumn begins. Progress saved.","Winter begins. Progress saved."}
+        i:=season(g.day)
+        tell(g,vi[i] if g.vi_ui else en[i])
     }
 }
 sleep_rect :: proc() -> rl.Rectangle {
@@ -43,13 +45,21 @@ sleep_rect :: proc() -> rl.Rectangle {
 sleep_buttons :: proc(r:rl.Rectangle) -> (rl.Rectangle,rl.Rectangle) {
     return {r.x+25,r.y+r.height-72,285,43},{r.x+332,r.y+r.height-72,296,43}
 }
-sleep_review_update :: proc(g:^Game) {
-    if ui_accept() || rl.IsKeyPressed(.E) {finish_sleep(g);return}
-    if !rl.IsMouseButtonPressed(.LEFT) {return}
+sleep_review_update :: proc(s:^Session,geometry_changed:bool) {
+    if geometry_changed {commit_cancel_intent(s);return}
+    g:=&s.game
+    accept:=ui_accept() || rl.IsKeyPressed(.E)
+    if accept && (rl.IsMouseButtonPressed(.LEFT) || rl.IsMouseButtonReleased(.LEFT)) {
+        s.commit_ui.pointer=0
+        return
+    }
     stay,rest:=sleep_buttons(sleep_rect())
-    pointer:=rl.GetMousePosition()
-    if rl.CheckCollisionPointRec(pointer,stay) {g.panel=.None}
-    else if rl.CheckCollisionPointRec(pointer,rest) {finish_sleep(g)}
+    final_day:=playable_day_after(g.day,1)<0
+    hit:=modal_pair_hit(stay,rest,rl.GetMousePosition())
+    tapped:=commit_pointer_now(s,0 if final_day && hit==2 else hit)
+    if accept {s.commit_ui.pointer=0;tapped=0 if final_day else 2}
+    if tapped==1 {g.panel=.None}
+    else if tapped==2 {finish_sleep(g)}
 }
 Bedtime_Copy :: struct {
     title, next_day, crop_ready, crop_next, animal_ready, animal_next, overnight, delivery, delivery_next, festival, stay, rest:string,
@@ -120,6 +130,8 @@ bedtime_copy :: proc(g:^Game)->(copy:Bedtime_Copy) {
             copy.crop_next="Cây chưa chín không thể lớn thêm đêm nay."
             copy.animal_next="Vật nuôi không tạo thêm sản phẩm đêm nay."
             copy.overnight="Vẫn có thể thu đồ đã sẵn và bấm F5 để lưu."
+            if g.demo_mode {copy.overnight="Vẫn có thể thu đồ đã sẵn. Chơi thử không lưu."}
+            else if g.save_locked {copy.overnight="Vẫn có thể thu đồ đã sẵn. Bản lưu được bảo vệ."}
             copy.delivery=fmt.tprintf("Đơn đến hạn hôm nay: %d  |  Giao được: %d",orders.due,orders.ready)
             if first!="" {copy.delivery_next=fmt.tprintf("Gặp %s để giao đơn đã nhận.",first)}
         } else {
@@ -127,6 +139,8 @@ bedtime_copy :: proc(g:^Game)->(copy:Bedtime_Copy) {
             copy.crop_next="Unripe crops cannot grow further tonight."
             copy.animal_next="No more animal products can finish tonight."
             copy.overnight="You can still collect ready items and save with F5."
+            if g.demo_mode {copy.overnight="You can still collect ready items. Demo progress is not saved."}
+            else if g.save_locked {copy.overnight="You can still collect ready items. The save is protected."}
             copy.delivery=fmt.tprintf("Due today: %d  |  Can deliver: %d",orders.due,orders.ready)
             if first!="" {copy.delivery_next=fmt.tprintf("Visit %s to finish an accepted delivery.",first)}
         }
@@ -139,29 +153,29 @@ bedtime_draw_text :: proc(vi:bool,txt:string,x,y,size:i32,ink:rl.Color) {
     else {rl.DrawText(fmt.ctprintf("%s",txt),x,y,size,ink)}
 }
 
-sleep_review_draw :: proc(g:^Game) {
+sleep_review_draw :: proc(g:^Game,held:=0) {
     r:=sleep_rect()
     x,y:=i32(r.x),i32(r.y)
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{22,30,23,164})
-    rl.DrawRectangleRounded(r,0.08,12,BAG_CREAM)
+    palette:=save_ui_palette(g.high_contrast)
+    rl.DrawRectangleRounded(r,0.08,12,palette.paper)
     copy:=bedtime_copy(g)
     vi:=g.vi_ui
-    bedtime_draw_text(vi,copy.title,x+26,y+19,27,BAG_INK)
-    bedtime_draw_text(vi,copy.next_day,x+27,y+64,15,BAG_DEEP)
-    bedtime_draw_text(vi,copy.crop_ready,x+28,y+106,15,BAG_INK)
-    bedtime_draw_text(vi,copy.crop_next,x+28,y+131,14,BAG_DEEP)
-    bedtime_draw_text(vi,copy.animal_ready,x+28,y+159,15,BAG_INK)
-    bedtime_draw_text(vi,copy.animal_next,x+28,y+183,14,BAG_DEEP)
-    bedtime_draw_text(vi,copy.overnight,x+28,y+211,14,BAG_DEEP)
-    if copy.delivery_due {rl.DrawCircle(x+34,y+251,5,{196,87,75,255})}
-    bedtime_draw_text(vi,copy.delivery,x+(48 if copy.delivery_due else 28),y+240,15,BAG_INK)
-    bedtime_draw_text(vi,copy.delivery_next,x+28,y+267,14,BAG_DEEP)
-    bedtime_draw_text(vi,copy.festival,x+28,y+303,14,BAG_DEEP)
+    bedtime_draw_text(vi,copy.title,x+26,y+19,27,palette.ink)
+    bedtime_draw_text(vi,copy.next_day,x+27,y+64,15,palette.muted)
+    bedtime_draw_text(vi,copy.crop_ready,x+28,y+106,15,palette.ink)
+    bedtime_draw_text(vi,copy.crop_next,x+28,y+131,14,palette.muted)
+    bedtime_draw_text(vi,copy.animal_ready,x+28,y+159,15,palette.ink)
+    bedtime_draw_text(vi,copy.animal_next,x+28,y+183,14,palette.muted)
+    bedtime_draw_text(vi,copy.overnight,x+28,y+211,14,palette.muted)
+    if copy.delivery_due {rl.DrawCircle(x+34,y+251,5,palette.ink if g.high_contrast else rl.Color{196,87,75,255})}
+    bedtime_draw_text(vi,copy.delivery,x+(48 if copy.delivery_due else 28),y+240,15,palette.ink)
+    bedtime_draw_text(vi,copy.delivery_next,x+28,y+267,14,palette.muted)
+    bedtime_draw_text(vi,copy.festival,x+28,y+303,14,palette.muted)
     stay,rest:=sleep_buttons(r)
-    rl.DrawRectangleRounded(stay,0.29,8,BAG_SOFT)
-    rl.DrawRectangleRounded(rest,0.29,8,BAG_SOFT if copy.final_day else BAG_DEEP)
-    bedtime_draw_text(vi,copy.stay,i32(stay.x)+20,i32(stay.y)+9,16,BAG_INK)
-    bedtime_draw_text(vi,copy.rest,i32(rest.x)+20,i32(rest.y)+9,16,BAG_INK if copy.final_day else BAG_CREAM)
+    hovered:=modal_pair_hit(stay,rest,rl.GetMousePosition())
+    commit_button(stay,vi,g.high_contrast,true,hovered==1,held==1,copy.stay,false)
+    commit_button(rest,vi,g.high_contrast,false,!copy.final_day && hovered==2,!copy.final_day && held==2,copy.rest)
 }
 
 test_bedtime_copy :: proc() {
@@ -235,6 +249,31 @@ test_dusk_sleep :: proc(o:Options) {
     s:=Session{game=g,camera=fit_camera(g.player,g.player,1),elapsed=2}
     qa_press_key(&s,.E)
     test_require(s.game.panel==.Sleep_Check && s.game.day==7,"ripe crop opens bedtime review, not sleep")
+    escape_btn,rest_btn:=sleep_buttons(sleep_rect())
+    rest:=commit_center(rest_btn)
+    stay:=commit_center(escape_btn)
+    modal_pointer(&s,rest,true)
+    test_require(s.game.panel==.Sleep_Check && s.game.day==7,"pointer down on Sleep does not advance time")
+    modal_pointer(&s,{1,1},false)
+    test_require(s.game.panel==.Sleep_Check && s.game.day==7,"releasing off the pressed Sleep button cancels the click")
+    modal_pointer(&s,stay,true)
+    modal_pointer(&s,rest,false)
+    test_require(s.game.panel==.Sleep_Check && s.game.day==7,"dragging from Stay onto Sleep cannot advance")
+    modal_pointer(&s,rest,true)
+    step(&s,0.017,true)
+    draw_frame(&s)
+    modal_pointer(&s,rest,false)
+    test_require(s.game.panel==.Sleep_Check && s.game.day==7,"stale pointer release after resize cannot advance")
+    modal_pointer(&s,rest,true)
+    _=window_pause_guard(&s,true,false,false)
+    modal_pointer(&s,rest,false)
+    s.window_pause={}
+    test_require(s.game.panel==.Sleep_Check && s.game.day==7,"pointer release after focus loss cannot advance")
+    modal_keys(&s,.F5,.E)
+    test_require(s.game.panel==.Sleep_Check && s.game.day==7,"F5 cannot share its frame with a bedtime action in Demo")
+    qa_click_screen(&s,stay)
+    test_require(s.game.panel==.None && s.game.day==7,"matching Stay press and release closes only the review")
+    qa_press_key(&s,.E)
     qa_press_key(&s,.ESCAPE)
     test_require(s.game.panel==.None && s.game.day==7 && s.game.plots[0].crop==.Wheat,"cancel keeps day and crop unchanged")
     qa_press_key(&s,.E)
@@ -244,14 +283,29 @@ test_dusk_sleep :: proc(o:Options) {
     before:=s.game.day
     qa_press_key(&s,.E)
     test_require(s.game.day==before && s.game.panel==.None,"daylight bed interaction cannot skip time")
+    s.game.clock=DUSK
+    qa_press_key(&s,.E)
+    modal_pointer(&s,rest,true)
+    test_require(s.game.day==before && s.game.panel==.Sleep_Check,"a second dusk still waits for pointer release")
+    modal_pointer(&s,rest,false)
+    test_require(s.game.day==before+1 && s.game.panel==.None,"matching Sleep press and release advances one morning")
     s.game.day=LAST_PLAYABLE_DAY;s.game.clock=DUSK+20
     qa_press_key(&s,.E)
     test_require(s.game.panel==.Sleep_Check && bedtime_copy(&s.game).final_day &&
         strings.contains(string(hud_bed_hint(&s.game)),"final day"),"The terminal bed opens an explanatory review, not an invalid tomorrow")
+    preview:=s.game
+    demo_hint:=bedtime_copy(&preview).overnight
+    preview.demo_mode=false;preview.save_locked=true
+    locked_hint:=bedtime_copy(&preview).overnight
+    preview.save_locked=false
+    live_hint:=bedtime_copy(&preview).overnight
+    test_require(!strings.contains(demo_hint,"F5") && !strings.contains(locked_hint,"F5") &&
+        strings.contains(live_hint,"F5"),"terminal bedtime offers F5 only when this mode can attempt a manual save")
     final:=s.game
-    _,rest:=sleep_buttons(sleep_rect())
     qa_press_key(&s,.ENTER)
-    qa_click_screen(&s,{rest.x+rest.width/2,rest.y+rest.height/2})
+    modal_pointer(&s,rest,true)
+    test_require(s.commit_ui.pointer==0,"terminal Sleep button is not captured by pointer-down")
+    modal_pointer(&s,rest,false)
     // Notice fade is a regular UI timer, not farm progress.
     s.game.notice_t=final.notice_t
     test_require(s.game==final,"Terminal keyboard and disabled button cannot roll over day, quests, or clock")

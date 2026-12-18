@@ -756,6 +756,13 @@ CLEAN_ROOM_COMMANDS = (
     ("conflict", ("--choose-farm", "--demo"), 2),
 )
 
+CLEAN_ROOM_PRIVATE_SLUG = "qa-private-example"
+CLEAN_ROOM_LOCALE_COMMANDS = (
+    ("help-en", ("--help", "--lang=en"), 0),
+    ("help-vi", ("--help", "--lang=vi"), 0),
+    ("conflict-vi", ("--choose-farm", f"--profile={CLEAN_ROOM_PRIVATE_SLUG}", "--lang=vi"), 2),
+)
+
 
 def clean_room_environment(work: Path) -> tuple[dict[str, str], tuple[Path, ...]]:
     # Do not inherit user-profile, toolchain, integration, or application variables.
@@ -777,7 +784,7 @@ def clean_room_environment(work: Path) -> tuple[dict[str, str], tuple[Path, ...]
 
 
 def clean_room_smoke(archive: Path, run: Path, executable_sha: str, readme_sha: str,
-                     version: str) -> dict:
+                     version: str, *, require_locale: bool = False) -> dict:
     """Run a Windows executable after extracting only the two verified ZIP members."""
     work = Path(tempfile.mkdtemp(prefix="clean-room-", dir=run))
     unpacked = work / "extracted"
@@ -795,7 +802,7 @@ def clean_room_smoke(archive: Path, run: Path, executable_sha: str, readme_sha: 
     declared = re.fullmatch(r"0\.(\d+)\.0", version)
     current_contract = declared is not None and int(declared.group(1)) >= 50
     commands = CLEAN_ROOM_COMMANDS if current_contract else CLEAN_ROOM_COMMANDS[:3]
-    for label, flags, expected_status in commands:
+    def execute(label, flags, expected_status):
         log = work / (label + ".log")
         try:
             child = run_tracked(
@@ -812,6 +819,25 @@ def clean_room_smoke(archive: Path, run: Path, executable_sha: str, readme_sha: 
         require(child.returncode == expected_status and not re.search(r"initializ(?:ed|ing) raylib", child.stdout, re.I),
                 f"Clean-room {label} had unexpected exit/window initialization (see {log.name})")
         output[label] = child.stdout
+
+    for command in commands:
+        execute(*command)
+    # Preserve historical .50 QA inputs built before --lang. The current-source
+    # diagnostic opts in explicitly so a missing help flag fails the new contract.
+    check_locale = require_locale or (current_contract and "--lang=" in output["help"])
+    if check_locale:
+        for command in CLEAN_ROOM_LOCALE_COMMANDS:
+            execute(*command)
+        require("--lang=en" in output["help-en"] and "--lang=vi" in output["help-en"]
+                and "for this launch only" in output["help-en"],
+                "Clean-room English help missing the launch-only language contract")
+        require("--lang=en" in output["help-vi"] and "--lang=vi" in output["help-vi"]
+                and "Ngôn ngữ của lượt này" in output["help-vi"],
+                "Clean-room Vietnamese help missing the launch-only language contract")
+        require("--choose-farm không dùng cùng --profile, --demo hoặc --practice" in output["conflict-vi"]
+                and CLEAN_ROOM_PRIVATE_SLUG not in output["conflict-vi"],
+                "Clean-room Vietnamese conflict explanation missing or disclosed its synthetic name")
+        commands += CLEAN_ROOM_LOCALE_COMMANDS
     require(output["version"].strip() == f"Cozy Hollow Farm {version}", f"Clean-room expected release version {version}")
     expected_help = CLEAN_ROOM_HELP if current_contract else ("--demo", "F11")
     require(all(flag in output["help"] for flag in expected_help),
@@ -828,12 +854,16 @@ def clean_room_smoke(archive: Path, run: Path, executable_sha: str, readme_sha: 
             "Clean-room execution wrote a save, screenshot, or another unexpected game file")
     for name, expected in hashes.items():
         require(sha256((unpacked / name).read_bytes()) == expected, f"Clean-room execution modified {name}")
-    detail = {"status": "pass", "version": version, "commands": [" ".join(flags) for _, flags, _ in commands],
+    detail = {"status": "pass", "version": version, "commands": [" ".join("--profile=<redacted>" if a == f"--profile={CLEAN_ROOM_PRIVATE_SLUG}" else a
+                                   for a in flags) for _, flags, _ in commands],
               "headless": True, "os_only_path": True, "synthetic_profile_environment": True,
               "invalid_profile_flags_exit_code": 2 if current_contract else None, "extracted_files": [NAME, DOC_NAME],
               "extra_files_created": 0, "original_member_bytes_preserved": True,
               "gameplay_assertions": len(re.findall(r"^PASS\s+\S", output["test"], re.MULTILINE)),
               "directory": work.relative_to(ROOT).as_posix()}
+    if check_locale:
+        detail["localized_launch_contract"] = True
+        detail["localized_profile_conflict_exit_code"] = 2
     (work / "report.json").write_text(json.dumps(detail, indent=2) + "\n", encoding="utf-8")
     print(f"CLEAN_ROOM_PASS {work.relative_to(ROOT)}")
     return detail

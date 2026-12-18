@@ -216,6 +216,61 @@ class ReleaseProvenanceTest(unittest.TestCase):
         self.assertEqual(result["invalid_profile_flags_exit_code"], 2)
         self.assertIn("--choose-farm --demo", result["commands"])
 
+    def test_new_locale_contract_checks_both_help_languages_and_redacts_bad_name(self):
+        root = self.root
+        run = root / "qa-results" / STAMP
+        run.mkdir(parents=True)
+        exe, doc = self.fake_executable(), b"localized fixture"
+        archive = root / "synthetic-localized.zip"
+        with zipfile.ZipFile(archive, "w") as bundle:
+            bundle.writestr(release.NAME, exe)
+            bundle.writestr(release.DOC_NAME, doc)
+        variant = {"announce": True, "leak": False, "vi_exit": 2, "vi_help": True}
+        seen = []
+
+        def fake_child(args, **kwargs):
+            flags = tuple(args[1:])
+            seen.append(flags)
+            regular = {
+                ("--version",): (0, "Cozy Hollow Farm 0.50.0\n"),
+                ("--help",): (0, " ".join(release.CLEAN_ROOM_HELP) + (" --lang=en" if variant["announce"] else "")),
+                ("--test",): (0, "PASS synthetic\nQA_TEST_PASS\n"),
+                ("--choose-farm", "--demo"): (2, "--choose-farm cannot combine with --profile, --demo or --practice"),
+                ("--help", "--lang=en"): (0, "--lang=en --lang=vi for this launch only"),
+                ("--help", "--lang=vi"): (0, "--lang=en --lang=vi Ngôn ngữ của lượt này" if variant["vi_help"] else "--lang=vi only"),
+            }
+            if flags in regular:
+                code, stdout = regular[flags]
+            else:
+                self.assertEqual(flags, release.CLEAN_ROOM_LOCALE_COMMANDS[-1][1])
+                code = variant["vi_exit"]
+                stdout = "--choose-farm không dùng cùng --profile, --demo hoặc --practice"
+                if variant["leak"]:
+                    stdout += " " + release.CLEAN_ROOM_PRIVATE_SLUG
+            return subprocess.CompletedProcess(args, code, stdout, "")
+
+        def check(**kwargs):
+            return release.clean_room_smoke(archive, run, release.sha256(exe),
+                                            release.sha256(doc), "0.50.0", **kwargs)
+
+        with patch.object(release, "ROOT", root), patch.object(release, "run_tracked", side_effect=fake_child), contextlib.redirect_stdout(io.StringIO()):
+            localized = check()
+            self.assertTrue(localized["localized_launch_contract"])
+            self.assertNotIn(release.CLEAN_ROOM_PRIVATE_SLUG, " ".join(localized["commands"]))
+            self.assertIn(("--help", "--lang=vi"), seen)
+            variant["announce"] = False
+            self.assertNotIn("localized_launch_contract", check())
+            self.assertTrue(check(require_locale=True)["localized_launch_contract"])
+            variant["leak"] = True
+            with self.assertRaisesRegex(release.PackagingError, "disclosed"):
+                check(require_locale=True)
+            variant.update(leak=False, vi_exit=0)
+            with self.assertRaisesRegex(release.PackagingError, "unexpected exit"):
+                check(require_locale=True)
+            variant.update(vi_exit=2, vi_help=False)
+            with self.assertRaisesRegex(release.PackagingError, "Vietnamese help"):
+                check(require_locale=True)
+
 
 if __name__ == "__main__":
     unittest.main()

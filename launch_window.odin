@@ -1,6 +1,5 @@
 package cozy_farm
 
-import "core:fmt"
 import "core:testing"
 import win "core:sys/windows"
 import rl "vendor:raylib"
@@ -28,16 +27,16 @@ launch_window_origin :: proc(old,start,end,size:i32)->i32 {
     return clamp(old,start,max(start,end-max(size,0)))
 }
 
-launch_window_measure :: proc(o:Options) {
+launch_window_measure :: proc(o:Options)->Launch_Window_Notice {
     when ODIN_OS==.Windows {
-        if !rl.IsWindowReady() {return}
+        if !rl.IsWindowReady() {return {}}
         hwnd:=cast(win.HWND)rl.GetWindowHandle()
-        if hwnd==nil {return}
+        if hwnd==nil {return {}}
         // Static user32 imports also pull its CloseWindow symbol, which
         // collides with raylib CloseWindow. Use only fixed system exports from
         // the already loaded module; do not load a local DLL or change DPI.
         mod:=win.GetModuleHandleA("user32.dll")
-        if mod==nil {return}
+        if mod==nil {return {}}
         Monitor_Query :: proc "system"(win.HWND,win.Monitor_From_Flags)->win.HMONITOR
         Work_Query :: proc "system"(win.HMONITOR,^win.MONITORINFO)->win.BOOL
         Rect_Query :: proc "system"(win.HWND,^win.RECT)->win.BOOL
@@ -47,17 +46,17 @@ launch_window_measure :: proc(o:Options) {
         get_outer:=transmute(Rect_Query)win.GetProcAddress(mod,"GetWindowRect")
         get_client:=transmute(Rect_Query)win.GetProcAddress(mod,"GetClientRect")
         place:=transmute(Place_Window)win.GetProcAddress(mod,"SetWindowPos")
-        if monitor_from==nil || get_work==nil || get_outer==nil || get_client==nil || place==nil {return}
+        if monitor_from==nil || get_work==nil || get_outer==nil || get_client==nil || place==nil {return {}}
         monitor:=monitor_from(hwnd,.MONITOR_DEFAULTTONEAREST)
-        if monitor==nil {return}
+        if monitor==nil {return {}}
         info:=win.MONITORINFO{cbSize=size_of(win.MONITORINFO)}
         outer,client:win.RECT
-        if !get_work(monitor,&info) || !get_outer(hwnd,&outer) || !get_client(hwnd,&client) {return}
+        if !get_work(monitor,&info) || !get_outer(hwnd,&outer) || !get_client(hwnd,&client) {return {}}
         work:=info.rcWork
         view_w,view_h:=rl.GetScreenWidth(),rl.GetScreenHeight()
         usable_w:=launch_client_work_units(work.right-work.left,outer.right-outer.left,client.right-client.left,view_w)
         usable_h:=launch_client_work_units(work.bottom-work.top,outer.bottom-outer.top,client.bottom-client.top,view_h)
-        if usable_w<=0 || usable_h<=0 {return}
+        if usable_w<=0 || usable_h<=0 {return {}}
         target:=launch_window_fit(o.w,o.h,usable_w,usable_h)
         if target.w!=view_w || target.h!=view_h {rl.SetWindowSize(target.w,target.h)}
         if get_outer(hwnd,&outer) {
@@ -67,14 +66,9 @@ launch_window_measure :: proc(o:Options) {
                 _=place(hwnd,nil,x,y,0,0,win.SWP_NOSIZE|win.SWP_NOZORDER|win.SWP_NOACTIVATE)
             }
         }
-        if target.below_minimum {
-            if o.language==.Vietnamese {
-                fmt.println("Màn hình nhỏ hơn vùng chơi 960x600. Hãy dùng màn hình lớn hơn hoặc giảm mức phóng chữ của Windows.")
-            } else {
-                fmt.println("Display work area is below 960x600. Use a larger display or lower Windows display scaling.")
-            }
-        }
+        return launch_window_notice(target,usable_w,usable_h,o.workarea_dismissed)
     }
+    return {}
 }
 
 @(test)

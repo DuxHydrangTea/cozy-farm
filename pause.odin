@@ -13,6 +13,31 @@ pause_choice_rect :: proc(p:rl.Rectangle,i:int) -> rl.Rectangle {
 pause_save_allowed :: proc(s:^Session) -> bool {
     return !s.game.demo_mode && !s.game.save_locked
 }
+// Pointer actions commit only on a matching press and release in the same modal.
+Commit_Modal_State :: struct {
+    pointer:int,
+    quit_open, quit_confirm, receipt_visible:bool,
+    receipt:Save_UI_Notice,
+}
+
+commit_pointer :: proc(armed:^int,target:int,pressed,released:bool)->int {
+    if pressed {armed^=target;return 0}
+    if !released {return 0}
+    captured:=armed^
+    armed^=0
+    return target if captured==target else 0
+}
+
+commit_pointer_now :: proc(s:^Session,target:int)->int {
+    return commit_pointer(&s.commit_ui.pointer,target,rl.IsMouseButtonPressed(.LEFT),rl.IsMouseButtonReleased(.LEFT))
+}
+
+commit_cancel_intent :: proc(s:^Session) {
+    s.commit_ui.pointer=0
+    s.commit_ui.quit_open=false
+    s.commit_ui.quit_confirm=false
+}
+
 pause_action :: proc(s:^Session,which:Pause_Choice) {
     g:=&s.game
     switch which {
@@ -20,29 +45,76 @@ pause_action :: proc(s:^Session,which:Pause_Choice) {
     case .Guide:
         if g.vi_ui {g.panel=.Guide_VI} else {quest_open_help(g)}
     case .Save:
-        if pause_save_allowed(s) {manual_save(g)}
+        s.commit_ui.receipt=manual_save(g)
+        s.commit_ui.receipt_visible=true
     case .Motion: s.reduced_motion=!s.reduced_motion
     case .Photo: g.panel=.None; s.photo_requested=true
     case .Preferences: options_open(s,true)
-    case .Quit: s.quit_requested=true
+    case .Quit: s.commit_ui.quit_open=true;s.commit_ui.quit_confirm=false
     }
 }
-pause_update :: proc(s:^Session) {
-    dir:=int(ui_down())-int(ui_up())
-    s.pause_index=(clamp(s.pause_index,0,PAUSE_COUNT-1)+dir+PAUSE_COUNT)%PAUSE_COUNT
-    if rl.IsMouseButtonPressed(.LEFT) {
-        r:=pause_rect()
-        cursor:=rl.GetMousePosition()
-        for i in 0..<PAUSE_COUNT {
-            if rl.CheckCollisionPointRec(cursor,pause_choice_rect(r,i)) {
-                s.pause_index=i
-                pause_action(s,Pause_Choice(i))
-                return
-            }
+
+pause_quit_buttons :: proc(r:rl.Rectangle)->(rl.Rectangle,rl.Rectangle) {
+    return {r.x+26,r.y+234,264,58},{r.x+312,r.y+234,282,58}
+}
+
+modal_pair_hit :: proc(left,right:rl.Rectangle,point:rl.Vector2)->int {
+    if rl.CheckCollisionPointRec(point,left) {return 1}
+    if rl.CheckCollisionPointRec(point,right) {return 2}
+    return 0
+}
+
+pause_update :: proc(s:^Session,geometry_changed:bool) {
+    if geometry_changed {commit_cancel_intent(s);return}
+    if ui_back() {
+        if s.commit_ui.quit_open {commit_cancel_intent(s)}
+        else {s.game.panel=.None}
+        return
+    }
+    move_up,move_down:=ui_up(),ui_down()
+    if s.commit_ui.quit_open {
+        move_up=move_up || rl.IsKeyPressed(.LEFT) || pad_press(.LEFT_FACE_LEFT)
+        move_down=move_down || rl.IsKeyPressed(.RIGHT) || pad_press(.LEFT_FACE_RIGHT)
+    }
+    dir:=int(move_down)-int(move_up)
+    if move_up || move_down {
+        s.commit_ui.pointer=0
+        if s.commit_ui.quit_open {
+            if dir!=0 {s.commit_ui.quit_confirm=dir>0}
+        } else {
+            s.pause_index=(clamp(s.pause_index,0,PAUSE_COUNT-1)+dir+PAUSE_COUNT)%PAUSE_COUNT
         }
         return
     }
-    if ui_accept() {pause_action(s,Pause_Choice(s.pause_index))}
+    r:=pause_rect()
+    cursor:=rl.GetMousePosition()
+    accept:=ui_accept()
+    // Treat simultaneous mouse and keyboard accepts as ambiguous, never two actions.
+    if accept && (rl.IsMouseButtonPressed(.LEFT) || rl.IsMouseButtonReleased(.LEFT)) {
+        s.commit_ui.pointer=0
+        return
+    }
+    if s.commit_ui.quit_open {
+        stay,quit:=pause_quit_buttons(r)
+        clicked:=commit_pointer_now(s,modal_pair_hit(stay,quit,cursor))
+        if accept {
+            s.commit_ui.pointer=0
+            clicked=2 if s.commit_ui.quit_confirm else 1
+        }
+        if clicked==1 {commit_cancel_intent(s)}
+        else if clicked==2 {s.quit_requested=true;commit_cancel_intent(s)}
+        return
+    }
+    target:=0
+    for i in 0..<PAUSE_COUNT {
+        if rl.CheckCollisionPointRec(cursor,pause_choice_rect(r,i)) {target=i+1;break}
+    }
+    clicked:=commit_pointer_now(s,target)
+    if accept {s.commit_ui.pointer=0;clicked=clamp(s.pause_index,0,PAUSE_COUNT-1)+1}
+    if clicked>0 {
+        s.pause_index=clicked-1
+        pause_action(s,Pause_Choice(s.pause_index))
+    }
 }
 pause_labels :: proc(s:^Session) -> [PAUSE_COUNT]cstring {
     labels:=[PAUSE_COUNT]cstring{"Resume","Field Guide","Save progress","Reduced motion: off","Take local photo","Options","Save and quit"}
@@ -70,48 +142,120 @@ pause_details :: proc(s:^Session) -> [PAUSE_COUNT]cstring {
     }
     return text
 }
+commit_chevron :: proc(x,y:f32,ink:rl.Color) {
+    art_line(x,y-4,x+4,y,1.6,ink)
+    art_line(x+4,y,x,y+4,1.6,ink)
+}
+
+commit_button :: proc(b:rl.Rectangle,vi,contrast,focused,hover,held:bool,label:string,focus_marker:=true) {
+    fill,ink:=options_row_palette(focused || held,contrast)
+    rl.DrawRectangleRounded(b,0.23,8,fill)
+    if hover || contrast {
+        weight:=f32(2) if hover else 1
+        art_rect_outline({b.x+2,b.y+2,b.width-4,b.height-4},weight,ink)
+    }
+    if focused && focus_marker {commit_chevron(b.x+12,b.y+0.5*b.height,ink)}
+    label_y:=i32(b.y+b.height*0.5)-12
+    bedtime_draw_text(vi,label,i32(b.x)+24,label_y,16,ink)
+}
+
 pause_draw_choice :: proc(s:^Session,row:rl.Rectangle,i:int,label,details:cstring,vi_label: string="",vi_detail: string="") {
     focus:=i==s.pause_index
     hover:=rl.CheckCollisionPointRec(rl.GetMousePosition(),row)
     enabled:=i!=int(Pause_Choice.Save) || pause_save_allowed(s)
-    selected:=(focus || hover) && enabled
-    fill:=BAG_DEEP if selected else BAG_SOFT
-    ink:=BAG_CREAM if selected else BAG_INK
-    edge:=rl.Color{232,163,61,255}
-    if !enabled {edge={196,87,75,255}}
+    contrast:=s.game.high_contrast
+    fill,ink:=options_row_palette((focus && enabled) || s.commit_ui.pointer==i+1,contrast)
     rl.DrawRectangleRounded(row,0.23,8,fill)
-    if focus || hover {
-        rl.DrawRectangleRounded({row.x+4,row.y+5,4,row.height-10},0.68,5,edge)
-    }
+    if hover {art_rect_outline({row.x+2,row.y+2,row.width-4,row.height-4},2,ink)}
+    if focus {commit_chevron(row.x+7,row.y+20,ink)}
     x,y:=i32(row.x),i32(row.y)
     if s.game.vi_ui {
         vi_draw(vi_label,x+PAUSE_VI_LABEL_X,y+7,PAUSE_VI_LABEL_SIZE,ink)
         vi_draw(vi_detail,x+PAUSE_VI_DETAIL_X,y+9,PAUSE_VI_DETAIL_SIZE,ink)
-        if !enabled do vi_draw(PAUSE_VI_UNAVAILABLE,x+PAUSE_VI_BADGE_X,y+9,PAUSE_VI_BADGE_SIZE,BAG_INK)
+        if !enabled do vi_draw(PAUSE_VI_UNAVAILABLE,x+PAUSE_VI_BADGE_X,y+9,PAUSE_VI_BADGE_SIZE,ink)
         return
     }
     rl.DrawText(label,x+17,y+4,19,ink)
-    rl.DrawText(details,x+17,y+25,14,ink)
-    if !enabled {rl.DrawText("UNAVAILABLE",x+447,y+14,14,BAG_INK)}
+    rl.DrawText(details,x+17,y+22,14,ink)
+    if !enabled {rl.DrawText("UNAVAILABLE",x+447,y+14,14,ink)}
 }
+
+pause_receipt_copy :: proc(kind:Save_UI_Notice,vi:bool)->string {
+    #partial switch kind {
+    case .Save_Demo: return "Chơi thử không lưu." if vi else "Demo progress was not saved."
+    case .Save_Locked,.Save_Protected: return "Bản lưu được bảo vệ. Không ghi đè." if vi else "Save protected. Nothing was overwritten."
+    case .Save_Conflict: return "Bản lưu đã đổi. Không ghi đè." if vi else "Save changed. Nothing was overwritten."
+    case .Save_Busy: return "Cửa sổ khác đang ghi. Hãy thử F5 lại." if vi else "Another window is saving. Try F5 again shortly."
+    case .Save_Failed: return "Không lưu được. Hãy thử F5." if vi else "Save failed. Try F5 again."
+    case .Save_Succeeded: return save_ui_notice(kind,vi)
+    case: return ""
+    }
+}
+
+pause_receipt_draw :: proc(s:^Session,r:rl.Rectangle,ink:rl.Color) {
+    if !s.commit_ui.receipt_visible {return}
+    copy:=pause_receipt_copy(s.commit_ui.receipt,s.game.vi_ui)
+    bedtime_draw_text(s.game.vi_ui,copy,i32(r.x)+26,i32(r.y)+410,14,ink)
+}
+
+pause_quit_draw :: proc(s:^Session,r:rl.Rectangle,ink:rl.Color) {
+    x,y:=i32(r.x),i32(r.y)
+    vi,contrast:=s.game.vi_ui,s.game.high_contrast
+    locale_ui_text(vi,"LEAVE THE FARM?","RỜI NÔNG TRẠI?",x+26,y+30,29,ink)
+    subtitle:="The game will try to save before closing."
+    detail:="If the save is busy or protected, it will not be overwritten."
+    yes:="Save and quit"
+    if s.game.demo_mode {
+        subtitle="Demo progress will be lost when you close the game."
+        detail="No save will be written."
+        yes="Quit demo"
+    } else if s.game.save_locked {
+        subtitle="The protected save will not be overwritten."
+        detail="The game may keep a separate snapshot."
+        yes="Quit (keep original)"
+    }
+    if vi {
+        subtitle="Trò chơi sẽ thử lưu trước khi đóng."
+        detail="Nếu bản lưu đang bận hoặc được bảo vệ, trò chơi không ghi đè."
+        yes="Lưu và thoát"
+        if s.game.demo_mode {
+            subtitle="Tiến trình chơi thử sẽ mất khi bạn thoát."
+            detail="Không ghi bản lưu."
+            yes="Thoát chơi thử"
+        } else if s.game.save_locked {
+            subtitle="Không ghi đè bản lưu được bảo vệ."
+            detail="Trò chơi có thể giữ một bản sao riêng."
+            yes="Thoát (giữ bản gốc)"
+        }
+    }
+    bedtime_draw_text(vi,subtitle,x+26,y+101,18,ink)
+    bedtime_draw_text(vi,detail,x+26,y+147,16,ink)
+    stay,quit:=pause_quit_buttons(r)
+    hovered:=modal_pair_hit(stay,quit,rl.GetMousePosition())
+    commit_button(stay,vi,contrast,!s.commit_ui.quit_confirm,hovered==1,s.commit_ui.pointer==1,"Ở lại" if vi else "Stay")
+    commit_button(quit,vi,contrast,s.commit_ui.quit_confirm,hovered==2,s.commit_ui.pointer==2,yes)
+    locale_ui_text(vi,"Arrows / D-pad: select   Enter / A: confirm   Esc / B: back",
+        "Mũi tên/D-pad: chọn | Enter/A: xác nhận | Esc/B: hủy",x+26,y+325,14,ink)
+}
+
 pause_draw :: proc(s:^Session) {
     r:=pause_rect()
     x,y:=i32(r.x),i32(r.y)
+    paper,ink:=options_palette(s.game.high_contrast)
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{22,30,23,166})
-    rl.DrawRectangleRounded(r,0.08,12,BAG_CREAM)
-    if s.game.vi_ui {pause_draw_vi_text(s,r);return}
-    rl.DrawText("COZY HOLLOW IS PAUSED",x+26,y+21,28,BAG_INK)
+    rl.DrawRectangleRounded(r,0.08,12,paper)
+    if s.commit_ui.quit_open {pause_quit_draw(s,r,ink);return}
+    if s.game.vi_ui {pause_draw_vi_text(s,r,ink);return}
+    rl.DrawText("COZY HOLLOW IS PAUSED",x+26,y+21,28,ink)
     subtitle:cstring="The farm clock waits here."
     if s.game.demo_mode {subtitle="Demo mode: progress is not written."}
     else if s.game.save_locked {subtitle="The primary save is protected. F6 can export a copy."}
-    rl.DrawText(subtitle,x+26,y+63,16,BAG_INK)
+    rl.DrawText(subtitle,x+26,y+63,16,ink)
     labels,details:=pause_labels(s),pause_details(s)
-    for i in 0..<PAUSE_COUNT {
-        pause_draw_choice(s,pause_choice_rect(r,i),i,labels[i],details[i])
-    }
-    rl.DrawText("Arrows / D-pad   |   Enter / A   |   Esc / B to resume",x+26,y+431,16,BAG_INK)
+    for i in 0..<PAUSE_COUNT {pause_draw_choice(s,pause_choice_rect(r,i),i,labels[i],details[i])}
+    pause_receipt_draw(s,r,ink)
+    rl.DrawText("Arrows / D-pad   |   Enter / A   |   Esc / B to resume",x+26,y+435,16,ink)
 }
-
 
 
 PAUSE_VI_TITLE :: "ĐANG TẠM DỪNG"
@@ -154,15 +298,16 @@ pause_vi_copy :: proc(s: ^Session) -> (copy: Pause_VI_Copy) {
     return
 }
 
-pause_draw_vi_text :: proc(s:^Session,r:rl.Rectangle) {
+pause_draw_vi_text :: proc(s:^Session,r:rl.Rectangle,ink:rl.Color) {
     x,y:=i32(r.x),i32(r.y)
     copy:=pause_vi_copy(s)
-    vi_draw(PAUSE_VI_TITLE,x+26,y+11,25,BAG_INK)
-    vi_draw(copy.subtitle,x+26,y+55,15,BAG_INK)
+    vi_draw(PAUSE_VI_TITLE,x+26,y+11,25,ink)
+    vi_draw(copy.subtitle,x+26,y+55,15,ink)
     for i in 0..<PAUSE_COUNT {
         pause_draw_choice(s,pause_choice_rect(r,i),i,nil,nil,copy.labels[i],copy.details[i])
     }
-    vi_draw(PAUSE_VI_FOOTER,x+26,y+425,16,BAG_INK)
+    pause_receipt_draw(s,r,ink)
+    vi_draw(PAUSE_VI_FOOTER,x+26,y+435,16,ink)
 }
 
 pause_vi_fits :: proc(copy: Pause_VI_Copy, save_allowed: bool) -> bool {

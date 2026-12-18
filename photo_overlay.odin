@@ -73,8 +73,8 @@ photo_overlay_clip :: proc(dst:[]u8,label:cstring,width:f32) -> cstring {
     return shown
 }
 
-STUDIO_WEATHER_FOOTER :: "T/LB Light   Y/X Sky   H/R3 Overlay   F2/A Photo   O/Esc/B Close"
-STUDIO_WEATHER_FOOTER_SHORT :: "Y/X Sky   H/R3 Overlay   F2/A Photo   O/Esc/B Close"
+STUDIO_WEATHER_FOOTER :: "T/LB Light  Y/X Sky  H/R3 HUD  F2/A Photo  F11 Borderless  O/Esc/B Exit"
+STUDIO_WEATHER_FOOTER_SHORT :: "Y/X Sky   H/R3 Overlay   F2/A Photo   F11 Borderless   O/Esc/B Close"
 
 photo_overlay_has_sky :: proc(sky:cstring) -> bool {
     return sky!=nil && len(string(sky))>0
@@ -141,7 +141,7 @@ photo_overlay_footer :: proc(r:rl.Rectangle,contrast:bool,sky_preview:=false) {
     x:=r.x+r.width/2
     art_center("WASD / Arrows / Stick: Pan   Wheel / LT / RT: Zoom   Tab / RB: Subject",x,r.y+7,14,ink)
     if sky_preview {photo_overlay_weather_controls(r,ink)}
-    else {art_center("T / LB: Light   H / R3: Overlay   F2 / A: Photo   O / Esc / B: Close",x,r.y+26,14,ink)}
+    else {art_center("T/LB Light   H/R3 Overlay   F2/A Photo   F11 Borderless   O/Esc/B Close",x,r.y+26,14,ink)}
 }
 
 // Only the Photo Studio frame calls this. Captures render the scene without it.

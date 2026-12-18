@@ -40,6 +40,11 @@ capture_stable_frame :: proc(state:^Capture_Frame_State,v:Capture_Viewport,block
     state.latest=v;state.seen=fresh
     return fresh && same && !state.changed
 }
+capture_window_toggle :: proc(s:^Session) {
+    s.capture.changed=true
+    rl.ToggleBorderlessWindowed()
+}
+
 capture_draw_ready :: proc(s:^Session)->bool {
     minimized:=rl.IsWindowMinimized()
     if s.window_pause.blocked || minimized {s.photo_requested=false;s.studio.shot=false}

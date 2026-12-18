@@ -3470,7 +3470,7 @@ def apply_rounds(args: argparse.Namespace) -> int:
 FOCUSED_SAVE_HEADLESS = ("save-backup", "save-export", "save-settings", "save-lease",
                         "save-recovery", "save-path-guards", "profile-paths")
 FOCUSED_HEADLESS = ("gameplay", "practice-safety", "render-parity", "validators") + FOCUSED_SAVE_HEADLESS
-FOCUSED_NATIVE = ("practice-ui", "practice-scenes", "profile-isolation", "save-recovery-ui", "playtest-smoke")
+FOCUSED_NATIVE = ("practice-ui", "practice-scenes", "profile-isolation", "save-recovery-ui", "playtest-smoke", "end-to-end")
 
 
 def focused_gameplay(executable: Path, work: Path, timeout: float) -> dict:
@@ -3772,6 +3772,9 @@ def run_focused(run: Path, args: argparse.Namespace) -> int:
             case = lambda work: panel_case(executable, work, (960, 600), args.timeout, set(), practice=True)
         elif name == "playtest-smoke":
             case = lambda work: playtest_bundle(executable, work, args.timeout, args.playtest_budget or SMOKE_DEFAULT_SECONDS)
+        elif name == "end-to-end":
+            from qa_end_to_end import run_bundle
+            case = lambda work: run_bundle(sys.modules[__name__], executable, work, args.timeout)
         elif name in FOCUSED_SAVE_HEADLESS or name in ("save-recovery-ui", "profile-isolation"):
             case = lambda work: focused_save_case(executable, work, name, args.timeout)
         else:

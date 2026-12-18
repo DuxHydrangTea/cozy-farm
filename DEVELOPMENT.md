@@ -1262,3 +1262,19 @@ Result: QA 20261217T173048085284Z, 1495 assertions, 150 PNGs. Save/export/reload
 18. Use native synthetic pointers at reachable plots, UI, Town, and high contrast.
 19. Prove matching images for animal daylight and shelter cases.
 20. Keep ordinary performance floors, builds, and packaged gameplay verification unchanged.
+
+### Combined fixture replay
+
+On Windows, after building a QA executable, run:
+
+```text
+python tools/qa.py --focused end-to-end --focused-graphics --exe <test-executable>
+```
+
+This diagnostic covers nighttime Map → Market/Courier → Seeds → bed and a fresh
+dawn forecast; named recovery followed by a separate-process reopen; a 960×600
+Studio borderless roundtrip, clean export and bilingual receipt; plus localized
+launch overrides and throwaway-ZIP help checks. Profiles, progress and options
+are generated in new QA case directories. The reports distinguish actual native
+window geometry changes from synthetic focus events. This does not count as
+physical playtesting or release eligibility and does not stage a release.

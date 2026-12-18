@@ -89,6 +89,7 @@ test_town_errand :: proc() {
         vi_width("Bỏ dấu",12)<=i32(done.width)-15,
         "Done and Undo buttons leave room for compact Vietnamese labels and both reorder arrows")
     test_town_errand_follow_through()
+    test_town_errand_polish()
 }
 
 test_town_errand_follow_through :: proc() {
@@ -150,6 +151,87 @@ test_town_errand_follow_through :: proc() {
         d.cache.bed_direct.state==.Found,"Return-only from Farm stays here or goes directly to bed without detouring through Town")
 }
 
+test_town_errand_polish :: proc() {
+    g:=new_game()
+    g.area=.Town;g.player=TOWN_START;g.guide.pin=.Field
+    d:=Town_Errand{back=.Bed,shortest=true}
+    chosen:=[3]Town_Errand_Stop{.Seeds,.Market,.Tools}
+    for stop in chosen {town_errand_toggle_stop(&d,stop)}
+    _=town_errand_fill_for_test(&g,&d)
+    trip:=town_errand_trip(&g,&d,d.order)
+    last:=town_errand_point(.Tools)
+    direct:=town_errand_leg_join(town_errand_leg(.Town,last,GATE_TOWN),town_errand_leg(.Farm,FARM_RETURN_POS,BED_POS))
+    test_require(trip.return_leg==direct && trip.total.world_units>direct.world_units &&
+        town_errand_return_copy(&g,.Bed,trip,false,false)!="","Detailed return uses the measured last stop to West gate and real Farm-to-bed leg")
+
+    g.clock=DAY_LENGTH-0.05
+    snap:=g
+    test_require(town_errand_when(&g,trip.total,false,false)=="23:59 | Clock capped" &&
+        town_errand_when(&g,trip.total,false,true)=="23:59 | Đồng hồ dừng" &&
+        vi_width(town_errand_visit_copy(&g,trip.total,23,false,true),13)<=252 &&
+        vi_supported(town_errand_visit_copy(&g,trip.total,23,false,true)) &&
+        town_errand_seconds(trip.return_leg,false)>0 && g==snap,
+        "Clock-cap copy keeps nominal travel and never rolls to the next day")
+    fixed:=d.cache
+    d.cache.town[int(Town_Errand_Stop.Seeds)][int(Town_Errand_Stop.Market)]={state=.No_Path}
+    trip=town_errand_trip(&g,&d,d.order)
+    test_require(trip.fault=={kind=.Counter,from=.Seeds,to=.Market} && trip.stops[0].state==.Found &&
+        trip.stops[1].state==.No_Path && trip.stops[2].state==.Not_Reached && trip.return_leg.state==.Not_Reached &&
+        town_errand_fault_copy(&g,trip.fault,false)=="No path: Seeds > Market.",
+        "Failure copy names the first broken leg and leaves downstream counters and home unevaluated")
+    d.cache=fixed
+    g.area=.Farm;g.player={0,0}
+    _=town_errand_fill_for_test(&g,&d)
+    trip=town_errand_trip(&g,&d,d.order)
+    test_require(trip.fault.kind==.Farm_Gate && trip.total.state==.No_Path &&
+        trip.stops[1].state==.Not_Reached,"An unreachable real Farm origin reports the East gate rather than blaming a counter")
+
+    g.area=.Town;g.player=TOWN_START
+    d=Town_Errand{shortest=true,order={.Market,.Recipes,.Seeds,.None,.None},count=3,focus=.Market}
+    _=town_errand_mark(&d,.Recipes)
+    // Synthetic positive paths isolate comparison semantics from scenery.
+    d.cache.town[0][int(Town_Errand_Stop.Market)]={.Found,800}
+    d.cache.town[0][int(Town_Errand_Stop.Seeds)]={.Found,100}
+    d.cache.town[int(Town_Errand_Stop.Market)][int(Town_Errand_Stop.Seeds)]={.Found,140}
+    d.cache.town[int(Town_Errand_Stop.Seeds)][int(Town_Errand_Stop.Market)]={.Found,100}
+    old,secure:=d,g
+    compare:=town_errand_comparison(&g,&d,town_errand_trip(&g,&d,d.order))
+    test_require(compare.state==.Better && town_errand_can_apply(compare) && d==old &&
+        town_errand_apply_best(&g,&d) && d.order=={.Seeds,.Recipes,.Market,.None,.None} &&
+        d.done[.Recipes] && d.cache==old.cache && g==secure,
+        "Only explicit Apply changes pending order, preserving marked ordinal, static paths and live game")
+    equal:=town_errand_comparison(&g,&d,town_errand_trip(&g,&d,d.order))
+    test_require(equal.state==.Tied && !town_errand_apply_best(&g,&d) &&
+        town_errand_compare_copy(equal,false)=="Your order is already as fast as the shortest route.",
+        "Equal comparison is stated clearly and Apply cannot replace an equally fast order")
+    d.order=old.order
+    d.cache.town[0][int(Town_Errand_Stop.Market)].world_units=70
+    sub:=town_errand_comparison(&g,&d,town_errand_trip(&g,&d,d.order))
+    test_require(sub.state==.Sub_Second && sub.seconds_saved==0 && town_errand_can_apply(sub) &&
+        town_errand_compare_copy(sub,false)=="Alternate order is under 1s faster.",
+        "Positive sub-second difference is identified without presenting a false full second")
+    d.cache.town[0][int(Town_Errand_Stop.Market)].state=.No_Path
+    alt:=town_errand_comparison(&g,&d,town_errand_trip(&g,&d,d.order))
+    test_require(alt.state==.Alternate && !town_errand_apply_best(&g,&d),"An alternate reachable route is shown without applying it to a failed plan")
+
+    r:=rl.Rectangle{20,35,920,530}
+    p,shown,show:=town_errand_next_map_point(r,&d)
+    _=town_errand_mark(&d,.Market)
+    q,next,ok:=town_errand_next_map_point(r,&d)
+    d.focus=.Recipes;focused:=town_errand_focus_next(&d)
+    test_require(show && shown==.Market && ok && next==.Seeds && p!=q && focused && d.focus==.Seeds &&
+        g.guide.pin==secure.guide.pin,"Next Map mark and focus follow unfinished order, not the existing map pin or catalogue order")
+    original:=d
+    town_errand_clear_stops(&d)
+    _,_,hidden:=town_errand_next_map_point(r,&d)
+    test_require(!hidden && d.count==0 && town_errand_restore_stops(&d) && d==original,
+        "Clear Undo restores exact order, manual marks and focus with no persisted route changes")
+    town_errand_clear_stops(&d)
+    town_errand_toggle_stop(&d,.Animals)
+    test_require(!town_errand_restore_stops(&d) && d.count==1 && d.order[0]==.Animals,
+        "A new route edit disarms stale clear undo instead of overwriting the replacement list")
+}
+
 town_errand_test_click :: proc(s:^Session,b:rl.Rectangle) {
     qa_click_screen(s,{b.x+b.width/2,b.y+b.height/2})
 }
@@ -191,6 +273,14 @@ test_town_errand_ui :: proc(o:Options) {
     qa_press_key(&s,.D)
     test_require(undone && s.town_errand.done[.Market] && s.town_errand.count==2,
         "Mouse Undo and keyboard Done edit the visit mark without removing the stop")
+    qa_press_key(&s,.N)
+    test_require(s.town_errand.focus==.Seeds && s.town_errand.done[.Market],
+        "Native next-stop shortcut follows the pending route without marking or executing it")
+    qa_press_key(&s,.DELETE)
+    cleared:=s.town_errand.count==0 && s.town_errand.undo.valid
+    town_errand_test_click(&s,town_errand_tool(town_errand_rect(),3))
+    test_require(cleared && s.town_errand.order[0]==.Market && s.town_errand.done[.Market] &&
+        !s.town_errand.undo.valid,"Native Undo Clear restores the pending itinerary and visited marks")
     qa_press_key(&s,.DELETE)
     qa_press_key(&s,.R)
     for i in 0..<5 {qa_tick(&s,0.017)}
@@ -216,7 +306,67 @@ test_town_errand_ui :: proc(o:Options) {
         "Five counters from Town with bed return require 31 cached paths, one solve per update")
     fmt.printf("NOTE town route matrix: %d jobs, %.3f ms total, %.3f ms largest single solve\n",
         jobs,(rl.GetTime()-measure)*1000,max_ms)
+    test_town_errand_native_modes(&g)
     fmt.println("QA_TEST_PASS")
+}
+
+test_town_errand_native_modes :: proc(base:^Game) {
+    g:=base^
+    s:=Session{game=g,camera=fit_camera(g.player,g.player,1)}
+    pad_mock=true;pad_enabled=true
+    qa_chord_frame(&s,.LEFT_TRIGGER_2)
+    opened:=s.game.panel==.Town_Errand
+    qa_press_key(&s,.ESCAPE)
+    escape:=s.game.panel==.Map
+    qa_chord_frame(&s,.LEFT_TRIGGER_2)
+    qa_chord_frame(&s,.RIGHT_FACE_RIGHT)
+    closed_b:=s.game.panel==.Map
+    qa_chord_frame(&s,.LEFT_TRIGGER_2)
+    qa_chord_frame(&s,.LEFT_TRIGGER_2)
+    closed_lt:=s.game.panel==.Map
+    s.game.guide.show_help=true
+    qa_chord_frame(&s,.LEFT_TRIGGER_2)
+    help:=s.game.panel==.Map && s.game.guide.show_help
+    s.game.guide.show_roadmap=true
+    qa_chord_frame(&s,.LEFT_TRIGGER_2)
+    roadmap:=s.game.panel==.Map && s.game.guide.show_roadmap
+    s.game=g
+    test_require(opened && escape && closed_b && closed_lt && help && roadmap && s.game.guide.pin==g.guide.pin,
+        "LT opens and closes only regular Map errands while Esc/B return and Help/Roadmap keep their modes")
+
+    s.game.day=2;s.game.inv[.Wheat]=6
+    offer:=order_offer(&s.game)
+    one:=sell_price(&s.game,.Wheat)
+    s.game.coins=TRADE_COIN_LIMIT-one
+    survey:=s.game
+    qa_press_key(&s,.T)
+    town_errand_test_click(&s,town_errand_left(town_errand_rect(),int(Town_Errand_Stop.Market)-1))
+    rolled:=s.game;rolled.panel=survey.panel
+    test_require(offer.reward>one && town_errand_counter(&s.game,.Market).status==.Ready &&
+        order_offer(&s.game).status==.Pouch_Full && town_errand_courier(&s.game,false)=="Courier payout will not fit pouch." &&
+        rolled==survey,"Market counter admits one exact-fit sale while the larger Courier payout is blocked, without trading")
+
+    s.game=g;s.game.panel=.Town_Errand
+    s.town_errand={back=.Bed,shortest=true}
+    town_errand_toggle_stop(&s.town_errand,.Market)
+    town_errand_toggle_stop(&s.town_errand,.Recipes)
+    town_errand_toggle_stop(&s.town_errand,.Seeds)
+    _=town_errand_mark(&s.town_errand,.Recipes)
+    _=town_errand_fill_for_test(&s.game,&s.town_errand)
+    d:=&s.town_errand
+    if !town_errand_can_apply(town_errand_comparison(&s.game,d,town_errand_trip(&s.game,d,d.order))) {
+        d.order[0],d.order[2]=d.order[2],d.order[0]
+    }
+    saved_route:=d.order
+    before:=town_errand_trip(&s.game,d,d.order).total
+    qa_tick(&s,0.017)
+    untouched:=d.order==saved_route
+    qa_press_key(&s,.P)
+    after:=town_errand_trip(&s.game,d,d.order).total
+    rolled=s.game;rolled.panel=g.panel
+    test_require(untouched && before.state==.Found && after.state==.Found && after.world_units<before.world_units &&
+        d.order[1]==.Recipes && d.done[.Recipes] && rolled==g,
+        "Native Apply explicitly shortens the real route without moving visited ordinals, pin or player")
 }
 
 capture_town_errand :: proc(o:Options) {
@@ -225,6 +375,7 @@ capture_town_errand :: proc(o:Options) {
     g:=new_game();g.demo_mode=true;g.panel=.Map;g.day=2;g.guide.pin=.Market;g.clock=DUSK-23
     g.inv[.Wheat]=2
     s:=Session{game=g,camera=fit_camera(g.player,g.player,1),elapsed=2.5}
+    town_errand_toggle_stop(&s.town_errand,.Seeds)
     qa_render_panel(&s,"qa-errand-map.png")
     s.game.panel=.Town_Errand;s.town_errand={focus=.Market,back=.Bed,shortest=true}
     stops:=[4]Town_Errand_Stop{.Animals,.Market,.Seeds,.Tools}
@@ -243,4 +394,16 @@ capture_town_errand :: proc(o:Options) {
     town_errand_clear_stops(&s.town_errand)
     _=town_errand_fill_for_test(&s.game,&s.town_errand)
     qa_render_panel(&s,"qa-errand-home-vi.png")
+
+    s.game.clock=DAY_LENGTH;s.game.inv[.Wheat]=6;s.game.coins=TRADE_COIN_LIMIT-sell_price(&s.game,.Wheat)
+    town_errand_toggle_stop(&s.town_errand,.Market)
+    _=town_errand_fill_for_test(&s.game,&s.town_errand)
+    qa_render_panel(&s,"qa-errand-capacity-cap-vi.png")
+
+    s.game.vi_ui=false;s.game.high_contrast=false;s.game.clock=DUSK-18
+    town_errand_toggle_stop(&s.town_errand,.Animals)
+    town_errand_toggle_stop(&s.town_errand,.Tools)
+    _=town_errand_fill_for_test(&s.game,&s.town_errand)
+    s.town_errand.cache.town[int(Town_Errand_Stop.Market)][int(Town_Errand_Stop.Animals)]={state=.No_Path}
+    qa_render_panel(&s,"qa-errand-failed-leg.png")
 }

@@ -6,7 +6,8 @@ import rl "vendor:raylib"
 
 Studio_State :: struct {
     active, overlay, shot: bool,
-    camera: rl.Camera2D,
+    camera, toggle_bookmark: rl.Camera2D,
+    toggle_bookmark_valid:bool,
     anchor, anchor_next, light: int,
     anchor_label:cstring,
     sky:Studio_Weather,
@@ -39,10 +40,19 @@ studio_begin :: proc(s:^Session) {
 studio_step :: proc(s:^Session,dt:f32) {
     q:=&s.studio
     if rl.IsKeyPressed(.O) || ui_back() {q.active=false;return}
+    if rl.IsKeyPressed(.F11) {
+        if q.toggle_bookmark_valid {q.camera=q.toggle_bookmark;q.toggle_bookmark_valid=false}
+        else {q.toggle_bookmark=q.camera;q.toggle_bookmark_valid=true}
+        capture_window_toggle(s)
+        studio_bound(&q.camera,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()))
+        if rl.IsKeyPressed(.F2) || pad_press(.RIGHT_FACE_DOWN) {q.shot=true}
+        return
+    }
     if rl.IsKeyPressed(.H) || pad_press(.RIGHT_THUMB) {q.overlay=!q.overlay}
     if rl.IsKeyPressed(.Y) || pad_press(.RIGHT_FACE_LEFT) {studio_weather_cycle(s,1)}
     if rl.IsKeyPressed(.T) || pad_press(.LEFT_TRIGGER_1) {q.light=(q.light+1)%len(STUDIO_LABELS)}
     if rl.IsKeyPressed(.TAB) || pad_press(.RIGHT_TRIGGER_1) {
+        q.toggle_bookmark_valid=false
         q.anchor=q.anchor_next
         q.anchor_next=(q.anchor+1)%4
         chosen:=studio_anchors(&s.game)[q.anchor]
@@ -59,7 +69,9 @@ studio_step :: proc(s:^Session,dt:f32) {
     if mag>1 {slip/=mag}
     pan:=slip*(290*dt/q.camera.zoom)
     trigger:=int(pad_hold(.RIGHT_TRIGGER_2))-int(pad_hold(.LEFT_TRIGGER_2))
-    q.camera.zoom+=rl.GetMouseWheelMove()*0.13+f32(trigger)*dt*0.8
+    zoom_delta:=rl.GetMouseWheelMove()*0.13+f32(trigger)*dt*0.8
+    if pan!={} || zoom_delta!=0 {q.toggle_bookmark_valid=false}
+    q.camera.zoom+=zoom_delta
     studio_pan_anchor(q,pan,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()))
     q.feedback=max(0,q.feedback-dt)
     q.weather_elapsed=studio_weather_tick(q.weather_elapsed,dt,s.reduced_motion)

@@ -29,6 +29,7 @@ window_pause_guard :: proc(s:^Session,enabled,focused,resume:bool)->bool {
         // Destructive confirmations and pending capture are never carried across an app switch.
         backup_disarm(s)
         s.order_armed=false
+        commit_cancel_intent(s)
         s.photo_requested=false
         s.studio.shot=false
     }

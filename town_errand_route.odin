@@ -5,7 +5,7 @@ import rl "vendor:raylib"
 
 Town_Errand_Stop :: enum { None, Seeds, Animals, Tools, Market, Recipes }
 Town_Errand_Return :: enum { Stay, Farm, Bed }
-Town_Errand_Path_State :: enum { Pending, Found, No_Path }
+Town_Errand_Path_State :: enum { Pending, Found, No_Path, Not_Reached }
 Town_Errand_Leg :: struct {state:Town_Errand_Path_State,world_units:f32}
 
 TOWN_ERRAND_COUNT :: 5
@@ -26,10 +26,12 @@ Town_Errand :: struct {
     back:Town_Errand_Return,
     sprint,shortest:bool,
     cache:Town_Errand_Cache,
+    undo:Town_Errand_Undo,
 }
 Town_Errand_Trip :: struct {
     stops,legs:[TOWN_ERRAND_COUNT]Town_Errand_Leg,
-    total:Town_Errand_Leg,
+    total,return_leg:Town_Errand_Leg,
+    fault:Town_Errand_Fault,
 }
 Town_Errand_Best :: struct {
     leg:Town_Errand_Leg,
@@ -56,16 +58,26 @@ town_errand_toggle_stop :: proc(d:^Town_Errand,stop:Town_Errand_Stop) {
         d.order[d.count]=stop;d.count+=1
     }
     d.done[stop]=false
+    d.undo={}
     d.focus=stop
 }
 town_errand_mark :: proc(d:^Town_Errand,stop:Town_Errand_Stop)->bool {
     if stop<=.None || stop>.Recipes || town_errand_index(d,stop)<0 {return false}
     d.done[stop]=!d.done[stop]
+    d.undo={}
     d.focus=stop
     return true
 }
 town_errand_clear_stops :: proc(d:^Town_Errand) {
+    if d.count==0 {return}
+    d.undo={valid=true,order=d.order,count=d.count,done=d.done,focus=d.focus}
     d.order={};d.count=0;d.done={};d.focus=.Seeds
+}
+town_errand_restore_stops :: proc(d:^Town_Errand)->bool {
+    if !d.undo.valid || d.count!=0 {return false}
+    d.order,d.count,d.done,d.focus=d.undo.order,d.undo.count,d.undo.done,d.undo.focus
+    d.undo={}
+    return true
 }
 town_errand_remaining :: proc(d:^Town_Errand)->(order:[TOWN_ERRAND_COUNT]Town_Errand_Stop,count:int) {
     for stop in d.order[:d.count] {
@@ -80,6 +92,7 @@ town_errand_shift :: proc(d:^Town_Errand,stop:Town_Errand_Stop,step:int) {
     next:=index+clamp(step,-1,1)
     if index<0 || next<0 || next>=d.count || index==next {return}
     d.order[index],d.order[next]=d.order[next],d.order[index]
+    d.undo={}
 }
 town_errand_leg :: proc(area:Area,start,goal:rl.Vector2)->Town_Errand_Leg {
     p:=walk_route_find(area,start,goal)
@@ -158,27 +171,50 @@ town_errand_pump :: proc(g:^Game,d:^Town_Errand)->bool {
     return false
 }
 
-town_errand_trip :: proc(g:^Game,d:^Town_Errand, order:[TOWN_ERRAND_COUNT]Town_Errand_Stop)->(out:Town_Errand_Trip) {
+town_errand_trip :: proc(g:^Game,d:^Town_Errand,order:[TOWN_ERRAND_COUNT]Town_Errand_Stop)->(out:Town_Errand_Trip) {
     sum:=Town_Errand_Leg{state=.Found}
-    prev:=0
+    previous:=Town_Errand_Stop.None
     for stop,i in order {
         if stop==.None || d.done[stop] {continue}
-        next:=int(stop)
-        leg:=d.cache.town[prev][next]
-        if prev==0 && g.area==.Farm {leg=town_errand_leg_join(d.cache.farm_start,leg)}
-        sum=town_errand_leg_join(sum,leg)
-        out.stops[i],out.legs[i]=sum,leg
-        prev=next
+        if sum.state==.No_Path {
+            out.stops[i],out.legs[i]={state=.Not_Reached},{state=.Not_Reached}
+            continue
+        }
+        leg:=d.cache.town[int(previous)][int(stop)]
+        if sum.state==.Found {
+            if previous==.None && g.area==.Farm {
+                base:=d.cache.farm_start
+                if base.state==.No_Path {out.fault={kind=.Farm_Gate}}
+                else if base.state==.Found && leg.state==.No_Path {out.fault={kind=.Counter,to=stop}}
+                leg=town_errand_leg_join(base,leg) if base.state!=.Pending else Town_Errand_Leg{}
+            } else if leg.state==.No_Path {out.fault={kind=.Counter,from=previous,to=stop}}
+            sum=town_errand_leg_join(sum,leg)
+            out.legs[i]=leg
+        }
+        out.stops[i]=sum
+        previous=stop
     }
-    if prev==0 {
+    if previous==.None && out.fault.kind==.None {
         if d.back==.Stay {return}
         if g.area==.Farm {
             out.total=d.cache.bed_direct if d.back==.Bed else Town_Errand_Leg{state=.Found}
+            out.return_leg=out.total
+            if out.total.state==.No_Path {out.fault={kind=.Farm_Bed}}
             return
         }
     }
-    if d.back!=.Stay {sum=town_errand_leg_join(sum,d.cache.town[prev][TOWN_ERRAND_GATE])}
-    if d.back==.Bed {sum=town_errand_leg_join(sum,d.cache.bed)}
+    if d.back!=.Stay {
+        if sum.state==.No_Path {out.return_leg.state=.Not_Reached}
+        if sum.state==.Found {
+            out.return_leg=d.cache.town[int(previous)][TOWN_ERRAND_GATE]
+            if out.return_leg.state==.No_Path {out.fault={kind=.Town_Gate,from=previous}}
+            else if out.return_leg.state==.Found && d.back==.Bed {
+                if d.cache.bed.state==.No_Path {out.fault={kind=.Farm_Bed}}
+                out.return_leg=town_errand_leg_join(out.return_leg,d.cache.bed)
+            }
+            sum=town_errand_leg_join(sum,out.return_leg)
+        }
+    }
     out.total=sum
     return
 }
