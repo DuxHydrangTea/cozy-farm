@@ -13,8 +13,16 @@ order_button :: proc(r:rl.Rectangle)->rl.Rectangle {
 
 order_update :: proc(s:^Session) {
     g:=&s.game
-    hit:=frame_mouse_pressed(.LEFT) && rl.CheckCollisionPointRec(rl.GetMousePosition(),order_button(order_rect()))
+    r:=order_rect()
+    click:=frame_mouse_pressed(.LEFT)
+    pointer:=rl.GetMousePosition()
+    if ui_left() || ui_right() || (click && rl.CheckCollisionPointRec(pointer,order_switch_rect(r))) {
+        order_select_other(s)
+        return
+    }
+    hit:=click && rl.CheckCollisionPointRec(pointer,order_button(r))
     if !ui_accept() && !hit {return}
+    if s.order_breakfast {breakfast_accept(s);return}
     offer:=order_offer(g)
     if offer.status!=.Ready || !order_at_market(g) {s.order_armed=false;return}
     if !s.order_armed {s.order_armed=true;return}
@@ -125,8 +133,10 @@ order_draw :: proc(s:^Session) {
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{22,30,23,172})
     rl.DrawRectangleRounded(r,0.055,12,paper)
     rl.DrawRectangleRounded({r.x+23,r.y+21,744,87},0.19,12,deep)
-    order_draw_stamp(r.x+66,r.y+64,52,offer.status==.Claimed,g.high_contrast)
+    order_draw_stamp(r.x+66,r.y+64,52,g.order_claim_day>=g.day,g.high_contrast)
     panel_pin_draw(s,r)
+    order_draw_switch(s,r,paper,deep)
+    if s.order_breakfast {order_draw_breakfast(s,r,breakfast_parcel(g),paper,ink,deep,soft);return}
     if g.vi_ui {order_draw_vi(s,r,offer,recipient);return}
     rl.DrawText("COURIER ORDERS",x+113,y+35,26,paper)
     rl.DrawText("One optional paid delivery per day",x+114,y+72,18,paper)
@@ -244,6 +254,7 @@ test_orders_ui :: proc(o:Options) {
     test_require(profile_entry_status(SAVE_FILE,false)==.Missing,"courier board never automatically saves")
     qa_press_key(&s,.ESCAPE)
     test_require(s.game.panel==.None,"Escape closes order board")
+    test_breakfast_ui()
     fmt.println("QA_TEST_PASS")
 }
 

@@ -153,5 +153,6 @@ test_orders :: proc() {
     test_orders_calendar()
     test_orders_delivery()
     test_courier_planning()
+    test_breakfast_parcel()
 }
 
