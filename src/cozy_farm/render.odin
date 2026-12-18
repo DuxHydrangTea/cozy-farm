@@ -658,6 +658,18 @@ art_focus :: proc(g: ^Game, t: f32,focus:Target) {
     case .Festival_Board: p=FESTIVAL_PLAZA_POINT;size=22
     case .None,.NPC: return
     }
+    foot,door:=farm_structure_focus_foot(g.area,focus.kind,p)
+    if door {
+        radius:=f32(12)
+        if g.high_contrast {scenery_hc_target(foot,radius,true);return}
+        sides:=[2]f32{-1,1}
+        for dx in sides {
+            for dy in sides {
+                art_pointer_corner(foot.x+dx*radius,foot.y+dy*radius,-dx,-dy,5,art_gold)
+            }
+        }
+        return
+    }
     if g.high_contrast {scenery_hc_target(p,size,true);return}
     a := 0.6+0.22*math.sin(t*3)
     rl.DrawRing(p,size-1.6,size,0,360,28,rl.Fade(art_cream,a))
@@ -688,11 +700,13 @@ art_pointer_corner :: proc(x,y,dx,dy,n: f32, ink: rl.Color) {
 art_pointer_marker :: proc(g: ^Game, camera: rl.Camera2D, target: Target, center: rl.Vector2, reachable: bool) {
     if target.kind==.None { return }
     // Keep big gate/building callouts on their threshold and clear of the signs.
-    foot := center
+    foot,door:=farm_structure_focus_foot(g.area,target.kind,center)
     radius := clamp(28*camera.zoom,20,52)
     if target.kind!=.Plot {
-        foot.y+=30
-        if target.kind!=.Gate {foot.x+=26}
+        if !door {
+            foot.y+=30
+            if target.kind!=.Gate {foot.x+=26}
+        }
         radius=clamp(11*camera.zoom,10,21)
     }
     p := rl.GetWorldToScreen2D(foot,camera)

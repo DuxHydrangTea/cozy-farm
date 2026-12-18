@@ -174,12 +174,14 @@ focus_draw :: proc(s:^Session,entries:^Focus_List) {
     if entry.target.kind==.None {return}
     w,h:=f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight())
     card:=focus_art_rect(w,h)
-    focus_art_marker(s,card,entry.point,w)
+    foot,_:=farm_structure_focus_foot(s.game.area,entry.target.kind,entry.point)
+    focus_art_marker(s,card,foot,w)
     focus_art_card(s,card,entry.target,n)
 }
 
 // root-odin-test: focus_art_layout_headless_test
 focus_art_layout_headless_test :: proc(t:^testing.T) {
+    test_farm_structure_focus(t)
     screens:=[3]rl.Vector2{{960,600},{1280,720},{1920,1080}}
     for screen in screens {
         w,h:=screen.x,screen.y
