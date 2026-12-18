@@ -536,6 +536,7 @@ art_town_plaza :: proc(x, y, t: f32,contrast:=false,view:Draw_View={}) {
         art_round(x-38,y-29,76,56,0.82,{122,157,146,255})
         art_round(x-30,y-22,60,43,0.84,{146,174,156,255})
     }
+    if town_fountain_sprite({x,y},t,contrast) {return}
     art_round(x-5,y-26,10,38,0.58,art_cream)
     art_round(x-16,y-30,32,8,0.81,art_cream)
     for i in 0..<6 {
