@@ -75,6 +75,7 @@ test_scenery_view_ui :: proc(o:Options) {
     scenery_view_test_draw(&g,cam,"qa-view-night-full.png",true,0)
     scenery_view_test_draw(&g,cam,"qa-view-night-cull.png",false,0)
     test_require(scenery_png_equal("qa-view-night-full.png","qa-view-night-cull.png"),"High contrast night culling is pixel exact")
+    test_autumn_wind_draw_pixels()
     test_require(profile_entry_status(SAVE_FILE,false)==.Missing,"render output never opens gameplay progress")
     fmt.println("QA_TEST_PASS")
 }
