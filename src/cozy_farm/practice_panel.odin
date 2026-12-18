@@ -96,7 +96,7 @@ practice_launch :: proc(s:^Session,scene:Practice_Scenario) {
     fresh.demo_mode=true;fresh.save_profile="";fresh.save_token={}
     fresh.vi_ui=s.game.vi_ui;fresh.high_contrast=s.game.high_contrast
     device:=s.practice.device
-    s^=Session{game=fresh,practice_enabled=true,practice_index=int(scene),reduced_motion=s.reduced_motion,overview=s.overview,diagnostics=s.diagnostics,
+    s^=Session{game=fresh,practice_enabled=true,practice_index=int(scene),reduced_motion=s.reduced_motion,overview=s.overview,diagnostics=s.diagnostics,local_object_art=s.local_object_art,
         practice={active=true,device=device,scene=scene}}
     if rl.IsWindowReady() {s.camera=fit_camera(fresh.player,fresh.player,1,s.overview,s.reduced_motion)}
     tell(&s.game,practice_first_action(scene,s.game.vi_ui,device))

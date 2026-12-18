@@ -101,6 +101,9 @@ launch_notice_compact_test :: proc(t:^testing.T) {game.launch_notice_compact_tes
 launch_window_fit_test :: proc(t:^testing.T) {game.launch_window_fit_test(t)}
 
 @(test)
+local_object_art_status_test :: proc(t:^testing.T) {game.local_object_art_status_test(t)}
+
+@(test)
 locale_hud_headless_test :: proc(t:^testing.T) {game.locale_hud_headless_test(t)}
 
 @(test)

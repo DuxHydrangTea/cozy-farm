@@ -4,7 +4,7 @@ import rl "vendor:raylib"
 import "core:fmt"
 
 KEY_SLOTS :: [9]rl.KeyboardKey{.ONE,.TWO,.THREE,.FOUR,.FIVE,.SIX,.SEVEN,.EIGHT,.NINE}
-Session :: struct {game:Game, camera:rl.Camera2D, elapsed:f32, fade:f32, swapped:bool, backup_until:f32, backup_review:Backup_Review, fx:[24]Plot_Fx, fx_head:int, pen_fx:[Beast]Pen_Fx, bag_focus:Item, bag_bind_slot:int, reduced_motion:bool, diagnostics:bool,journey:Journey_Log,overview:bool,photo_requested:bool,pause_index:int,quit_requested:bool,quit_handled:In_Game_Quit,vi_page:int,calendar_index:int,save_health:Save_Health_Summary,save_health_checked:bool,options_index:int,settings_token:Progress_Stamp,settings_state:Save_Status,settings_saved:bool,compost_index,compost_dish:int,compost_leftovers:bool,pantry_index,pantry_batches:int,pantry_withdraw_review:Pantry_Withdraw_Plan,studio:Studio_State,order_armed,order_breakfast,order_specialty,order_pay_mix:bool,walk_line:bool,walk_path:Walk_Route,walk_cooldown:f32,walk_pin:Quest_Waypoint,walk_area:Area,walk_origin,walk_goal:rl.Vector2,chest_filter:Storage_Filter,chest_index,chest_qty,chest_exact:int,chest_deposit,chest_source_only:bool,focus_active:bool,focus_index:int,focus_last:Target,care_index:int,practice_enabled:bool,practice_index:int,control_index:int,window_pause:Window_Pause_State,save_review_open:bool,real_frame_dt,real_frame_average:f32,pacer_native,pacer_idle:bool,outlook_item:Item,chest_review:Chest_Review_State,bag_query:Bag_Search_Input,bag_search_index:int,vi_large:bool,vi_chunk:int,journal_yesterday:bool,land_target:int,option_ui:Options_UI_State,field_draft:Field_Draft,capture:Capture_Frame_State,town_errand:Town_Errand,town_welcomed:bool,launch_notice:Launch_Window_Notice,commit_ui:Commit_Modal_State,presented_npcs:Presented_NPCs,save_health_from_profile:bool,field_prep:Field_Prep,rehome:Animal_Rehome_State,chores:Farm_Chores,presented_hud:Presented_HUD,festival_visit:Festival_Visit,practice:Practice_UI,hotbar_scroll:Hotbar_Scroll,tool_audio:Tool_Audio,guide_pause_source:Panel,town_bench_pointer:int,town_corners:Town_Corner_State,pause_window_notice:f32}
+Session :: struct {game:Game, camera:rl.Camera2D, elapsed:f32, fade:f32, swapped:bool, backup_until:f32, backup_review:Backup_Review, fx:[24]Plot_Fx, fx_head:int, pen_fx:[Beast]Pen_Fx, bag_focus:Item, bag_bind_slot:int, reduced_motion:bool, diagnostics:bool,journey:Journey_Log,overview:bool,photo_requested:bool,pause_index:int,quit_requested:bool,quit_handled:In_Game_Quit,vi_page:int,calendar_index:int,save_health:Save_Health_Summary,save_health_checked:bool,options_index:int,settings_token:Progress_Stamp,settings_state:Save_Status,settings_saved:bool,compost_index,compost_dish:int,compost_leftovers:bool,pantry_index,pantry_batches:int,pantry_withdraw_review:Pantry_Withdraw_Plan,studio:Studio_State,order_armed,order_breakfast,order_specialty,order_pay_mix:bool,walk_line:bool,walk_path:Walk_Route,walk_cooldown:f32,walk_pin:Quest_Waypoint,walk_area:Area,walk_origin,walk_goal:rl.Vector2,chest_filter:Storage_Filter,chest_index,chest_qty,chest_exact:int,chest_deposit,chest_source_only:bool,focus_active:bool,focus_index:int,focus_last:Target,care_index:int,practice_enabled:bool,practice_index:int,control_index:int,window_pause:Window_Pause_State,save_review_open:bool,real_frame_dt,real_frame_average:f32,pacer_native,pacer_idle:bool,outlook_item:Item,chest_review:Chest_Review_State,bag_query:Bag_Search_Input,bag_search_index:int,vi_large:bool,vi_chunk:int,journal_yesterday:bool,land_target:int,option_ui:Options_UI_State,field_draft:Field_Draft,capture:Capture_Frame_State,town_errand:Town_Errand,town_welcomed:bool,launch_notice:Launch_Window_Notice,commit_ui:Commit_Modal_State,presented_npcs:Presented_NPCs,save_health_from_profile:bool,field_prep:Field_Prep,rehome:Animal_Rehome_State,chores:Farm_Chores,presented_hud:Presented_HUD,festival_visit:Festival_Visit,practice:Practice_UI,hotbar_scroll:Hotbar_Scroll,tool_audio:Tool_Audio,guide_pause_source:Panel,town_bench_pointer:int,town_corners:Town_Corner_State,pause_window_notice:f32,local_object_art:Local_Object_Art}
 
 init_screen :: proc(options:Options,qa:=false,qa_hidden:=false)->(notice:Launch_Window_Notice) {
     if qa {
@@ -47,15 +47,17 @@ run_game :: proc(options:Options,started:^bool=nil) -> Save_Status {
     if !launch_wait_drawable() {launch_graphics_unavailable(options.language);return .IO_Error}
     // Normal QA exports can pass a developer executable beside private art;
     // keep those replays on public fallback unless the explicit art probe is used.
+    object_art:Local_Object_Art
     if options.qa_frames==0 {
         _=player_character_assets_open()
-        _=scenery_tree_assets_open()
+        trees:=scenery_tree_assets_open()
         _=terrain_ground_assets_open()
         _=farm_crop_assets_open()
-        _=farm_chicken_assets_open()
+        chicken:=farm_chicken_assets_open()
         rain_impact_assets_open()
         seasonal_flowers_assets_open()
         town_bench_assets_open()
+        object_art=local_object_art_snapshot(trees,chicken,town_bench_atlas.texture.id!=0)
     }
     defer town_bench_assets_close()
     defer seasonal_flowers_assets_close()
@@ -67,6 +69,7 @@ run_game :: proc(options:Options,started:^bool=nil) -> Save_Status {
     defer player_character_assets_close()
     if started!=nil {started^=true}
     s:=launch_session(options)
+    s.local_object_art=object_art
     s.tool_audio.live_allowed=options.qa_frames==0
     defer tool_audio_close(&s.tool_audio)
     s.launch_notice=notice
@@ -636,9 +639,17 @@ draw_diagnostics :: proc(s:^Session) {
     if s.real_frame_average>0 {fps=i32(0.5+1/max(s.real_frame_average,0.001));ms=s.real_frame_dt*1000}
     label:=fmt.ctprintf("FPS %d  |  frame %.1f ms  |  %s",fps,ms,frame_pacer_diagnostic_label(s.pacer_native))
     w:=rl.MeasureText(label,15)
+    scratch:[96]u8
+    object_art:=local_object_art_label(scratch[:],s.local_object_art,s.game.vi_ui)
+    height:=f32(27)
+    if object_art!="" {
+        w=max(w,local_object_art_status_width(object_art,s.game.vi_ui))
+        height=47
+    }
     x,y:=rl.GetScreenWidth()-w-40,i32(150)
-    rl.DrawRectangleRounded({f32(x),f32(y),f32(w+24),27},0.4,8,{43,58,46,230})
+    rl.DrawRectangleRounded({f32(x),f32(y),f32(w+24),height},0.4,8,{43,58,46,230})
     rl.DrawText(label,x+12,y+5,15,{244,235,211,255})
+    if object_art!="" {local_object_art_status_draw(object_art,s.game.vi_ui,x+12,y+25)}
 }
 
 
