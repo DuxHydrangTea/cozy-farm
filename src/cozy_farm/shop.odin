@@ -266,6 +266,7 @@ recipe_reason :: proc(g:^Game, recipe:Trade_Recipe, n:int) -> string {
 }
 
 craft :: proc(g:^Game, output:Item, n:=1,variant:=Trade_Recipe_Variant.Standard) -> bool {
+    if variant==.Save_Seeds && g.panel!=.Processor {tell(g,"Use the Farm Workshop to keep seeds.");return false}
     recipe,found:=trade_recipe_definition(output,variant)
     if !found {tell(g,"That recipe is not in the cookbook.");return false}
     reason:=recipe_reason(g,recipe,n)
@@ -637,6 +638,7 @@ trade_recipe_row :: proc(g:^Game,m:^Trade_Menu,want:int,r:Trade_Recipe,variant:T
 
 trade_recipe_rows :: proc(g:^Game,m:^Trade_Menu,want:int) {
     for recipe in TRADE_RECIPES {trade_recipe_row(g,m,want,recipe,.Standard)}
+    workshop_seed_keep_rows(g,m,want)
     if g.panel==.Processor {trade_recipe_row(g,m,want,EGG_FREE_CHEESE,.Egg_Free)}
 }
 
@@ -1005,6 +1007,16 @@ trade_draw_row :: proc(row:Trade_Row,r:rl.Rectangle,focused:bool,barter_vi:bool,
     if focused { rl.DrawRectangleRounded({r.x-2,r.y-2,r.width+4,r.height+4},0.2,7,TRADE_PINE) }
     rl.DrawRectangleRounded(r,0.2,7,color)
     rails:=trade_copy_rails(r)
+    if vi && row.variant==.Save_Seeds {
+        label:=fmt.tprintf("Giữ %s | Cấp %d",chest_vi_item(row.item),WORKSHOP_SEED_LEVEL)
+        field_draft_text(true,"",label,rails.left,r.y+7,f32(rails.title),17,TRADE_INK)
+        detail:=fmt.tprintf("Dùng %d %s | %s",row.count*2,chest_vi_item(crop_produce(seed_crop(row.item))),
+            "Có thể dùng hàng định giao" if row.alert!=nil else "Gieo đúng mùa")
+        field_draft_text(true,"",detail,rails.left,r.y+28,f32(rails.detail),14,TRADE_INK)
+        action:=fmt.tprintf("Giữ %d",row.count) if row.reason=="" else trade_refusal_vi(row.reason)
+        field_draft_text(true,"",action,rails.right-f32(rails.action),r.y+7,f32(rails.action),14,TRADE_PINE)
+        return
+    }
     if vi && row.variant==.Egg_Free {
         field_draft_text(true,"","Phô mai không trứng | Cấp 2",rails.left,r.y+7,f32(rails.title),17,TRADE_INK)
         detail:=fmt.tprintf("%d sữa cho %d mẻ",row.count*2,row.count)

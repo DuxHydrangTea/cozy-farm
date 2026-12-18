@@ -1,6 +1,6 @@
 package cozy_farm_runtime
 
-Trade_Recipe_Variant :: enum { Standard, Egg_Free }
+Trade_Recipe_Variant :: enum { Standard, Egg_Free, Save_Seeds }
 
 EGG_FREE_CHEESE :: Trade_Recipe{.Cheese,2,{{.Milk,2},{},{}}}
 
@@ -10,6 +10,8 @@ trade_recipe_definition :: proc(output:Item,variant:Trade_Recipe_Variant)->(Trad
         for recipe in TRADE_RECIPES {if recipe.output==output {return recipe,true}}
     case .Egg_Free:
         if output==.Cheese {return EGG_FREE_CHEESE,true}
+    case .Save_Seeds:
+        for recipe in WORKSHOP_SEED_RECIPES {if recipe.output==output {return recipe,true}}
     }
     return {},false
 }
