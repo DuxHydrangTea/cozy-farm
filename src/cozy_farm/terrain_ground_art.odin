@@ -5,7 +5,7 @@ import "core:os"
 import "core:testing"
 import rl "vendor:raylib"
 
-Terrain_Ground_Art :: enum {Grass_1,Grass_2,Grass_3,Grass_4,Path,Farmland,Duck_Shore,Duck_Ripple}
+Terrain_Ground_Art :: enum {Grass_1,Grass_2,Grass_3,Grass_4,Path,Farmland,Duck_Shore,Duck_Ripple,Gate_Pavement}
 Terrain_Art_Sheet :: struct {path:cstring,width,height:i32}
 
 @(rodata) TERRAIN_GROUND_SHEETS := [Terrain_Ground_Art]Terrain_Art_Sheet{
@@ -17,6 +17,7 @@ Terrain_Art_Sheet :: struct {path:cstring,width,height:i32}
     .Farmland={"assets/Tiles/FarmLand/FarmLand_Tile.png",112,128},
     .Duck_Shore={"assets/Tiles/Water/Water_Tile_1.png",48,80},
     .Duck_Ripple={"assets/Tiles/Water/Water_Middle_Anim_1.png",128,16},
+    .Gate_Pavement={"assets/Tiles/Pavement_Tiles.png",144,128},
 }
 @(private) terrain_ground_atlases:[Terrain_Ground_Art]Character_Atlas
 
