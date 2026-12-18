@@ -3,7 +3,7 @@ package cozy_farm_runtime
 import "core:fmt"
 import rl "vendor:raylib"
 
-Town_Prop_Site :: enum {Stalls,Fountain,Planters,Waypost,Lanterns,Bulletin,Bunting}
+Town_Prop_Site :: enum {Stalls,Fountain,Planters,Waypost,Lanterns,Bulletin,Bunting,Picnic}
 
 town_prop_site_parse :: proc(raw:string)->(Town_Prop_Site,bool) {
     switch raw {
@@ -14,6 +14,7 @@ town_prop_site_parse :: proc(raw:string)->(Town_Prop_Site,bool) {
     case "lanterns": return .Lanterns,true
     case "bulletin": return .Bulletin,true
     case "bunting": return .Bunting,true
+    case "picnic": return .Picnic,true
     }
     return {},false
 }
@@ -27,6 +28,7 @@ town_prop_test_open :: proc(site:Town_Prop_Site)->bool {
     case .Lanterns: return town_lantern_assets_open()
     case .Bulletin: return town_sign_assets_open()
     case .Bunting: return festival_bunting_assets_open()
+    case .Picnic: return town_picnic_assets_open()
     }
     return false
 }
@@ -40,6 +42,7 @@ town_prop_test_close :: proc(site:Town_Prop_Site) {
     case .Lanterns: town_lantern_assets_close()
     case .Bulletin: town_sign_assets_close()
     case .Bunting: festival_bunting_assets_close()
+    case .Picnic: town_picnic_assets_close()
     }
 }
 
@@ -52,6 +55,7 @@ town_prop_test_anchor :: proc(site:Town_Prop_Site)->rl.Vector2 {
     case .Lanterns: return STALL_POS[0]+{-32,-43}
     case .Bulletin: return FESTIVAL_PLAZA_POINT
     case .Bunting: return FOUNTAIN_POS
+    case .Picnic: return TOWN_BENCH_POINT
     }
     return {}
 }
@@ -66,9 +70,15 @@ town_prop_fixture_draw :: proc(site:Town_Prop_Site,g:^Game,camera:rl.Camera2D) {
     case .Lanterns:
     case .Bulletin: festival_bulletin_draw(g,{})
     case .Bunting: if festival_decor_open_at(g,g.clock) {festival_draw_decor(g,0,{})}
+    case .Picnic:
     }
     rl.EndMode2D()
     if site==.Lanterns {art_lanterns(g,camera,0, g.clock)}
+    if site==.Picnic {
+        session:=Session{game=g^}
+        town_bench_panel_draw(&session)
+        test_require(session.game==g^,"the real Town bench panel does not consume items or advance the world when drawn")
+    }
 }
 
 Town_Prop_Pixels :: struct {all,border:u64}
@@ -89,7 +99,10 @@ town_prop_test_pixels :: proc(target:rl.RenderTexture2D,site:Town_Prop_Site,g:^G
             c:=rl.GetImageColor(frame,x,frame.height-1-y)
             n:=u64(c.r)|(u64(c.g)<<8)|(u64(c.b)<<16)|(u64(c.a)<<24)
             out.all=(out.all~n)*1099511628211
-            if x<90 || x>=134 || y<82 || y>=164 {out.border=(out.border~n)*1099511628211}
+            if site==.Picnic {
+                r:=town_bench_rect(rl.GetScreenWidth(),rl.GetScreenHeight())
+                if f32(x)<r.x+r.width-97 || f32(x)>=r.x+r.width-75 || f32(y)<r.y+26 || f32(y)>=r.y+52 {out.border=(out.border~n)*1099511628211}
+            } else if x<90 || x>=134 || y<82 || y>=164 {out.border=(out.border~n)*1099511628211}
         }
     }
     return out
@@ -99,12 +112,15 @@ test_town_prop_art :: proc(o:Options) {
     init_screen(o,true,true)
     test_require(qa_window_is_hidden(),"town prop probe stays hidden and never receives focus")
     defer rl.CloseWindow()
-    target:=rl.LoadRenderTexture(224,180)
+    size:=[2]i32{224,180}
+    if o.qa_town_prop==.Picnic {size={rl.GetScreenWidth(),rl.GetScreenHeight()}}
+    target:=rl.LoadRenderTexture(size[0],size[1])
     test_require(target.id!=0,"town prop QA uses a private render texture")
     defer rl.UnloadRenderTexture(target)
     g:=new_game();g.demo_mode=true;g.area=.Town;g.day=2;g.clock=DUSK
     site:=o.qa_town_prop
     if site==.Bunting {g.day=7;g.clock=FESTIVAL_OPEN}
+    if site==.Picnic {g.player=TOWN_BENCH_POINT;g.panel=.Town_Bench;g.clock=30;g.vi_ui=true}
     before:=g
     if site==.Fountain && o.qa_town_prop_expected {
         _=terrain_ground_assets_open()
@@ -154,6 +170,7 @@ test_town_prop_art :: proc(o:Options) {
     test_require(g==before && qa_window_is_hidden(),"rendering local art changes no simulation or window focus")
     test_require((probe.all!=reference.all)==found && reference_hc==probe_hc,
         "normal sprite pixels change only when the asset loads; high contrast stays on original art")
+    if site==.Picnic {test_require(probe.border==reference.border,"the actual bench panel is pixel-identical outside its noninteractive title icon")}
     if site==.Fountain {test_require(probe.border==reference.border,"the existing basin perimeter and plaza pixels are identical outside the central object")}
     test_require(town_prop_test_pixels(target,site,&g)==reference,"closing the atlas restores every fallback pixel")
     fmt.printf("QA_TOWN_PROP=%v PRIVATE_FIXTURE=%v\n",site,found)

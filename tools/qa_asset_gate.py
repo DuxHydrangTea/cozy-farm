@@ -60,6 +60,16 @@ _RESOURCE_PREFIX = (
 # Values are procedure token hashes and the exact per-module local PNG paths,
 # not hashes or bytes of the licensed art.
 REVIEWED_RUNTIME = {
+    'src/cozy_farm/town_picnic_art.odin': (
+        ((
+            ('@atlas_type_declarations', '1'),
+            ('town_picnic_assets_close', 'b91bc5ac6743f64d4ea0a5d55da4c372019cf8bf2653192b4ea6c0608b7bb3fd'),
+            ('town_picnic_assets_open', '48b9139722e3ad3e27e1f7d2b137e433ebff49f3be4b8b5d774c0fe2ea041884'),
+            ('town_picnic_badge', '53cc2e1ab5e09acc0406107a36554ded52b5152a0989aadf3decf508cb861c9b'),
+        ), (
+            'assets/Outdoor decoration/Picnic_Basket.png',
+        ), ()),
+    ),
     'src/cozy_farm/festival_bunting_art.odin': (
         ((
             ('@atlas_type_declarations', '1'),
@@ -145,8 +155,8 @@ REVIEWED_RUNTIME = {
     ),
     'src/cozy_farm/town_prop_qa.odin': (
         ((
-            ('test_town_prop_art', '32df56f792eb4fa6ecdddad98cd9e0d1718b1679e11a7d75b3f16ed8e5d86f16'),
-            ('town_prop_test_pixels', '244a27b381f419e5e29a2e7910dd18c998ef1b5c1d3492c5c0f70ed2c0f774f5'),
+            ('test_town_prop_art', 'd204cfc9b9c4146f78e9690fde33542c769b6029f8d3e28d4e47df9b8628f56a'),
+            ('town_prop_test_pixels', 'd8c4a46ff228c9cd0b6b82ddb19c53774506d52a40d6b9243844a4f5de9ed74e'),
         ), (
         ), ('BeginTextureMode', 'EndTextureMode', 'LoadImageFromTexture', 'LoadRenderTexture', 'UnloadImage', 'UnloadRenderTexture')),
     ),

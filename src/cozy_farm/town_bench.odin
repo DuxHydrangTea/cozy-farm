@@ -134,6 +134,15 @@ town_bench_offer_draw :: proc(s:^Session) {
     map_button(g,r,en,vi)
 }
 
+town_bench_clock_copy :: proc(g:^Game)->(en:cstring,vi:string) {
+    delta:=town_bench_duration(g)
+    if delta<=0 {return}
+    to:=f32(timing_exact(&g.timing.clock,g.clock)+f64(delta))
+    from,until:=festival_vi_minute(g.clock),festival_vi_minute(to)
+    return fmt.ctprintf("Clock: %02d:%02d to %02d:%02d",from/60,from%60,until/60,until%60),
+        fmt.tprintf("Giờ: %02d:%02d đến %02d:%02d",from/60,from%60,until/60,until%60)
+}
+
 town_bench_panel_draw :: proc(s:^Session) {
     g:=&s.game
     r:=town_bench_rect(rl.GetScreenWidth(),rl.GetScreenHeight())
@@ -143,12 +152,15 @@ town_bench_panel_draw :: proc(s:^Session) {
     if g.high_contrast {paper,ink=SCENERY_HC_WHITE,SCENERY_HC_INK}
     rl.DrawRectangleRounded(r,0.12,7,paper)
     locale_ui_text(g.vi_ui,"Plaza bench","Ghế nghỉ cạnh quảng trường",x+26,y+25,23,ink)
+    _=town_picnic_badge(r,g.high_contrast)
     delta:=town_bench_duration(g)
     if delta>0 {
         locale_ui_text(g.vi_ui,fmt.ctprintf("Rest for %.1f simulation seconds?",delta),
             fmt.tprintf("Nghỉ %.1f giây mô phỏng?",delta),x+26,y+68,18,ink)
         locale_ui_text(g.vi_ui,"Time advances, but never past dusk.",
             "Thời gian trôi nhưng không qua chạng vạng.",x+26,y+103,15,ink)
+        en,vi:=town_bench_clock_copy(g)
+        locale_ui_text(g.vi_ui,en,vi,x+26,y+129,15,ink)
     } else {
         locale_ui_text(g.vi_ui,"Waiting is closed at dusk and on the final day.",
             "Không chờ lúc chạng vạng hoặc ngày cuối.",x+26,y+78,16,ink)
