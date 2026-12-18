@@ -2,6 +2,8 @@ package cozy_farm_runtime
 
 import "core:fmt"
 
+Market_Outlook_Lot_Mode :: enum {Whole_Bag, One, Up_To_Five}
+
 Market_Lot_Preview :: struct {
     valid,flat:bool,
     count,quantity,today_value,best_value,gain,wait_days:int,
@@ -15,23 +17,28 @@ market_lot_best_quote :: proc(unit,maximum:int)->bool {
 }
 
 // Gross quotes, not a transaction. Chest stock and Courier terms never enter this view.
-market_lot_preview :: proc(g:^Game,v:^Market_Outlook_View)->(p:Market_Lot_Preview) {
+market_lot_preview :: proc(g:^Game,v:^Market_Outlook_View,mode:=Market_Outlook_Lot_Mode.Whole_Bag)->(p:Market_Lot_Preview) {
     if g==nil || v==nil || v.count<1 || v.count>len(v.days) || v.best<0 || v.best>=v.count ||
         v.bag<0 || v.bag>INV_LIMIT || g.coins<0 || g.coins>TRADE_COIN_LIMIT {return}
     today,best:=v.days[0],v.days[v.best]
     if today.unit<=0 || best.unit<today.unit || best.day<today.day {return}
-    p.valid=true;p.flat=true;p.count=v.count;p.quantity=v.bag;p.wait_days=best.day-today.day
+    p.valid=true;p.flat=true;p.count=v.count;p.wait_days=best.day-today.day
+    p.quantity=v.bag
+    #partial switch mode {
+    case .One: p.quantity=min(p.quantity,1)
+    case .Up_To_Five: p.quantity=min(p.quantity,5)
+    }
     for i in 0..<v.count {if v.days[i].unit!=today.unit {p.flat=false;break}}
-    p.today_value=v.bag*today.unit;p.best_value=v.bag*best.unit
+    p.today_value=p.quantity*today.unit;p.best_value=p.quantity*best.unit
     p.gain=p.best_value-p.today_value
     room:=TRADE_COIN_LIMIT-g.coins
     p.today_over=p.today_value>room;p.best_over=p.best_value>room
-    p.today_sellable=min(v.bag,room/today.unit);p.today_sellable_coins=p.today_sellable*today.unit
-    p.best_sellable=min(v.bag,room/best.unit);p.best_sellable_coins=p.best_sellable*best.unit
+    p.today_sellable=min(p.quantity,room/today.unit);p.today_sellable_coins=p.today_sellable*today.unit
+    p.best_sellable=min(p.quantity,room/best.unit);p.best_sellable_coins=p.best_sellable*best.unit
     p.wallet_day=today.day;p.wallet_units=p.today_sellable;p.wallet_payout=p.today_sellable_coins
     for row in v.days[1:v.count] {
         if row.unit<1 {continue}
-        units:=min(v.bag,room/row.unit)
+        units:=min(p.quantity,room/row.unit)
         payout:=row.unit*units
         if payout>p.wallet_payout {
             p.wallet_day,p.wallet_units,p.wallet_payout=row.day,units,payout
@@ -85,7 +92,46 @@ market_wallet_copy :: proc(p:Market_Lot_Preview,vi:bool)->string {
     return fmt.tprintf("Same pouch and stock: best payout %s, %d for %dc.",date,p.wallet_units,p.wallet_payout)
 }
 
+test_market_lot_quantity_choice :: proc() {
+    g:=new_game();g.day=7;g.stash[.Wheat]=999
+    quantities:=[3]int{0,3,999}
+    valid:=true
+    for n in quantities {
+        g.inv[.Wheat]=n
+        view:=market_outlook(&g,.Wheat)
+        saved:=g;quote_model:=view
+        bag:=market_lot_preview(&g,&view)
+        one:=market_lot_preview(&g,&view,.One)
+        five:=market_lot_preview(&g,&view,.Up_To_Five)
+        valid=valid && bag.quantity==n && one.quantity==min(n,1) && five.quantity==min(n,5) &&
+            five.today_value==min(n,5)*view.days[0].unit && one.best_value==min(n,1)*view.days[view.best].unit &&
+            one.wait_days==bag.wait_days && five.count==bag.count && g==saved && view==quote_model
+    }
+    test_require(valid,"Outlook quantity uses only 0, 3 or 999 bag units and never changes quotes or saved progress")
+    g.coins=TRADE_COIN_LIMIT-market_quote(.Wheat,g.day)
+    near:=market_outlook(&g,.Wheat)
+    one:=market_lot_preview(&g,&near,.One)
+    five:=market_lot_preview(&g,&near,.Up_To_Five)
+    g.coins=TRADE_COIN_LIMIT
+    full:=market_lot_preview(&g,&near,.Up_To_Five)
+    test_require(one.today_sellable==1 && !one.today_over && five.today_sellable==1 && five.today_over &&
+        five.wallet_units<=five.quantity && full.today_sellable==0 && full.wallet_payout==0,
+        "Outlook One and Up to Five honor the exact shared purse capacity independently")
+    flat:=near
+    for i in 0..<flat.count {flat.days[i].unit=17}
+    flat.best=0
+    tie:=market_lot_preview(&g,&flat,.One)
+    test_require(tie.count>1 && tie.flat && tie.quantity==1 && tie.gain==0 && tie.wait_days==0,
+        "Outlook One preview does not create a gain or wait when all seven prices tie")
+    g.day=LAST_PLAYABLE_DAY;g.coins=0
+    last:=market_outlook(&g,.Wheat)
+    final:=market_lot_preview(&g,&last,.Up_To_Five)
+    test_require(final.count==1 && final.quantity==5 && final.wait_days==0 && final.gain==0 && final.flat,
+        "Outlook quantity on the final day does not invent a future price")
+}
+
 test_market_lot :: proc() {
+    test_market_lot_quantity_choice()
     g:=new_game();g.inv[.Wheat]=6;g.stash[.Wheat]=10;g.day=3*DAYS_PER_SEASON+1
     before:=g;v:=market_outlook(&g,.Wheat);p:=market_lot_preview(&g,&v)
     test_require(p.valid && p.wait_days==1 && !p.flat && p.quantity==6 &&

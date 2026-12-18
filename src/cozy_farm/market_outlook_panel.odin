@@ -6,10 +6,22 @@ import rl "vendor:raylib"
 market_outlook_open :: proc(s:^Session) {
     if s.game.panel!=.Market {return}
     s.outlook_item=market_outlook_selected(&s.game)
+    s.outlook_lot_mode=.Whole_Bag
     s.game.panel=.Market_Outlook
 }
 market_outlook_close :: proc(s:^Session) {
-    if s.game.panel==.Market_Outlook {s.game.panel=.Market}
+    if s.game.panel!=.Market_Outlook {return}
+    s.outlook_lot_mode=.Whole_Bag
+    s.game.panel=.Market
+}
+
+market_outlook_lot_cycle :: proc(s:^Session) {
+    if s.game.panel!=.Market_Outlook {return}
+    switch s.outlook_lot_mode {
+    case .Whole_Bag: s.outlook_lot_mode=.One
+    case .One: s.outlook_lot_mode=.Up_To_Five
+    case .Up_To_Five: s.outlook_lot_mode=.Whole_Bag
+    }
 }
 market_outlook_cycle :: proc(s:^Session,delta:int) {
     if s.game.panel!=.Market_Outlook {return}
@@ -30,7 +42,37 @@ market_outlook_rect :: proc()->rl.Rectangle {
 market_outlook_arrow :: proc(r:rl.Rectangle,right:bool)->rl.Rectangle {
     return {r.x+(719 if right else 29),r.y+74,51,36}
 }
+market_outlook_lot_rect :: proc(r:rl.Rectangle)->rl.Rectangle {
+    return {r.x+r.width-231,r.y+15,160,31}
+}
+
+market_outlook_lot_chip_copy :: proc(mode:Market_Outlook_Lot_Mode,vi,use_pad:bool)->string {
+    key:="L3" if use_pad else "Q"
+    label:string
+    switch mode {
+    case .Whole_Bag: label="Cả túi" if vi else "Whole bag"
+    case .One: label="1 món" if vi else "One item"
+    case .Up_To_Five: label="Tối đa 5" if vi else "Up to 5"
+    }
+    return fmt.tprintf("%s: %s",key,label)
+}
+
+market_outlook_draw_lot_chip :: proc(s:^Session,r:rl.Rectangle) {
+    b:=market_outlook_lot_rect(r)
+    rl.DrawRectangleRounded(b,0.27,8,BAG_DEEP)
+    use_pad:=pad_hint_ready()
+    en:=market_outlook_lot_chip_copy(s.outlook_lot_mode,false,use_pad)
+    vi:=market_outlook_lot_chip_copy(s.outlook_lot_mode,true,use_pad)
+    field_draft_text(s.game.vi_ui,en,vi,b.x+10,b.y+8,b.width-20,15,BAG_CREAM)
+}
+
 market_outlook_update :: proc(s:^Session) {
+    lot_clicked:=frame_mouse_pressed(.LEFT) &&
+        rl.CheckCollisionPointRec(rl.GetMousePosition(),market_outlook_lot_rect(market_outlook_rect()))
+    if rl.IsKeyPressed(.Q) || pad_press(.LEFT_THUMB) || lot_clicked {
+        market_outlook_lot_cycle(s)
+        return
+    }
     wheel:=rl.GetMouseWheelMove()
     if ui_left() || ui_up() || wheel>0 {market_outlook_cycle(s,-1)}
     else if ui_right() || ui_down() || wheel<0 {market_outlook_cycle(s,1)}
@@ -135,7 +177,7 @@ market_outlook_draw :: proc(s:^Session) {
     g:=&s.game
     v:=market_outlook(g,s.outlook_item)
     r:=market_outlook_rect();x,y:=i32(r.x),i32(r.y)
-    preview:=market_lot_preview(g,&v)
+    preview:=market_lot_preview(g,&v,s.outlook_lot_mode)
     timing,lot:=market_lot_copy(preview,g.vi_ui)
     wallet:=market_wallet_copy(preview,g.vi_ui)
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{22,30,23,170})
@@ -147,6 +189,7 @@ market_outlook_draw :: proc(s:^Session) {
         rl.DrawText("HARVEST MARKET OUTLOOK",x+26,y+19,26,BAG_INK)
         rl.DrawText(fmt.ctprintf("%s",timing),x+27,y+52,17,BAG_DEEP)
     }
+    market_outlook_draw_lot_chip(s,r)
     for i in 0..<2 {
         b:=market_outlook_arrow(r,i==1)
         rl.DrawRectangleRounded(b,0.27,8,BAG_DEEP)
@@ -181,6 +224,46 @@ market_outlook_draw :: proc(s:^Session) {
     hint:=market_outlook_crop_hint(g,v.item)
     if hint!=nil {rl.DrawText(hint,x+29,y+360,15,BAG_DEEP)}
     rl.DrawText("Arrows / D-pad / wheel / clicks: item  |  Tab / RB or Esc/B: back to Market",x+28,y+395,16,BAG_INK)
+}
+
+test_market_outlook_lot_input :: proc() {
+    prior_trade:=trade_view
+    prior_pad,prior_mock,prior_frame,prior_hint:=pad_enabled,pad_mock,pad_frame,pad_last_hint
+    defer {
+        trade_view=prior_trade
+        pad_enabled,pad_mock,pad_frame,pad_last_hint=prior_pad,prior_mock,prior_frame,prior_hint
+    }
+    g:=new_game();g.demo_mode=true;g.vi_ui=true;g.day=7;g.area=.Town;g.panel=.Market
+    g.player=STALL_POS[3]+{0,52};g.inv[.Wheat]=9
+    s:=Session{game=g,camera=fit_camera(g.player,g.player,1)}
+    trade_view={panel=.Market,show_quotes=true,surplus_only=true,focus=0,key={kind=.Item,item=.Wheat},
+        receipt={kind=.Sell,item=.Wheat,count=2}}
+    old_trade:=trade_view
+    market_outlook_lot_cycle(&s)
+    test_require(s.outlook_lot_mode==.Whole_Bag && s.game.panel==.Market,
+        "Outlook quantity command outside its panel is inert")
+    qa_press_key(&s,.TAB)
+    qa_press_key(&s,.Q)
+    test_require(s.outlook_lot_mode==.One && s.outlook_item==.Wheat,"Keyboard Q selects one preview unit")
+    b:=market_outlook_lot_rect(market_outlook_rect())
+    qa_click_screen(&s,{b.x+b.width/2,b.y+b.height/2})
+    test_require(s.outlook_lot_mode==.Up_To_Five && s.outlook_item==.Wheat,
+        "Clicking the quantity chip changes only the preview amount")
+    label:=market_outlook_lot_chip_copy(.Up_To_Five,true,true)
+    test_require(vi_supported(label) && vi_width(label,15)<=140,
+        "The Vietnamese quantity chip label fits beside the Outlook close control")
+    qa_render_panel(&s,"qa-item-icons-outlook-quantity.png")
+    pad_enabled=true;pad_mock=true
+    qa_pad_simultaneous(&s,.LEFT_THUMB)
+    test_require(s.outlook_lot_mode==.Whole_Bag && s.outlook_item==.Wheat,
+        "Virtual L3 selects the third quantity mode without changing the item")
+    qa_press_key(&s,.Q)
+    qa_press_key(&s,.ESCAPE)
+    test_require(s.game==g && trade_view==old_trade,"Closing quantity preview preserves live Market and save state")
+    qa_press_key(&s,.TAB)
+    test_require(s.outlook_lot_mode==.Whole_Bag && s.outlook_item==.Wheat &&
+        s.game.coins==g.coins && s.game.inv==g.inv && s.game.stash==g.stash,
+        "Reopening Outlook resets lot size without selling or touching either inventory")
 }
 
 test_market_outlook_ui :: proc(o:Options) {
