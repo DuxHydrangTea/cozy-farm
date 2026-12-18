@@ -48,6 +48,9 @@ town_corner_map_rect :: proc(r:rl.Rectangle)->rl.Rectangle {
 town_corner_map_open :: proc(s:^Session,intended:bool)->bool {
     if !intended || s.fade>0 || !town_errand_is_map(&s.game) {return false}
     s.game.panel=.Town_Corners
+    s.town_corner_focus=.Flowers if s.game.guide.pin==.Corner_Flowers ||
+        (!s.town_corners[.Fountain] && s.town_corners[.Flowers]) else .Fountain
+    s.town_corner_pointer=0
     return true
 }
 
@@ -75,15 +78,58 @@ town_corner_rect :: proc(w,h:i32)->rl.Rectangle {
 town_corner_close :: proc(s:^Session,intended:bool)->bool {
     if !intended || s.game.panel!=.Town_Corners {return false}
     s.game.panel=.Map
+    s.town_corner_pointer=0
     return true
 }
 
-town_corner_panel_input :: proc(s:^Session) {
+town_corner_pin_button :: proc(r:rl.Rectangle,corner:Town_Corner)->rl.Rectangle {
+    return {r.x+r.width-188,r.y+121+f32(int(corner))*98,150,29}
+}
+
+town_corner_pin :: proc(s:^Session,corner:Town_Corner,intended:bool)->bool {
+    g:=&s.game
+    if !intended || g.panel!=.Town_Corners || s.fade>0 || s.studio.active || s.window_pause.blocked ||
+        int(corner)<0 || int(corner)>=len(Town_Corner) || !s.town_corners[corner] {return false}
+    pin:=Quest_Waypoint.Corner_Fountain if corner==.Fountain else .Corner_Flowers
+    if g.guide.pin!=pin {s.guide_pause_source=.None}
+    town_stroll_cancel(g)
+    favor_track_clear(g,false)
+    g.guide.pin,g.guide.focus,g.guide.roadmap_pin,g.guide.keyboard=pin,.None,{},false
+    s.walk_pin=.None;s.walk_path={};s.walk_cooldown=0
+    s.town_corner_focus=corner
+    return town_corner_close(s,true)
+}
+
+town_corner_panel_input :: proc(s:^Session,changed:bool) {
+    if rl.IsKeyPressed(.F11) {_=capture_window_toggle(s);s.town_corner_pointer=0;return}
+    if changed {s.town_corner_pointer=0;return}
     r:=town_corner_rect(rl.GetScreenWidth(),rl.GetScreenHeight())
-    close:=frame_mouse_pressed(.LEFT) &&
-        rl.CheckCollisionPointRec(rl.GetMousePosition(),read_panel_close_rect(r))
-    _=town_corner_close(s,close || ui_back() || rl.IsKeyPressed(.D) ||
-        (pad_hold(.RIGHT_TRIGGER_2) && pad_press(.LEFT_THUMB)))
+    mouse:=rl.GetMousePosition()
+    close:=frame_mouse_pressed(.LEFT) && rl.CheckCollisionPointRec(mouse,read_panel_close_rect(r))
+    if town_corner_close(s,close || ui_back() || rl.IsKeyPressed(.D) ||
+        (pad_hold(.RIGHT_TRIGGER_2) && pad_press(.LEFT_THUMB))) {return}
+    pressed,released:=rl.IsMouseButtonPressed(.LEFT),rl.IsMouseButtonReleased(.LEFT)
+    cycle:=ui_up() || ui_down() || rl.IsKeyPressed(.TAB)
+    key:=rl.IsKeyPressed(.ENTER) || rl.IsKeyPressed(.KP_ENTER)
+    pad:=pad_press(.RIGHT_FACE_DOWN) && !pad_hold(.LEFT_TRIGGER_2) && !pad_hold(.RIGHT_TRIGGER_2)
+    if cycle || key || pad {
+        mixed:=int(key)+int(pad)>1 || pressed || released || s.town_corner_pointer!=0
+        s.town_corner_pointer=0
+        if cycle {
+            s.town_corner_focus=Town_Corner(1-int(s.town_corner_focus))
+        } else if !mixed {
+            _=town_corner_pin(s,s.town_corner_focus,true)
+        }
+        return
+    }
+    button:=0
+    for corner in Town_Corner {
+        if s.town_corners[corner] && rl.CheckCollisionPointRec(mouse,town_corner_pin_button(r,corner)) {
+            button=1+int(corner);break
+        }
+    }
+    chosen:=commit_pointer(&s.town_corner_pointer,button,pressed,released)
+    if chosen>0 {_=town_corner_pin(s,Town_Corner(chosen-1),true)}
 }
 
 town_corner_panel_draw :: proc(s:^Session) {
@@ -111,9 +157,21 @@ town_corner_panel_draw :: proc(s:^Session) {
         locale_ui_text(g.vi_ui,title,vi,x+36,i32(row)+8,20,ink)
         locale_ui_text(g.vi_ui,entry.note if found else entry.clue,entry.note_vi if found else entry.clue_vi,
             x+36,i32(row)+42,15,ink)
+        if found {
+            button:=town_corner_pin_button(r,corner)
+            picked:=s.town_corner_focus==corner
+            if picked {rl.DrawRectangleRounded({button.x-2,button.y-2,button.width+4,button.height+4},0.34,6,ink)}
+            en:cstring="Pin"
+            txt:="Ghim"
+            if picked {
+                en="A: Pin" if pad_hint_ready() else "Enter: Pin"
+                txt="A: Ghim" if pad_hint_ready() else "Enter: Ghim"
+            }
+            map_button(g,button,en,txt)
+        }
     }
-    locale_ui_text(g.vi_ui,"Back returns to your map. No rewards or pins change.",
-        "Quay lại bản đồ. Không đổi phần thưởng hay ghim.",x+27,y+323,15,ink)
+    locale_ui_text(g.vi_ui,"Up/down: select. Pin replaces your route. Back keeps it.",
+        "Lên/xuống: chọn. Ghim thay đường đi. Quay lại: giữ nguyên.",x+27,y+323,15,ink)
     read_panel_dismiss_art(read_panel_close_rect(r),rl.GetMousePosition(),g.high_contrast)
 }
 

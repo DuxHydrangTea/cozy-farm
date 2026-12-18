@@ -12,7 +12,7 @@ walk_route_eta :: proc(s:^Session)->Route_ETA {
     g:=&s.game
     pin:=g.guide.pin
     if !s.walk_line || s.focus_active || s.window_pause.blocked || s.studio.active ||
-       s.fade>0 || g.panel!=.None || pin<=.None || pin>.Plaza {return {}}
+       s.fade>0 || g.panel!=.None || pin<=.None || pin>.Corner_Flowers {return {}}
     if s.walk_pin!=pin || s.walk_area!=g.area {return {shown=true}}
     area,_:=quest_landmark(g,pin)
     to_gate:=area!=g.area

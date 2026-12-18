@@ -64,13 +64,15 @@ map_caption_box :: proc(view:rl.Rectangle,p:rl.Vector2,w,h:f32,used:[]rl.Rectang
 Map_Marker_Row :: struct {world:rl.Vector2,pixel:rl.Vector2,area:Area,mark:Quest_Waypoint}
 
 map_view_marks :: proc(g:^Game,views:[2]rl.Rectangle,temporary:=Farm_Chore_Marker{}) {
-    rows:[int(Quest_Waypoint.Plaza)]Map_Marker_Row
+    rows:[int(Quest_Waypoint.Corner_Flowers)]Map_Marker_Row
     total:=0
-    used:[2][2*int(Quest_Waypoint.Plaza)+4]rl.Rectangle
+    used:[2][2*int(Quest_Waypoint.Corner_Flowers)+4]rl.Rectangle
     seen:=[2]int{1,1}
     for view,i in views {used[i][0]={view.x+4,view.y+4,110,24}}
     for pin in Quest_Waypoint {
-        if pin==.None {continue}
+        // Corners are selected only in their own discovery panel. Render a marker
+        // here only for the explicitly pinned destination.
+        if pin==.None || (pin>.Plaza && pin!=g.guide.pin) {continue}
         area,pos:=quest_landmark(g,pin)
         q:=quest_map_point(views[int(area)],pos)
         rows[total]={pos,q,area,pin}
