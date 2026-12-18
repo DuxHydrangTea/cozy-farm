@@ -112,6 +112,16 @@ REVIEWED_RUNTIME = {
             'assets/Crops/Crops_2.png',
         ), ()),
     ),
+    'src/cozy_farm/farm_livestock_sprite.odin': (
+        ((
+            ('@atlas_type_declarations', '1'),
+            ('art_farm_livestock_sprite', '5b8018a494d774439109f48bfa4a6440fd6c89313c70853eca3bb77e70d225e5'),
+            ('farm_livestock_assets_close', '73000b0d9b24abdd9feff893d2a5b406afb54c525a8501e89f8713d4ea26b011'),
+            ('farm_livestock_assets_open', 'de373355ae07d40f1785c2a47ad314277650f4e14294152b40937aed140a1d96'),
+        ), (
+            'assets/Animals/Duck/Duck_01.png',
+        ), ()),
+    ),
     'src/cozy_farm/farm_plot_soil.odin': (
         ((
             ('farm_plot_soil_draw', 'ce99c9df936c35fb90dda7ba884047ee96c47f7826f15877d2f6d84e5769ffc1'),

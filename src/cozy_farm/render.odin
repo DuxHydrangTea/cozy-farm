@@ -580,7 +580,8 @@ art_animal_hungry :: proc(a:Animal,clock:f32)->bool {
     return a.kind!=.None && a.progress<1 && !animal_ration_pending(a) && !night(clock)
 }
 art_farm_animals :: proc(g: ^Game, t: f32,legacy_animals:=false,view:Draw_View={},clean:=false) {
-    sheltered := animal_shelter_amount(g)>=0.94
+    shelter:=animal_shelter_amount(g)
+    sheltered:=shelter>=0.94
     visible_ready: [Beast]bool
     places: [20]rl.Vector2
     places_ready:=false
@@ -616,7 +617,13 @@ art_farm_animals :: proc(g: ^Game, t: f32,legacy_animals:=false,view:Draw_View={
                 if a.progress>=1 {art_dot(p.x,p.y-11,2.3,art_gold)}
             } else {farm_world_badge(cue,p.x,p.y-11,5.5,g.high_contrast)}
         } else {
-            if a.kind!=.Chicken || !art_farm_chicken_sprite(p,t,i,!night(g.clock),clean && a.progress>=1) {
+            drawn:=false
+            if a.kind==.Chicken {
+                drawn=art_farm_chicken_sprite(p,t,i,!night(g.clock),clean && a.progress>=1)
+            } else {
+                drawn=art_farm_livestock_sprite(a.kind,p,t,i,!night(g.clock),shelter,clean && a.progress>=1)
+            }
+            if !drawn {
                 art_animal(p.x,p.y,t*4+f32(i),int(a.kind)-1,clean && a.progress>=1)
             }
             if clean {
