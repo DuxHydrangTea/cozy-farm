@@ -139,7 +139,7 @@ studio_render :: proc(s:^Session,ready_to_capture:=true) {
         label:cstring="Free camera"
         if q.anchor>=0 && q.anchor_label!=nil {label=q.anchor_label}
         else if q.anchor>=0 && q.anchor<4 {label=studio_anchors(&s.game)[q.anchor].label} // synthetic direct-set captures
-        photo_overlay_draw(&s.game,q.camera,label,lights[q.light],q.sky)
+        photo_overlay_draw(&s.game,q.camera,label,lights[q.light],q.sky,studio_light_clock(&s.game,q))
     }
     if q.window_refused>0 {studio_window_refusal_draw(&s.game)}
     else if q.feedback>0 {photo_receipt_draw(&s.game,f32(rl.GetScreenWidth()),84)}
