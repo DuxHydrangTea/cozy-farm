@@ -16,7 +16,7 @@ LIVESTOCK_FRAME :: 32
     .None={},
     .Chicken={},
     .Duck={"assets/Animals/Duck/Duck_01.png",256,640,{16,24},1.75,1,6,true},
-    .Cow={},
+    .Cow={"assets/Animals/Cow/Cow_01.png",256,480,{16,27},1.25,3,8,false},
     .Sheep={},
     .Bee={},
 }
@@ -84,4 +84,17 @@ test_farm_livestock_duck :: proc() {
         (art.foot.y-8)*art.scale<=36 && (24-art.foot.y)*art.scale<=20 &&
         !art_farm_livestock_sprite(.Duck,{},1,0,true,0,false),
         "Farm R4 duck sprite keeps the existing feet and cull bounds and fails cleanly without its private sheet")
+}
+test_farm_livestock_cow :: proc() {
+    pose,_:=farm_livestock_frame(.Cow,0.28,0,true,0)
+    still,flip:=farm_livestock_frame(.Cow,0,0,true,0)
+    night_pose,_:=farm_livestock_frame(.Cow,0.28,0,false,1)
+    art:=LIVESTOCK_ART[.Cow]
+    test_require(pose=={32,96,32,32} && still=={0,0,32,32} && night_pose==still && !flip,
+        "Farm R4 cow samples its own side walk row and keeps a still idle silhouette")
+    test_require(art.w==256 && art.h==480 && !art.swims &&
+        max(art.foot.x-4,29-art.foot.x)*art.scale<=18 &&
+        (art.foot.y-5)*art.scale<=36 && (27-art.foot.y)*art.scale<=20 &&
+        !art_farm_livestock_sprite(.Cow,{},1,0,true,0,false),
+        "Farm R4 cow stays in the established art bounds and has an isolated missing-sheet fallback")
 }
