@@ -146,8 +146,32 @@ test_practice_ui :: proc(o:Options) {
     qa_press_key(&s,.P)
     test_require(s.game.panel==.None,"normal play does not start or reset a practice session")
     test_practice_alternate_field_inputs(&s)
+    test_practice_guide_native(&s)
     fmt.println("QA_TEST_PASS")
 }
+test_practice_guide_native :: proc(s:^Session) {
+    qa_press_key(s,.P)
+    qa_press_key(s,.ENTER)
+    if !s.practice.preview {qa_press_key(s,.ENTER)}
+    test_require(s.practice.preview && s.practice.device==.Keyboard &&
+        practice_guide_device(&s.practice)==.Keyboard,"keyboard preview starts with keyboard guidance")
+    qa_press_key(s,.H)
+    test_require(s.practice.preview && practice_guide_device(&s.practice)==.Pad &&
+        s.practice.device==.Keyboard,"H changes only the preview from keyboard to gamepad")
+    qa_pad_simultaneous(s,.LEFT_THUMB)
+    test_require(practice_guide_device(&s.practice)==.Pointer && s.practice.preview,
+        "gamepad L3 changes the advice sample without starting the lesson")
+    qa_click_screen(s,practice_test_click_point(practice_guide_rect(practice_rect())))
+    test_require(practice_guide_device(&s.practice)==.Keyboard && s.practice.preview,
+        "the preview-only button cycles the same device choices with the mouse")
+    qa_press_key(s,.H)
+    qa_press_key(s,.ENTER)
+    test_require(s.game.panel==.None && s.practice.active && s.practice.device==.Keyboard &&
+        practice_guide_device(&s.practice)==.Keyboard &&
+        s.game.notice==practice_first_action(.Field,s.game.vi_ui,.Keyboard),
+        "real practice dispatch uses Enter device even when Preview shows gamepad")
+}
+
 test_practice_alternate_field_inputs :: proc(s:^Session) {
     s.game.demo_mode=true;s.practice_enabled=true
     s.practice.device=.Pointer

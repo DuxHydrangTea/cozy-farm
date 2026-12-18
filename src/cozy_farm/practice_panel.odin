@@ -8,13 +8,14 @@ Practice_Scenario :: enum {Field,Market,Rest,Care,Neighbors}
 Practice_Device :: enum {Keyboard, Pad, Pointer}
 Practice_UI :: struct {
     active,preview,settings_return,free_played,neighbor_complete:bool,
-    device:Practice_Device,
+    device,guide_device:Practice_Device,
+    guide_override:bool,
     scene:Practice_Scenario,
     pointer,offer_pointer:int,
     offer:rl.Rectangle,
 }
 PRACTICE_ROWS :: len(Practice_Scenario)
-Practice_Action :: enum {None, Field, Market, Rest, Care, Neighbors, Close, Settings, Continue, Start}
+Practice_Action :: enum {None, Field, Market, Rest, Care, Neighbors, Close, Settings, Continue, Start, Guide_Device}
 
 practice_available :: proc(s:^Session)->bool {
     return s.practice_enabled && s.game.demo_mode
@@ -22,14 +23,14 @@ practice_available :: proc(s:^Session)->bool {
 
 practice_open :: proc(s:^Session) {
     if !practice_available(s) {return}
-    s.practice.preview=false;s.practice.pointer=0;s.practice.offer_pointer=0
+    s.practice.preview=false;s.practice.guide_override=false;s.practice.pointer=0;s.practice.offer_pointer=0
     s.practice.device=.Pad if pad_hint_ready() else .Keyboard
     s.game.panel=.Practice
 }
 
 practice_close :: proc(s:^Session) {
     if practice_available(s) && s.game.panel==.Practice && !s.practice.active {s.practice.free_played=true}
-    s.practice.preview=false;s.practice.pointer=0;s.practice.offer_pointer=0
+    s.practice.preview=false;s.practice.guide_override=false;s.practice.pointer=0;s.practice.offer_pointer=0
     s.game.panel=.None
 }
 
@@ -119,6 +120,7 @@ practice_hit :: proc(r:rl.Rectangle,p:rl.Vector2,preview:bool)->Practice_Action 
     if rl.CheckCollisionPointRec(p,practice_button(r,0)) {return .Continue}
     if rl.CheckCollisionPointRec(p,practice_button(r,1)) {return .Settings}
     if preview && rl.CheckCollisionPointRec(p,practice_button(r,2)) {return .Start}
+    if preview && rl.CheckCollisionPointRec(p,practice_guide_rect(r)) {return .Guide_Device}
     return .None
 }
 practice_back :: proc(s:^Session) {
@@ -135,6 +137,7 @@ practice_select :: proc(s:^Session,i:int,device:Practice_Device) {
     }
     s.practice_index=i
     s.practice.preview=true
+    s.practice.guide_override=false
 }
 
 practice_update :: proc(s:^Session,changed:bool) {
@@ -145,6 +148,11 @@ practice_update :: proc(s:^Session,changed:bool) {
     }
     if rl.IsKeyPressed(.F4) || pad_press(.RIGHT_FACE_LEFT) {
         practice_settings(s);return
+    }
+    if s.practice.preview && (rl.IsKeyPressed(.H) || pad_press(.LEFT_THUMB)) {
+        s.practice.pointer=0
+        _=practice_cycle_guide(&s.practice)
+        return
     }
     up,down:=ui_up(),ui_down()
     if up || down {
@@ -164,6 +172,7 @@ practice_update :: proc(s:^Session,changed:bool) {
         case .Close: practice_back(s)
         case .Continue: practice_close(s)
         case .Settings: practice_settings(s)
+        case .Guide_Device: _=practice_cycle_guide(&s.practice)
         case .Start:
             s.practice.device=.Pointer
             practice_launch(s,Practice_Scenario(clamp(s.practice_index,0,PRACTICE_ROWS-1)))
@@ -171,6 +180,7 @@ practice_update :: proc(s:^Session,changed:bool) {
             s.practice_index=int(action)-1
             s.practice.device=.Pointer
             s.practice.preview=true
+            s.practice.guide_override=false
         }
         return
     }
@@ -331,6 +341,9 @@ practice_draw :: proc(s:^Session) {
         }
     }
     if s.practice.preview {
+        device:=practice_guide_device(&s.practice)
+        guide_en,guide_vi:=practice_guide_labels(device,s.practice.device==.Pad)
+        map_button(&s.game,practice_guide_rect(r),guide_en,guide_vi)
         next:cstring= "Enter: confirm | Esc: back"
         next_vi:= "Enter: xác nhận | Esc: quay lại"
         if s.practice.device==.Pad {next,next_vi="A: start this lesson | B: back","A: bắt đầu bài này | B: quay lại"}
@@ -346,7 +359,7 @@ practice_draw :: proc(s:^Session) {
         scene:=Practice_Scenario(clamp(s.practice_index,0,PRACTICE_ROWS-1))
         line:=practice_row(r,int(scene))
         _,ink:=practice_colors(s.game.high_contrast,true)
-        note:=practice_harvest_copy(s.practice.device,vi) if scene==.Field else practice_first_action(scene,vi,s.practice.device)
+        note:=practice_harvest_copy(device,vi) if scene==.Field else practice_first_action(scene,vi,device)
         practice_copy_draw(vi,note,i32(line.x)+70,i32(line.y)+34,13,ink)
         locale_ui_text(vi,discard,discard_vi,x+27,y+58,14,sub)
     } else {
