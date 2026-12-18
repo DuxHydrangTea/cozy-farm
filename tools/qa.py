@@ -17,6 +17,7 @@ import sys
 import tempfile
 import time
 import zlib
+from collections import Counter
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -2513,10 +2514,17 @@ CLICK_MATRIX_EXPECTED = {
 }
 
 
-CLICK_MATRIX_SUPPLEMENTAL = {
+CLICK_MATRIX_QUEST_SUPPLEMENTAL = {
     "Courier logs one Quest marker and one pair of actual deltas",
     "NPC Enter and mouse in one real frame accept but cannot immediately deliver",
     "NPC pad Confirm and mouse in one real frame deliver one slot only",
+}
+# The three aligned plot fixtures (first, adjacent, last) each emit one sow
+# and one harvest check. The aggregate check is separate and appears once.
+CLICK_MATRIX_GRID_SUPPLEMENTAL = {
+    "aligned plot receives its selected seed by click or E": 3,
+    "aligned plot clears after harvesting by click or E": 3,
+    "first, adjacent and last plots consume and produce exactly one each": 1,
 }
 
 
@@ -2527,14 +2535,22 @@ def click_matrix_replay(executable: Path, work: Path, timeout: float) -> dict:
     groups = {k: sum(row.startswith(k + "/") for row in rows) for k in ("farm", "town", "guide", "save", "view")}
     supplemental = [line.removeprefix("PASS ") for line in PASS_LINE.findall(output)
                     if not line.startswith("PASS click-matrix/")]
+    expected_extra = Counter(CLICK_MATRIX_QUEST_SUPPLEMENTAL)
+    expected_extra.update(CLICK_MATRIX_GRID_SUPPLEMENTAL)
+    actual_extra = Counter(supplemental)
     if (len(rows) != 20 or set(rows) != CLICK_MATRIX_EXPECTED or
-        len(supplemental) != len(CLICK_MATRIX_SUPPLEMENTAL) or set(supplemental) != CLICK_MATRIX_SUPPLEMENTAL or
         any(v != 4 for v in groups.values()) or not PASS_MARKER.search(output) or
         not re.search(r"(?i)\b(?:initializing|initialized) raylib\b", output) or
         {p.name for p in work.iterdir()} != {"runtime.log"}):
-        raise QAFailure(f"Expected 20 exact matrix checks, 3 quest safety checks and zero game files, got {groups}")
+        raise QAFailure(f"Expected 20 exact matrix checks and zero game files, got {groups}")
+    if actual_extra != expected_extra:
+        missing = dict(expected_extra - actual_extra)
+        extra = dict(actual_extra - expected_extra)
+        raise QAFailure(f"Unexpected Click Matrix supplemental counts: missing={missing!r}, extra={extra!r}")
     return {"reported_passes": 20, "elapsed_seconds": round(elapsed, 3), "checks_per_group": groups,
-            "exact_case_labels": rows, "npc_single_action_checks": supplemental,
+            "exact_case_labels": rows,
+            "npc_single_action_checks": [label for label in supplemental if label in CLICK_MATRIX_QUEST_SUPPLEMENTAL],
+            "aligned_plot_transition_checks": dict(CLICK_MATRIX_GRID_SUPPLEMENTAL),
             "graphics_initialized": True, "simulated_mouse_frames": True,
             "physical_mouse_verified": False, "unexpected_files_created": 0}
 
