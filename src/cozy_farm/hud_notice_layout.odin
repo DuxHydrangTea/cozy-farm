@@ -24,17 +24,18 @@ hud_notice_trim :: proc(t:string)->string {
     return t[a:b]
 }
 
-hud_notice_break :: proc(text:string,limit,size:i32,vi:bool)->(first,rest:string) {
-    if len(text)==0 {return "",""}
-    // Explicit paragraph boundaries matter even if the line is narrow.
+hud_notice_break :: proc(raw:string,limit,size:i32,vi:bool)->(first,rest:string) {
+    if len(raw)==0 {return "",""}
+    // Keep paragraph boundaries after a soft wrap, including CRLF and bare CR.
+    text:=hud_notice_trim(raw)
     newline:=len(text)
     for r,i in text {
-        if r=='\n' {newline=i;break}
+        if r=='\n' || r=='\r' {newline=i;break}
     }
-    line:=text[:newline]
+    line:=hud_notice_trim(text[:newline])
     suffix:=""
     if newline<len(text) {suffix=hud_notice_trim(text[newline+1:])}
-    if hud_notice_text_width(line,size,vi)<=limit {return hud_notice_trim(line),suffix}
+    if hud_notice_text_width(line,size,vi)<=limit {return line,suffix}
     last:=0
     for r,i in line {
         if (r==' ' || r=='\t') && i>0 {
@@ -56,7 +57,8 @@ hud_notice_break :: proc(text:string,limit,size:i32,vi:bool)->(first,rest:string
         for _,i in line {if i>0 {last=i;break}}
         if last==0 {last=len(line)}
     }
-    return hud_notice_trim(text[:last]),hud_notice_trim(text[last:])
+    if last>=len(line) {return line,suffix}
+    return hud_notice_trim(line[:last]),hud_notice_trim(text[last:])
 }
 
 hud_notice_use_vi :: proc(g:^Game)->bool {
@@ -165,7 +167,20 @@ hud_notice_utf8_model_test :: proc(t:^testing.T) {
     head,tail:=hud_notice_break(long_word,vi_width("ắắ",16),16,true)
     testing.expect(t,head=="ắắ" && tail=="ắắắắắ" && vi_supported(head) && vi_supported(tail),
         "a long token is split on UTF-8 character boundaries")
+    first,rest=hud_notice_break("Khong the luu som\r\nMoi thu lai.",vi_width("Khong the",16),16,true)
+    testing.expect(t,first=="Khong the" && rest=="luu som\r\nMoi thu lai.",
+        "a soft wrap retains the complete following paragraph")
+    first,rest=hud_notice_break(rest,vi_width("luu som",16),16,true)
+    testing.expect(t,first=="luu som" && rest=="Moi thu lai.",
+        "an exact-width paragraph does not include the CR or drop the next sentence")
+    first,rest=hud_notice_break("First paragraph.\rSecond sentence.",1000,18,false)
+    testing.expect(t,first=="First paragraph." && rest=="Second sentence.",
+        "a bare CR is also a paragraph boundary in English")
     g:=new_game()
+    tell(&g,"One\nTwo\nThree\nFour\nFive")
+    pages:=hud_notice_geometry(&g,960,600)
+    testing.expect(t,pages.count==4 && pages.rows[3]=="Four...",
+        "a fifth paragraph produces an ellipsis in the visible fourth row")
     g.demo_mode=true;g.vi_ui=true
     tell(&g,practice_first_action(.Rest,true))
     n:=hud_notice_geometry(&g,960,600)
