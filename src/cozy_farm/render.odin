@@ -248,6 +248,7 @@ art_plot :: proc(x, y, size, growth: f32, planted, ready, fertilizer: bool, leaf
         art_line(dx-2.4,dy,dx+2.4,dy,1.6,art_cream)
         art_line(dx,dy-2.4,dx,dy+2.4,1.6,art_cream)
     }
+    if farm_crop_sprite_draw(crop,growth,ready,x,y) {return}
     for i in 0..<3 {
         px := x+f32(i-1)*size*0.23
         py := y+4+f32(i%2)*size*0.12
