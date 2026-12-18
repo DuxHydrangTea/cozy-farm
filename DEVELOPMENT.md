@@ -137,6 +137,17 @@ any particular licensed pack, or release eligibility. The existing build
 payload audit can still compare declared local sheets read-only, independently
 of the generated art used to render these cases.
 
+For the extended synthetic check, compile a candidate that includes the
+crop identity correction (Melon stays geometric), then run
+`python tools/qa_r5_object_coverage.py --exe <candidate.exe>`. It adds exact
+scope lists for the farmhouse, workshop, chest, eleven reviewed item icons,
+both plaza planters, and the four supported crop sprites across independent
+sheets. Melon is an intentional fallback in all four stages. The F3 readout
+describes loaded sheets on this machine; the synthetic report instead lists
+what the fixtures actually painted. The report does not qualify the user's
+licensed pack or unlisted assets. The separate legacy report still supports
+`--fallback-only`.
+
 ## Terrain tile grid
 
 Use 16 x 16 source pixels per terrain cell for the local Cute Fantasy
