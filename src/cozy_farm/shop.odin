@@ -1137,6 +1137,16 @@ shop_draw :: proc(g:^Game) {
             tip=nil
         }
     }
+    if g.panel==.Animals && tip!=nil {
+        row:=trade_preview_row(&view,&m,r,shown,offset,rl.GetMousePosition(),use_pad,g.panel)
+        if row!=nil {
+            payback:=livestock_payback_copy(livestock_payback(g,row.beast),g.vi_ui)
+            if payback!="" {
+                field_draft_text(g.vi_ui,payback,payback,r.x+24,r.y+r.height-53,r.width-48,14,TRADE_INK)
+                tip=nil
+            }
+        }
+    }
     if g.panel==.Processor && tip!=nil {
         row:=trade_preview_row(&view,&m,r,shown,offset,rl.GetMousePosition(),use_pad,g.panel)
         if row!=nil {
@@ -1589,6 +1599,7 @@ trade_tests :: proc() {
     trade_advice_tests()
     test_courier_sale_reserve()
     test_artisan_spread()
+    test_livestock_payback()
     trade_receipt_tests()
     trade_filter_tests()
     trade_scarcity_tests()
