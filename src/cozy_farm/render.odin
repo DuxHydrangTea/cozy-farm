@@ -558,6 +558,7 @@ art_town_scene :: proc(g: ^Game, t: f32,view:Draw_View={}) {
         scenery_shop_badge(p,i)
     }
     art_gate(GATE_TOWN.x,GATE_TOWN.y,"TO FARM",-1,g.high_contrast)
+    town_waypost_draw(g,view)
     npc_world_draw(g,t,view)
 }
 
