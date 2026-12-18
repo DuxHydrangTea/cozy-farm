@@ -839,9 +839,7 @@ art_hud_time :: proc(g: ^Game, sw: f32) {
         art_round(x+195-forecast_w,24,forecast_w+8,22,0.27,SCENERY_HC_WHITE)
         art_text(forecast,x+199-forecast_w,29,14,SCENERY_HC_INK)
     } else {art_text(forecast,x+199-forecast_w,29,14,art_cream)}
-    date_buf: [32]u8
-    fmt.bprintf(date_buf[:31],"Day %d",g.day)
-    art_text(cstring(&date_buf[0]),x+16,50,23,art_cream)
+    hud_day_draw(g.day,x+16)
     sun := g.clock
     minutes := 360+int(sun*1.75)
     if sun>=480 { minutes = 1200+int((sun-480)*2) }
@@ -879,12 +877,7 @@ art_hud_profile :: proc(g: ^Game) {
         art_round(x-5,y-5,10,10,0.26,marker)
         art_rect(x-2,y-2,4,4,fill)
     }
-    label: [100]u8
-    readable: [100]u8
-    if g.demo_mode {fmt.bprintf(label[:99],"DEMO  /  %s",g.save_profile)}
-    else {fmt.bprintf(label[:99],"PROFILE  /  %s",g.save_profile)}
-    shown:=art_fit_action_hint(readable[:],cstring(&label[0]),false,r.width-40,false)
-    art_text(shown,r.x+28,r.y+6,17,text_color)
+    hud_profile_slug_draw(g,r,text_color,marker)
 }
 
 
@@ -895,12 +888,7 @@ art_hud_farm :: proc(g: ^Game) {
     if g.area==.Town { subtitle = "SHOP TOWN" }
     art_text(place,31,30,24,art_cream)
     art_text(subtitle,32,62,15,art_leaf)
-    art_dot(143,71,7.5,art_gold)
-    art_dot(143,71,4.2,art_umber)
-    art_dot(143,71,2.5,art_gold)
-    coins_buf: [30]u8
-    fmt.bprintf(coins_buf[:29],"%d",g.coins)
-    art_text(cstring(&coins_buf[0]),158,59,24,art_gold)
+    hud_wallet_draw(g,subtitle)
 }
 
 // Prepared goods use silhouette, not color, to distinguish pantry rows.
@@ -1024,18 +1012,12 @@ art_hotbar_draw_slots :: proc(g:^Game,x,y,sw,sh:f32,pinned:bool) -> int {
             if selected && g.high_contrast {art_line(left+7,y+12,left+37,y+12,2,SCENERY_HC_INK)}
             art_text(cstring(&key_buf[0]),left+5,y+15,14,color)
             art_hotbar_custom_icon(item,left+29,y+23,color)
-            if item!=.None {
-                slot_count:[8]u8
-                fmt.bprintf(slot_count[:7],"%d",g.inv[item])
-                text:=cstring(&slot_count[0])
-                count_width:=f32(rl.MeasureText(text,14))
-                art_text(text,left+41-count_width,y+32,14,color)
-            }
         } else {
-            if selected && g.high_contrast {art_line(left+7,y+43,left+37,y+43,2,SCENERY_HC_INK)}
-            art_text(cstring(&key_buf[0]),left+5,y+14,14,color)
-            art_tool_icon(item,left+27,y+29,color)
+            if selected && g.high_contrast {art_line(left+7,y+12,left+37,y+12,2,SCENERY_HC_INK)}
+            art_text(cstring(&key_buf[0]),left+5,y+15,14,color)
+            art_tool_icon(item,left+28,y+22,color)
         }
+        hud_hotbar_count_draw(g,item,left,y,color)
     }
     return hover
 }
@@ -1057,19 +1039,7 @@ art_hotbar_caption :: proc(g:^Game,x,y:f32,pinned:bool,hover:int) {
         item=hotbar_at(g,hover)
         item_x=x+53
     }
-    label:=item_name(item)
-    size:=i32(18)
-    item_w:=f32(rl.MeasureText(label,size))
-    if g.bar_custom && item_x+item_w+46>x+246 {
-        size=16
-        item_w=f32(rl.MeasureText(label,size))
-    }
-    art_text(label,item_x,y+56,size,art_cream)
-    count_buf:[20]u8
-    if item!=.None && !preview {
-        fmt.bprintf(count_buf[:19],"x%d",g.inv[item])
-        art_text(cstring(&count_buf[0]),item_x+9+item_w,y+56,16,art_gold)
-    }
+    hud_hotbar_ink_caption(g,x,item_x,y,item,preview,pinned)
     if g.bar_custom {
         art_hotbar_badge(g,x+249,y+53,66,"CUSTOM")
         if pad_hint_ready() {art_text("Y BAG   X MAP",x+324,y+57,14,art_cream)}
@@ -1092,32 +1062,6 @@ art_hud_bottom :: proc(g: ^Game, sw, sh: f32) {
 
 hud_action_strip :: proc(w,h: f32) -> rl.Rectangle {
     return {(w-446)/2,hud_bottom_top(h)-43,446,31}
-}
-
-art_hover_hint :: proc(g: ^Game, target: Target, reachable: bool) -> cstring {
-    if !reachable {
-        switch target.kind {
-        case .None: return nil
-        case .Plot: return "Move closer to the plot"
-        case .Gate: return "Move closer to the gate"
-        case .Bed: return "Move closer to the farmhouse"
-        case .Process: return "Move closer to the workshop"
-        case .Pen: return "Move closer to the enclosure"
-        case .Stall: return "Move closer to the stall"
-        case .NPC: return "Move closer to talk"
-        }
-    }
-    switch target.kind {
-    case .None: return nil
-    case .Plot: return farm_plot_hint(g,target.index,selected_item(g),shift_held())
-    case .Pen: return farm_pen_hint(g,Beast(target.index),selected_item(g),shift_held())
-    case .Gate: return "Click  Visit Shop Town" if g.area==.Farm else "Click  Return to the farm"
-    case .Bed: return "Click  Rest until morning" if night(g.clock) else "Farmhouse  /  Sleep after dusk"
-    case .Process: return "Click  Use the workshop"
-    case .Stall: return "Click  Open stall"
-    case .NPC: return "Click  Talk"
-    }
-    return nil
 }
 
 art_fit_action_hint :: proc(dst: []u8, hint: cstring, use_click: bool, available: f32, use_pad:=false) -> cstring {
@@ -1152,69 +1096,27 @@ art_hud_hint :: proc(g: ^Game, camera: rl.Camera2D, sw, sh: f32,precision:=false
         } else {
             target,_,reachable=art_pointer_pick(g,camera)
         }
+        using_pad:=pad_hint_ready()
         hint:cstring
-        if target.kind!=.None {hint=art_hover_hint(g,target,reachable)}
-        else if pointer_hint!=nil && pointer_hint.key_fresh {hint=interaction_hint_for(g,pointer_hint.key_target)}
-        else {hint=interaction_hint(g)}
-        if hint==nil || len(string(hint))==0 {
-            hint="WASD / ARROWS  Move     E / CLICK  Interact"
-            if g.area==.Farm && g.day==1 && g.clock<150 && has(g,.Wheat_Seed,1) {
-                hint="WASD  Move     2  Wheat seed     E / CLICK  Plant"
-            }
+        if target.kind!=.None {
+            hint=hud_target_action(g,target,reachable,bulk_held(),.Pointer)
+        } else if pointer_hint!=nil && pointer_hint.key_fresh {
+            hint=hud_target_action(g,pointer_hint.key_target,true,bulk_held(),
+                .Controller if using_pad else .Keyboard)
+        } else {
+            hint=hud_action_in_reach(g,using_pad)
         }
-        if pad_hint_ready() && string(hint)=="WASD / ARROWS  Move     E / CLICK  Interact" {hint="STICK / D-PAD  Move     A / E  Interact"}
+        if hint==nil || len(string(hint))==0 {hint=hud_idle_hint(g,using_pad)}
         zone := hud_action_strip(sw,sh)
         fill := art_deep
         if target.kind!=.None && !reachable { fill=art_ink }
         if g.high_contrast {scenery_hc_card(zone.x,zone.y,zone.width,zone.height,0.37)}
         else {art_round(zone.x,zone.y,zone.width,zone.height,0.44,rl.Fade(fill,0.97))}
         scratch: [148]u8
-        shown := art_fit_action_hint(scratch[:],hint,target.kind!=.None && reachable,zone.width-44,pad_hint_ready())
+        shown := art_fit_action_hint(scratch[:],hint,false,zone.width-44)
         art_center(shown,sw/2,zone.y+7,17,art_cream)
     }
-    if g.notice_t>0 && len(g.notice)>0 {
-        if !practice_draw_first_notice(g,sw) && (!g.vi_ui || !localized_notice_draw(g.notice,sw,g.area==.Farm)) {
-            art_notice(g.notice,sw,g.area==.Farm)
-        }
-    }
-}
-
-
-art_notice :: proc(message: string, sw: f32, keep_ledger: bool) {
-    // Compost publishes short Vietnamese status lines as well as in-panel feedback.
-    // Draw only these known localized notices with the accent-aware font here.
-    if compost_notice_matches(message,true) {
-        size:i32=17
-        width:=f32(vi_width(message,size))
-        y:f32=71 if keep_ledger else 20
-        if width>sw-550 {y=111}
-        art_round((sw-width)/2-18,y,width+36,32,0.47,rl.Fade(art_cream,0.97))
-        vi_draw(message,i32((sw-width)/2),i32(y)+6,size,art_ink)
-        return
-    }
-    msg: [180]u8
-    copy(msg[:179],transmute([]u8)message)
-    text := cstring(&msg[0])
-    w := f32(rl.MeasureText(text,20))
-    y: f32 = 71 if keep_ledger else 20
-    // At narrow sizes long notices move below the top corner cards.
-    if w > sw-550 { y=111 }
-    if w <= sw-70 {
-        art_round(sw/2-w/2-18,y,w+36,32,0.47,rl.Fade(art_cream,0.97))
-        art_center(text,sw/2,y+6,20,art_ink)
-        return
-    }
-    // Find a word boundary before the line crosses the inner margin.
-    n := min(len(message),179)
-    split := n/2
-    for split>0 && msg[split]!=' ' { split-=1 }
-    if split==0 {split=n/2}
-    msg[split]=0
-    second := cstring(&msg[split+1])
-    w = max(f32(rl.MeasureText(text,18)),f32(rl.MeasureText(second,18)))
-    art_round(sw/2-w/2-18,y,w+36,54,0.47,rl.Fade(art_cream,0.97))
-    art_center(text,sw/2,y+6,18,art_ink)
-    art_center(second,sw/2,y+29,18,art_ink)
+    hud_notice_draw(g,sw,sh)
 }
 
 art_hud_ledger :: proc(g: ^Game, sw: f32) {

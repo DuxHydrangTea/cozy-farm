@@ -232,7 +232,7 @@ plant_plot :: proc(g: ^Game, p: ^Plot, item: Item) {
             tell(g, "Planted a community wheat seed. You can start again.")
             return
         }
-        tell(g, "No seeds of this type in your bag.")
+        tell(g,"This seed is in the farmhouse chest." if g.stash[item]>0 else "No seeds of this type in your bag.")
         return
     }
     p^ = {crop = crop}
@@ -253,8 +253,14 @@ farm_cannot_buy_wheat_seed :: proc(g: ^Game) -> bool {
     return true
 }
 
+farm_chest_plantable_seed :: proc(g:^Game)->Item {
+    for item in TRADE_SEEDS {
+        if g.stash[item]>0 && can_plant_crop(seed_crop(item),g.day,g.level) {return item}
+    }
+    return .None
+}
 emergency_seed_available :: proc(g: ^Game) -> bool {
-    if !farm_cannot_buy_wheat_seed(g) do return false
+    if !farm_cannot_buy_wheat_seed(g) || farm_chest_plantable_seed(g)!=.None do return false
     for crop in Crop {
         if can_plant_crop(crop, g.day, g.level) && has(g, crop_seed(crop), 1) do return false
     }
@@ -311,7 +317,7 @@ farm_batch_preview :: proc(g: ^Game, index: int, item: Item) -> cstring {
     return nil
 }
 
-farm_plot_hint :: proc(g: ^Game, index: int, item: Item, batch := false) -> cstring {
+farm_plot_hint :: proc(g: ^Game, index: int, item: Item, batch := false, pad_hint := false) -> cstring {
     if index < 0 || index >= plot_capacity(g.level) do return "Locked plot"
     if batch {
         preview := farm_batch_preview(g,index,item)
@@ -332,9 +338,10 @@ farm_plot_hint :: proc(g: ^Game, index: int, item: Item, batch := false) -> cstr
     crop := seed_crop(item)
     if crop == .None || !can_plant_crop(crop, g.day, g.level) || !has(g, item, 1) {
         if emergency_seed_available(g) {
-            return "E  Plant a free wheat seed" if item == .Wheat_Seed else "2  Select emergency wheat seed"
+            return "E  Plant a free wheat seed" if item == .Wheat_Seed else hud_seed_selection_hint(g,true,pad_hint)
         }
-        if crop == .None do return "Select a seed: 2-5 or the bag"
+        if crop==.None && farm_chest_plantable_seed(g)!=.None do return "Plantable seeds are in the farmhouse chest."
+        if crop == .None do return hud_seed_selection_hint(g,false,pad_hint)
         if !can_plant_crop(crop, g.day, g.level) do return crop_season_hint(crop,g.day,g.level)
         return "Out of selected seed"
     }

@@ -11,7 +11,9 @@ bag_rect :: proc() -> rl.Rectangle {
     return {f32(rl.GetScreenWidth()-622)/2,f32(rl.GetScreenHeight()-474)/2,622,474}
 }
 bag_slot :: proc(g:^Game,item:Item) -> int {
-    for i in 0..<len(TOOL_ITEMS) {if item==hotbar_at(g,i) {return i}}
+    if item==.None {return HOTBAR_HANDS_INDEX}
+    if g.slot>HOTBAR_HANDS_INDEX && hotbar_at(g,g.slot)==item {return g.slot}
+    for i in 1..<len(TOOL_ITEMS) {if item==hotbar_at(g,i) {return i}}
     return -1
 }
 bag_row :: proc(panel:rl.Rectangle,i:int) -> rl.Rectangle {
@@ -24,24 +26,57 @@ bag_page_caption_pos :: proc(panel:rl.Rectangle) -> rl.Vector2 {return {panel.x+
 bag_reset_button :: proc(r:rl.Rectangle)->rl.Rectangle {return {r.x+516,r.y+407,82,22}}
 bag_bind :: proc(s:^Session,i:int,item:Item) {
     if hotbar_assign(&s.game,i,item) {
-        s.game.slot=i;s.game.tool_pin=.None;s.settings_saved=false
+        s.game.slot=i;s.bag_bind_slot=i;s.game.tool_pin=.None;s.settings_saved=false
         tell(&s.game,"Hotbar slot assigned. Save preferences in F4 to keep the layout.")
     } else {tell(&s.game,"Choose a seed, feed crop or fertilizer and slot 2 through 9.")}
 }
 bag_reset :: proc(s:^Session) {
-    hotbar_reset(&s.game);s.game.tool_pin=.None;s.settings_saved=false
+    hotbar_reset(&s.game);s.game.tool_pin=.None;s.settings_saved=false;s.bag_bind_slot=0
     tell(&s.game,"Default hotbar restored for this visit.")
+}
+bag_move_grid :: proc(index,last,horizontal,vertical:int)->int {
+    n:=clamp(index,1,last)
+    first:=1+((n-1)/BAG_ROWS_PER_PAGE)*BAG_ROWS_PER_PAGE
+    page_end:=min(last,first+BAG_ROWS_PER_PAGE-1)
+    col:=(n-first)%2
+    if horizontal>0 && col==0 && n<page_end {n+=1}
+    else if horizontal<0 && col==1 {n-=1}
+    vertical_dest:=n+2*vertical
+    if vertical_dest>=first && vertical_dest<=page_end {n=vertical_dest}
+    return n
+}
+bag_bind_target :: proc(s:^Session)->int {
+    if s.bag_bind_slot>HOTBAR_HANDS_INDEX && s.bag_bind_slot<len(TOOL_ITEMS) {return s.bag_bind_slot}
+    return clamp(s.game.slot,1,len(TOOL_ITEMS)-1)
+}
+bag_move_binding :: proc(s:^Session,delta:int) {
+    count:=len(TOOL_ITEMS)-1
+    s.bag_bind_slot=1+(bag_bind_target(s)-1+delta+count)%count
+}
+bag_all_slots :: proc(g:^Game,item:Item)->string {
+    if item==.None {return ""}
+    found:string
+    for i in 1..<len(TOOL_ITEMS) {
+        if hotbar_at(g,i)==item {found=fmt.tprintf("%s%s%d",found,", " if len(found)>0 else "",i+1)}
+    }
+    return found
 }
 inventory_update :: proc(s:^Session) {
     g:=&s.game
     n:=clamp(int(s.bag_focus),1,len(g.inv)-1)
     if rl.IsKeyPressed(.BACKSPACE) {bag_reset(s);return}
-    if ui_right() {n=min(len(g.inv)-1,n+1)}
-    if ui_left() {n=max(1,n-1)}
-    if ui_down() {n=min(len(g.inv)-1,n+2)}
-    if ui_up() {n=max(1,n-2)}
-    if rl.IsKeyPressed(.PAGE_UP) || pad_press(.LEFT_TRIGGER_1) {n=max(1,n-BAG_ROWS_PER_PAGE)}
-    if rl.IsKeyPressed(.PAGE_DOWN) || pad_press(.RIGHT_TRIGGER_1) {n=min(len(g.inv)-1,n+BAG_ROWS_PER_PAGE)}
+
+    n=bag_move_grid(n,len(g.inv)-1,int(ui_right())-int(ui_left()),int(ui_down())-int(ui_up()))
+    binding:=pad_hold(.RIGHT_TRIGGER_2)
+    if binding {
+        delta:=int(pad_press(.RIGHT_TRIGGER_1))-int(pad_press(.LEFT_TRIGGER_1))
+        if delta!=0 {
+            bag_move_binding(s,delta)
+            return
+        }
+    }
+    if rl.IsKeyPressed(.PAGE_UP) || (!binding && pad_press(.LEFT_TRIGGER_1)) {n=max(1,n-BAG_ROWS_PER_PAGE)}
+    if rl.IsKeyPressed(.PAGE_DOWN) || (!binding && pad_press(.RIGHT_TRIGGER_1)) {n=min(len(g.inv)-1,n+BAG_ROWS_PER_PAGE)}
     mouse_wheel:=rl.GetMouseWheelMove()
     if mouse_wheel>0 {n=max(1,n-BAG_ROWS_PER_PAGE)}
     if mouse_wheel<0 {n=min(len(g.inv)-1,n+BAG_ROWS_PER_PAGE)}
@@ -60,8 +95,8 @@ inventory_update :: proc(s:^Session) {
             if rl.IsKeyPressed(key) {bag_bind(s,i,s.bag_focus);return}
         }
     }
-    if pad_hold(.RIGHT_TRIGGER_2) && pad_press(.RIGHT_FACE_DOWN) {
-        bag_bind(s,g.slot,s.bag_focus)
+    if binding && pad_press(.RIGHT_FACE_DOWN) {
+        bag_bind(s,bag_bind_target(s),s.bag_focus)
         return
     }
     if ui_accept() {
@@ -136,6 +171,10 @@ draw_inventory :: proc(s:^Session) {
         page:=bag_page_caption_pos(panel)
         rl.DrawText(fmt.ctprintf("%d/%d  PgUp / PgDn",1+(first-1)/BAG_ROWS_PER_PAGE,total_pages),i32(page.x),i32(page.y),16,BAG_INK)
     }
+    bindings:=bag_all_slots(g,focus)
+    if len(bindings)>0 {
+        rl.DrawText(fmt.ctprintf("Assigned keys: %s",bindings),x+24,y+355,14,BAG_DEEP)
+    }
     rl.DrawText(item_use(focus),x+24,y+384,16,BAG_INK)
     hint:cstring="Arrows or click: focus   |   I / Esc: close"
     slot:=bag_slot(g,focus)
@@ -144,7 +183,10 @@ draw_inventory :: proc(s:^Session) {
     reset:=bag_reset_button(panel)
     rl.DrawRectangleRounded(reset,0.28,5,BAG_SOFT)
     rl.DrawText("Reset bar",i32(reset.x)+6,i32(reset.y)+3,14,BAG_INK)
-    rl.DrawText("Shift+2..9 or RT+A: assign  |  F4: save layout",x+24,y+410,15,BAG_INK)
+    rl.DrawText("Shift+2..9: assign  |  F4: save layout",x+24,y+408,14,BAG_INK)
+    if pad_ready() {
+        rl.DrawText(fmt.ctprintf("RT+LB/RB: target %d  |  RT+A: assign",bag_bind_target(s)+1),x+24,y+425,13,BAG_DEEP)
+    }
     rl.DrawText(hint,x+24,y+438,16,BAG_INK)
 }
 

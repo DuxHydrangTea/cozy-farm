@@ -8,6 +8,12 @@ hud_hotbar_left :: proc(w:f32) -> f32 {return (w-HUD_TOOLBAR_WIDTH)*0.5}
 hud_hotbar_slot :: proc(w,h:f32,i:int) -> rl.Rectangle {
     return {hud_hotbar_left(w)+12+f32(i)*HUD_TOOLBAR_SLOT_W,hud_bottom_top(h)+9,44,38}
 }
+hud_save_status_rect :: proc(g:^Game)->rl.Rectangle {
+    if g.panel!=.None {return {}}
+    label:=save_status_label(g)
+    if label==nil {return {}}
+    return {16,112,f32(rl.MeasureText(label,15)+35),30}
+}
 hud_intercepts :: proc(g:^Game,p:rl.Vector2) -> bool {
     w,h:=f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight())
     left:=hud_hotbar_left(w);top:=hud_bottom_top(h)
@@ -16,9 +22,9 @@ hud_intercepts :: proc(g:^Game,p:rl.Vector2) -> bool {
     chip:=hud_profile_rect(g)
     if chip.width>0 && rl.CheckCollisionPointRec(p,chip) {return true}
     if g.area==.Farm && rl.CheckCollisionPointRec(p,{(w-342)/2,16,342,47}) {return true}
-    if label:=save_status_label(g); label!=nil {
-        if rl.CheckCollisionPointRec(p,{16,112,f32(rl.MeasureText(label,15)+35),30}) {return true}
-    }
+    status:=hud_save_status_rect(g)
+    if status.width>0 && rl.CheckCollisionPointRec(p,status) {return true}
+    if hud_notice_hit(g,p,w,h) {return true}
     if rl.CheckCollisionPointRec(p,hud_action_strip(w,h)) || rl.CheckCollisionPointRec(p,guide_badge_rect(g,h)) {return true}
     return false
 }

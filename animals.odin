@@ -280,7 +280,14 @@ farm_pen_hint :: proc(g: ^Game, beast: Beast, choice := Item.None, batch := fals
         if preview != nil do return preview
     }
     ready, hungry, busy := animal_activity(g, beast)
-    if ready != nil do return "E  Collect produce and fertilizer"
+    if ready != nil {
+        product_full:=g.inv[beast_product(beast)]>=INV_LIMIT
+        fertilizer_full:=g.inv[.Fertilizer]>=INV_LIMIT
+        if product_full && fertilizer_full {return "Make room for produce and fertilizer"}
+        if product_full {return "Make room for farm produce"}
+        if fertilizer_full {return "Make fertilizer room in the bag"}
+        return "E  Collect produce and fertilizer"
+    }
     if hungry != nil {
         food := animal_food(g, beast, choice)
         if food != .None do return rl.TextFormat("E Feed one animal: %s", item_name(food))

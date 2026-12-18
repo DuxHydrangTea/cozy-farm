@@ -2,7 +2,6 @@ package cozy_farm
 
 import "core:fmt"
 import "core:testing"
-import rl "vendor:raylib"
 
 focus_stall_vi :: proc(i:int)->string {
     labels:=[5]string{"Quầy hạt giống","Quầy vật nuôi","Dụng cụ và đất","Chợ nông sản","Quầy công thức"}
@@ -59,25 +58,6 @@ focus_town_preview_vi :: proc(g:^Game,t:Target)->string {
 
 focus_stale_notice :: proc(vi:bool)->string {
     return "Mục tiêu đã ngoài tầm tương tác." if vi else "That target is no longer in reach."
-}
-
-// Raylib's default English font omits Vietnamese marks. Only a supported
-// non-ASCII notice uses the geometry font; ordinary English is unchanged.
-localized_notice_draw :: proc(message:string,sw:f32,keep_ledger:bool)->bool {
-    localized:=false
-    for rune in message {
-        if rune>127 {localized=true;break}
-    }
-    if !localized || !vi_supported(message) {return false}
-    size:=map_vi_size(message,i32(sw)-70,17)
-    width:=f32(vi_width(message,size))
-    if width>sw-70 {return false}
-    y:=f32(71 if keep_ledger else 20)
-    if width>sw-550 {y=111}
-    art_round(sw*0.5-width*0.5-18,y,width+36,f32(vi_line_height(size))+7,0.47,
-        rl.Fade(art_cream,0.97))
-    vi_draw(message,i32(sw*0.5-width*0.5),i32(y)+3,size,art_ink)
-    return true
 }
 
 @(test)

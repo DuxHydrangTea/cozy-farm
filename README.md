@@ -461,3 +461,24 @@ Click the top-right **X** to close Controls, Planting Calendar, Animal Care, the
 Game dùng chung kết quả tìm mục tiêu dưới con trỏ trong mỗi khung hình và tính vị trí vẽ vật nuôi trong một lượt, không đổi trạng thái của chúng. Sáu cảnh đã được đối chiếu ở 960×600 và 1280×720: ảnh trước và sau khớp từng điểm ảnh. Bạn không cần đổi cài đặt; thay đổi này không cam kết một mức tăng FPS.
 
 The renderer shares one pointer-pick result per frame and computes animal draw positions in one pass without changing animal state. Six scenes produced identical before-and-after pixels at 960×600 and 1280×720. No setting changes are needed, and no specific FPS gain is claimed.
+
+### Playtest nhanh và danh sách thử tay
+
+Tạo bản chạy riêng (không mở game), rồi lấy đường dẫn từ dòng `QA_EXECUTABLE=`:
+
+```powershell
+python tools/qa.py --build-only --timeout 100
+python tools/qa.py --focused playtest-smoke --focused-graphics --exe "<đường dẫn QA_EXECUTABLE>" --playtest-budget 90
+```
+
+Lệnh thứ hai mở các ca thử tự động ở 960×600 và chỉ dùng hồ sơ do QA tạo dưới `qa-results`. Kết quả nằm trong `playtest-smoke/playtest-report.json`, gồm từng chặng, thời gian, ảnh kiểm tra và mã SHA-256 của bản chạy. Bàn phím được phát lại bằng Raylib, tay cầm được mô phỏng. Bản báo cáo này không thay cho thử tay hoặc QA phát hành. Đừng chạy với dữ liệu nông trại thật.
+
+Khi có người thử trực tiếp, hãy dùng một thư mục riêng với hồ sơ thử, rồi đánh dấu đạt hoặc ghi lại lỗi cho từng mục sau:
+
+- Bàn phím: đi từ nhà ra ruộng, gieo và thu hoạch; dùng Shift+Enter bán đúng lô, Esc đóng chợ, rồi về nhà.
+- Tay cầm thật: rút tay cầm khi đang giữ nút xác nhận ở Chợ; kết nối lại, thả rồi nhấn mới. Không được bán thêm trước lần nhấn mới.
+- Mất tiêu điểm: chuyển sang cửa sổ khác, quay lại và tiếp tục. Nút tiếp tục không được đồng thời thực hiện thao tác trong game.
+- Giao diện 960×600: kiểm tra Chợ, HUD và bộ chọn hồ sơ bằng tiếng Anh và tiếng Việt với tương phản cao.
+- Hồ sơ: lưu một thay đổi ở hồ sơ thử có tên, đóng và mở lại. Tiến trình của Main phải giữ nguyên.
+
+Giữ trạng thái **chưa thử tay** cho mục chưa được kiểm tra trực tiếp. Xem ảnh không đồng nghĩa với đã thử thao tác.

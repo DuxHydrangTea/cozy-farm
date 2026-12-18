@@ -34,6 +34,9 @@ vi_farm_priority :: proc(g: ^Game, ledger: Farm_Ledger) -> string {
     if crop!=.None {
         return fmt.tprintf("Gieo %s: còn %d hạt trong túi.",vi_farm_crop(crop),calendar.rows[crop].seed_stock)
     }
+    if stored:=farm_chest_plantable_seed(g); stored!=.None {
+        return fmt.tprintf("Lấy hạt %s ở rương cạnh nhà.",vi_farm_crop(seed_crop(stored)))
+    }
     if calendar.seed_recovery_available do return "Chọn hạt lúa mì trong Túi để gieo hạt cứu hộ."
     if g.coins>=seed_price(.Wheat_Seed) do return "Mua hạt lúa mì ở quầy hạt giống; gieo quanh năm."
     if !farm_cannot_buy_wheat_seed(g) do return "Bán ít nông sản ở chợ để mua hạt lúa mì."

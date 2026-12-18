@@ -69,11 +69,36 @@ storage_source_list :: proc(g:^Game,filter:Storage_Filter,deposit:bool) -> Stora
 }
 
 storage_transfer_limit :: proc(g:^Game,item:Item,deposit:bool) -> int {
-    if !farm_chest_near(g) || !storage_valid_item(item) { return 0 }
-    bag,chest:=g.inv[item],g.stash[item]
-    if bag<0 || bag>INV_LIMIT || chest<0 || chest>STASH_ITEM_LIMIT { return 0 }
-    if deposit { return min(bag,STASH_ITEM_LIMIT-chest) }
-    return min(chest,INV_LIMIT-bag)
+    return storage_projection(g,item,0,deposit).limit
+}
+
+Storage_Status :: enum {Unavailable, Source_Empty, Destination_Full, Ready}
+Storage_Projection :: struct {
+    status:Storage_Status,
+    amount,limit,bag,chest,bag_after,chest_after:int,
+}
+storage_projection :: proc(g:^Game,item:Item,wanted:int,deposit:bool)->(out:Storage_Projection) {
+    if !storage_valid_item(item) || !farm_chest_near(g) {return}
+    out.bag,out.chest=g.inv[item],g.stash[item]
+    out.bag_after,out.chest_after=out.bag,out.chest
+    if out.bag<0 || out.bag>INV_LIMIT || out.chest<0 || out.chest>STASH_ITEM_LIMIT {return}
+    source:=out.bag if deposit else out.chest
+    room:=STASH_ITEM_LIMIT-out.chest if deposit else INV_LIMIT-out.bag
+    if source==0 {
+        out.status=.Source_Empty
+        return
+    }
+    if room==0 {
+        out.status=.Destination_Full
+        return
+    }
+    out.status=.Ready
+    out.limit=min(source,room)
+    out.amount=clamp(wanted,0,out.limit)
+    delta:=out.amount if deposit else -out.amount
+    out.bag_after=out.bag-delta
+    out.chest_after=out.chest+delta
+    return
 }
 
 storage_transfer :: proc(g:^Game,item:Item,n:int,deposit:bool) -> bool {
@@ -156,5 +181,69 @@ test_storage :: proc() {
     test_storage_lists()
     test_storage_capacity()
     test_storage_access()
+    test_storage_projection()
+    test_chest_list_navigation()
+    test_farm_stored_seed_recovery()
+}
+
+test_chest_list_navigation :: proc() {
+    g:=new_game()
+    g.inv[.Egg]=3;g.stash[.Egg]=2
+    g.inv[.Wheat]=1;g.stash[.Berry]=1
+    s:=Session{game=g,chest_deposit=true}
+    a:=chest_items(&s)
+    egg:=chest_index_for_item(&a,.Egg,0)
+    s.chest_source_only=true
+    b:=chest_items(&s)
+    test_require(b.count==3 && chest_item_at(&b,chest_index_for_item(&b,.Egg,egg))==.Egg,
+        "source-only deposit keeps the selected source item even if its index changes")
+    s.chest_deposit=false
+    b=chest_items(&s)
+    test_require(b.count==2 && chest_item_at(&b,chest_index_for_item(&b,.Egg,0))==.Egg &&
+        chest_item_at(&b,chest_index_for_item(&b,.Wheat,99))==.Egg,
+        "direction keeps item identity and clamps a missing selection")
+    test_require(chest_scroll(0,15,CHEST_PAGE_ROWS,false,false)==7 &&
+        chest_scroll(7,15,0,false,true)==14 && chest_scroll(14,15,0,true,false)==0 &&
+        chest_page_start(14,15)==8 && chest_page_start(0,2)==0,
+        "chest paging and window edges remain valid for short and long stock lists")
+}
+
+test_farm_stored_seed_recovery :: proc() {
+    g:=Game{day=1,level=0}
+    g.stash[.Wheat_Seed]=2
+    cal:=planting_calendar(&g)
+    test_require(farm_chest_plantable_seed(&g)==.Wheat_Seed && !emergency_seed_available(&g) &&
+        cal.rows[.Wheat].seed_stock==0 && cal.rows[.Wheat].status==.No_Seed &&
+        strings.contains(vi_farm_priority(&g,farm_ledger(&g)),"rương"),
+        "retrievable starter seeds prevent a free duplicate and direct the player to the chest")
+    farm_plot(&g,0,.Wheat_Seed)
+    test_require(g.plots[0].crop==.None && g.inv[.Wheat_Seed]==0 && g.stash[.Wheat_Seed]==2,
+        "stashed seeds cannot sow without an explicit withdrawal")
+    g.stash[.Wheat_Seed]=0;g.day=22
+    g.stash[.Berry_Seed]=1;g.stash[.Snow_Turnip_Seed]=1
+    test_require(farm_chest_plantable_seed(&g)==.None && emergency_seed_available(&g),
+        "out-of-season or level-locked chest seeds do not block the rescue")
+    g.day=1
+    test_require(farm_chest_plantable_seed(&g)==.Berry_Seed && !emergency_seed_available(&g),
+        "eligible spring seed becomes an actionable chest fallback when the season changes")
+}
+test_storage_projection :: proc() {
+    g:=new_game()
+    g.player=FARM_CHEST_POS
+    g.inv[.Wheat]=10;g.stash[.Wheat]=STASH_ITEM_LIMIT-3
+    before:=g
+    p:=storage_projection(&g,.Wheat,3,true)
+    test_require(p.status==.Ready && p.amount==3 && p.limit==3 && p.bag_after==7 && p.chest_after==STASH_ITEM_LIMIT &&
+        g.inv==before.inv && g.stash==before.stash,"chest projection explains and never performs an exact capped transfer")
+    g.stash[.Wheat]=STASH_ITEM_LIMIT
+    test_require(storage_projection(&g,.Wheat,3,true).status==.Destination_Full &&
+        storage_projection(&g,.Wheat,3,false).status==.Ready,"full chest cancels deposit but does not block withdrawal")
+    g.inv[.Wheat]=INV_LIMIT;g.stash[.Wheat]=5
+    p=storage_projection(&g,.Wheat,3,false)
+    test_require(p.status==.Destination_Full && p.bag_after==INV_LIMIT && p.chest_after==5,
+        "withdrawal diagnoses the full bag and never subtracts stash")
+    g.stash[.Wheat]=0
+    test_require(storage_projection(&g,.Wheat,2,false).status==.Source_Empty,
+        "empty source remains distinct when destination is also full")
 }
 

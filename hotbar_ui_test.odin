@@ -14,6 +14,10 @@ capture_hotbar_options :: proc(o:Options) {
     s:=Session{game=g,camera=fit_camera(g.player,g.player,1),elapsed=3,bag_focus=.Sunflower_Seed}
     s.game.panel=.Inventory
     qa_render_panel(&s,"qa-custom-hotbar.png")
+    _=hotbar_assign(&s.game,8,.Sunflower_Seed);s.game.slot=8;s.bag_bind_slot=8
+    pad_mock=true;pad_enabled=true;pad_frame={connected=true}
+    defer {pad_mock=false;pad_frame={}}
+    qa_render_panel(&s,"qa-hotbar-controller-target.png")
 }
 test_hotbar_ui :: proc(o:Options) {
     init_screen(o,true)
@@ -41,5 +45,17 @@ test_hotbar_ui :: proc(o:Options) {
     test_require(!s.game.bar_custom && hotbar_at(&s.game,0)==.None,"Backspace restores defaults and fixed Hands")
     qa_press_key(&s,.ESCAPE);qa_press_key(&s,.TWO)
     test_require(selected_item(&s.game)==.Wheat_Seed,"default hotbar remains available after reset")
+    s.game.slot=0;s.bag_focus=.Sunflower_Seed;s.game.inv[.Sunflower_Seed]=2
+    qa_press_key(&s,.I)
+    before:=hotbar_layout(&s.game)
+    pad_frame={connected=true};pad_frame.down[.RIGHT_TRIGGER_2]=true;pad_frame.pressed[.RIGHT_TRIGGER_1]=true
+    qa_tick(&s,0.017)
+    test_require(s.bag_bind_slot==2 && hotbar_layout(&s.game)==before && s.game.slot==0,
+        "RT+RB selects slot 3 from Hands without assigning or equipping")
+    pad_frame={connected=true};pad_frame.down[.RIGHT_TRIGGER_2]=true;pad_frame.pressed[.RIGHT_FACE_DOWN]=true
+    qa_tick(&s,0.017)
+    test_require(hotbar_at(&s.game,0)==.None && hotbar_at(&s.game,2)==.Sunflower_Seed &&
+        s.game.slot==2 && s.game.inv[.Sunflower_Seed]==2,
+        "controller confirm assigns only the chosen editable slot without spending seed")
     fmt.println("QA_TEST_PASS")
 }

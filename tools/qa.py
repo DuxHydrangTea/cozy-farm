@@ -21,6 +21,21 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 from qa_guard import atomic_json, guarded, qa_results_directory, run_tracked, tracked_child
+from playtest_report import (
+    NATIVE_IMAGES as PLAYTEST_IMAGES,
+    NATIVE_STAGES as PLAYTEST_STAGES,
+    R6_STAGE_NOTE,
+    SMOKE_DEFAULT_SECONDS,
+    SMOKE_MARKER_BYTES,
+    SMOKE_MARKER_NAME,
+    SMOKE_MAX_SECONDS,
+    SMOKE_MIN_SECONDS,
+    SMOKE_SIZE,
+    evidence_scope as playtest_evidence_scope,
+    missing_stages as playtest_missing_stages,
+    relative_tree as playtest_relative_tree,
+    stages_from_log as playtest_stages_from_log,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -58,7 +73,7 @@ OVERNIGHT_PANEL_IMAGES = ("qa-calendar.png", "qa-save-health.png", "qa-calendar-
                           "qa-calendar-spring-vi.png", "qa-farm-batch-space.png")
 COMFORT_PANEL_IMAGES = ("qa-options.png", "qa-compost.png", "qa-compost-vi.png", "qa-compost-vi-made.png")
 ARTISAN_PANEL_IMAGES = ("qa-artisan-pantry.png", "qa-artisan-workshop.png", "qa-artisan-pantry-short.png")
-HOTBAR_PANEL_IMAGES = ("qa-custom-hotbar.png",)
+HOTBAR_PANEL_IMAGES = ("qa-custom-hotbar.png", "qa-hotbar-controller-target.png")
 PROFILE_IMAGES = ("qa-profile-world.png", "qa-profile-overview.png")
 VI_GUIDE_IMAGES = ("qa-vi-ngay-dau.png", "qa-vi-cho.png", "qa-vi-luu.png")
 STUDIO_IMAGES = ("qa-studio-overlay.png", "qa-studio-clean.png")
@@ -67,7 +82,8 @@ FESTIVAL_IMAGES = ("qa-festival-plaza.png", "qa-festival-board.png", "qa-festiva
                    "qa-quest-stock.png", "qa-quest-wallet.png", "qa-quest-wallet-exact.png")
 ORDER_IMAGES = ("qa-orders-ready.png", "qa-orders-confirm.png", "qa-orders-claimed.png")
 ROUTE_IMAGES = ("qa-route-town.png", "qa-route-farm.png", "qa-route-disabled.png")
-CHEST_IMAGES = ("qa-chest-world.png", "qa-chest-store.png", "qa-chest-take.png")
+CHEST_IMAGES = ("qa-chest-world.png", "qa-chest-store.png", "qa-chest-take.png",
+                "qa-chest-exact-source-vi.png", "qa-chest-full-vi.png")
 FOCUS_IMAGES = ("qa-focus-first.png", "qa-focus-next.png", "qa-focus-cancelled.png")
 VIEW_PARITY_SCENES = ("farm", "town", "night")
 ANIMAL_CARE_IMAGES = ("qa-care-ready.png", "qa-care-dawn.png", "qa-care-locked.png",
@@ -3369,7 +3385,7 @@ def apply_rounds(args: argparse.Namespace) -> int:
 FOCUSED_SAVE_HEADLESS = ("save-backup", "save-export", "save-settings", "save-lease",
                         "save-recovery", "save-path-guards", "profile-paths")
 FOCUSED_HEADLESS = ("gameplay", "practice-safety", "render-parity", "validators") + FOCUSED_SAVE_HEADLESS
-FOCUSED_NATIVE = ("practice-ui", "practice-scenes", "profile-isolation", "save-recovery-ui")
+FOCUSED_NATIVE = ("practice-ui", "practice-scenes", "profile-isolation", "save-recovery-ui", "playtest-smoke")
 
 
 def focused_gameplay(executable: Path, work: Path, timeout: float) -> dict:
@@ -3493,6 +3509,121 @@ def focused_save_case(exe: Path, work: Path, name: str, timeout: float) -> dict:
     return {"reported_passes": count, "elapsed_seconds": round(elapsed, 3), "synthetic_only": True}
 
 
+PLAYTEST_FLAGS = {
+    "keyboard": "--test-playtest-keyboard",
+    "virtual-pad": "--test-playtest-pad",
+    "profiles": "--test-playtest-profile",
+}
+
+
+def playtest_time_left(deadline: float, maximum: float) -> float:
+    seconds = min(maximum, deadline - time.monotonic())
+    if seconds < 0.5:
+        raise QAFailure("Playtest deadline reached before the next process could start")
+    return seconds
+
+
+def playtest_route(executable: Path, work: Path, route: str, timeout: float, deadline: float) -> dict:
+    (work / SMOKE_MARKER_NAME).write_bytes(SMOKE_MARKER_BYTES)
+    log = work / "runtime.log"
+    name = PLAYTEST_FLAGS[route]
+    width, height = SMOKE_SIZE
+    command = [str(executable), name, f"--width={width}", f"--height={height}"]
+    output, elapsed = run_logged(command, work, log, playtest_time_left(deadline, timeout))
+    valid = PLAYTEST_STAGES[route]
+    stages = playtest_stages_from_log(output)
+    if not PASS_MARKER.search(output) or tuple(row["id"] for row in stages) != valid:
+        raise QAFailure(f"{route} did not complete the expected scripted checkpoint sequence")
+    if any(row["viewport"] != [width, height] for row in stages):
+        raise QAFailure(f"{route} viewport differs from the compact playtest size")
+    expected_images = PLAYTEST_IMAGES[route]
+    verify_viewports(output, SMOKE_SIZE, len(expected_images))
+    extra_paths = set()
+    assertions = len(PASS_LINE.findall(output))
+    detail = {}
+    if route == "profiles":
+        reopen = work / "reopen.log"
+        later, seconds = run_logged([str(executable), "--test-playtest-profile-reopen"],
+                                    work, reopen, playtest_time_left(deadline, timeout))
+        secondary = playtest_stages_from_log(later)
+        if not PASS_MARKER.search(later) or [row["id"] for row in secondary] != ["profile-reopen"]:
+            raise QAFailure("Fresh process did not reload the generated named profile")
+        stages += secondary
+        elapsed += seconds
+        assertions += len(PASS_LINE.findall(later))
+        extra_paths.update(("reopen.log", "cozy-save.json", "profiles/",
+                            "profiles/cozy-qa-orchard.json", "profiles/cozy-qa-orchard.json.bak"))
+        detail.update(profile_reopened_in_separate_process=True, generated_main_bytes_preserved=True)
+    if route == "virtual-pad":
+        hardware = R6_STAGE_NOTE.search(output)
+        if not hardware:
+            raise QAFailure("Virtual-pad playtest did not state its optional R6 handoff capability")
+        detail["r6_handoff"] = hardware.group(1)
+    files = {log.name, SMOKE_MARKER_NAME, *expected_images, *extra_paths}
+    try:
+        found = playtest_relative_tree(work)
+    except ValueError as exc:
+        raise QAFailure(str(exc)) from exc
+    if found != files:
+        raise QAFailure(f"{route} emitted unexpected files or omitted an artifact")
+    images = {name: asdict(inspect_png(work / name, SMOKE_SIZE)) for name in expected_images}
+    if len({v["pixel_sha256"] for v in images.values()}) != len(images):
+        raise QAFailure(f"{route} screenshots duplicate the same frame")
+    for artifact in ("qa-playtest-market-en.png", "qa-playtest-market-handover.png", "qa-playtest-picker.png"):
+        if artifact in images and images[artifact]["central_cream_percent"] < 18:
+            raise QAFailure("Scripted panel checkpoint is missing the intended visible overlay")
+    return {"reported_passes": assertions, "elapsed_seconds": round(elapsed, 3),
+            "stages": stages, "images": images, **detail}
+
+
+def playtest_failure_stages(work: Path) -> list[dict]:
+    stages = []
+    for file in ("runtime.log", "reopen.log"):
+        path = work / file
+        if path.is_file():
+            # Only QA output, not saved progress; limit what is parsed during failure.
+            with path.open("rb") as log:
+                limit = 64 * 1024
+                length = log.seek(0, os.SEEK_END)
+                log.seek(max(0, length - limit))
+                stages.extend(playtest_stages_from_log(log.read(limit).decode("utf-8", errors="replace")))
+    return stages
+
+
+def playtest_bundle(executable: Path, work: Path, timeout: float, budget: float) -> dict:
+    began = time.monotonic()
+    deadline = began + budget
+    result = {"recipe": "playtest-smoke", "scope": "scripted-native-diagnostic", "release_eligible": False,
+              "time_budget_seconds": budget, "viewport": list(SMOKE_SIZE), "cases": {},
+              "evidence": playtest_evidence_scope(executable_digest(executable))}
+    ok = True
+    for route in PLAYTEST_FLAGS:
+        folder = work / route
+        if deadline - time.monotonic() < 0.5:
+            result["cases"][route] = {"status": "not-run", "skip_reason": "overall playtest budget exhausted",
+                                      "missing_stages": playtest_missing_stages(route, [])}
+            ok = False
+            continue
+        passed = output_case(result, route, folder,
+                             lambda _work, r=route: playtest_route(executable, _work, r, timeout, deadline))
+        entry = result["cases"][route]
+        if not passed:
+            observed = playtest_failure_stages(folder) if folder.is_dir() else []
+            entry["stages"] = observed
+            entry["last_stage"] = observed[-1] if observed else None
+        entry["missing_stages"] = playtest_missing_stages(route, entry.get("stages", []))
+        ok = passed and ok
+    result["elapsed_seconds"] = round(time.monotonic() - began, 3)
+    result["status"] = "pass" if ok else "fail"
+    report_name = "playtest-report.json"
+    atomic_json(work / report_name, result)
+    if not ok:
+        raise QAFailure("Scripted playtest smoke incomplete; see playtest-report.json for missing stages")
+    return {"playtest_report": f"{work.name}/{report_name}", "scripted_native": True,
+            "human_hands_on_verified": False, "physical_controller_verified": False,
+            "reported_passes": sum(item["reported_passes"] for item in result["cases"].values())}
+
+
 def run_focused(run: Path, args: argparse.Namespace) -> int:
     executable = args.exe.resolve() if args.exe else None
     summary = {"focused": True, "scope": "diagnostic", "release_eligible": False, "timestamp_utc": run.name,
@@ -3510,6 +3641,8 @@ def run_focused(run: Path, args: argparse.Namespace) -> int:
             case = lambda work: practice_case(executable, work, "practice-native-replay", args.timeout)
         elif name == "practice-scenes":
             case = lambda work: panel_case(executable, work, (960, 600), args.timeout, set(), practice=True)
+        elif name == "playtest-smoke":
+            case = lambda work: playtest_bundle(executable, work, args.timeout, args.playtest_budget or SMOKE_DEFAULT_SECONDS)
         elif name in FOCUSED_SAVE_HEADLESS or name in ("save-recovery-ui", "profile-isolation"):
             case = lambda work: focused_save_case(executable, work, name, args.timeout)
         else:
@@ -3541,6 +3674,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Run a named diagnostic suite (repeatable, cannot certify a release)")
     parser.add_argument("--focused-graphics", action="store_true",
                         help="Allow named graphical diagnostic suites to open local windows")
+    parser.add_argument("--playtest-budget", type=float,
+                        help="Total time budget for playtest-smoke (12–180 seconds; default: 90)")
     parser.add_argument("--min-fps", type=float, help="Fail visual cases whose reported average FPS is lower")
     parser.add_argument("--max-p95-ms", type=float, help="Fail visual cases whose reported p95 frame time is higher")
     parser.add_argument("--timeout", type=float, default=45, help="Timeout per build or game process, seconds")
@@ -3565,6 +3700,9 @@ def main() -> int:
         parser.error("--min-fps must be finite and positive and requires visual cases")
     if args.max_p95_ms is not None and (not (0 < args.max_p95_ms < float("inf")) or args.skip_visual):
         parser.error("--max-p95-ms must be finite and positive and requires visual cases")
+    if args.playtest_budget is not None and (not SMOKE_MIN_SECONDS <= args.playtest_budget <= SMOKE_MAX_SECONDS or
+                                             "playtest-smoke" not in (args.focused or ())):
+        parser.error("--playtest-budget must be 12–180 seconds and requires --focused playtest-smoke")
     if args.focused:
         if required_round or args.extended or args.self_test or args.min_fps is not None or args.max_p95_ms is not None:
             parser.error("--focused cannot combine with matrix flags, thresholds, or --self-test")

@@ -84,34 +84,6 @@ practice_first_action :: proc(scene:Practice_Scenario,vi:bool)->string {
     return PRACTICE_FIRST_VI[int(scene)] if vi else PRACTICE_FIRST_EN[int(scene)]
 }
 
-// Practice always shows a demo badge at y=111. Long prompts use their own row
-// above the bottom action bar, away from corner cards and the lesson target.
-practice_draw_first_notice :: proc(g:^Game, sw:f32)->bool {
-    if !g.demo_mode do return false
-    for _,i in PRACTICE_FIRST_EN {
-        msg:=practice_first_action(Practice_Scenario(i),g.vi_ui)
-        if msg!=g.notice do continue
-        paper:=SCENERY_HC_WHITE if g.high_contrast else art_cream
-        ink:=SCENERY_HC_INK if g.high_contrast else art_ink
-        y:=f32(rl.GetScreenHeight()-205)
-        if g.vi_ui {
-            size :: 16
-            w:=f32(vi_width(msg,size));h:=f32(vi_line_height(size))
-            art_round((sw-w)/2-12,y,w+24,h+8,0.47,paper)
-            vi_draw(msg,i32((sw-w)/2),i32(y)+4,size,ink)
-        } else {
-            size :: 18
-            buf:[160]u8
-            copy(buf[:159],transmute([]u8)msg)
-            line:=cstring(&buf[0]);w:=f32(rl.MeasureText(line,size))
-            art_round((sw-w)/2-12,y,w+24,32,0.47,paper)
-            art_center(line,sw/2,y+7,size,ink)
-        }
-        return true
-    }
-    return false
-}
-
 practice_colors :: proc(contrast, selected:bool)->(surface,ink:rl.Color) {
     if contrast {
         if selected do return SCENERY_HC_INK,SCENERY_HC_WHITE

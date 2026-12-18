@@ -68,6 +68,20 @@ test_hotbar :: proc() {
         hotbar_at(&g,5)==.Fertilizer && hotbar_validate(g.bar_layout),
         "hotbar explicitly allows duplicate bindings")
     test_hotbar_whole_layout(&g)
+    test_bag_navigation_and_duplicates()
+}
+test_bag_navigation_and_duplicates :: proc() {
+    test_require(bag_move_grid(2,23,1,0)==2 && bag_move_grid(3,23,-1,0)==3 &&
+        bag_move_grid(15,23,0,1)==15 && bag_move_grid(23,23,1,0)==23 &&
+        bag_move_grid(20,23,0,1)==22,
+        "satchel arrows respect column and page ends including a partial final row")
+    g:=new_game()
+    _=hotbar_assign(&g,8,.Wheat_Seed)
+    g.slot=8
+    test_require(bag_slot(&g,.Wheat_Seed)==8 && bag_all_slots(&g,.Wheat_Seed)=="2, 9",
+        "satchel retains the currently selected duplicate tool and exposes both bindings")
+    g.slot=7
+    test_require(bag_slot(&g,.Wheat_Seed)==1,"satchel chooses the first binding when another tool is selected")
 }
 
 test_hotbar_whole_layout :: proc(g: ^Game) {
