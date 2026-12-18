@@ -89,6 +89,11 @@ test_scenery_view_ui :: proc(o:Options) {
         scenery_view_test_draw(&g,cam,"qa-view-chimney-cull.png",false,0,clean=false)
         test_require(scenery_png_equal("qa-view-chimney-full.png","qa-view-chimney-cull.png"),
             "Reduced-motion farmhouse smoke has exact full and culled pixels")
+        g.day=7;g.clock=FESTIVAL_OPEN+10;g.vi_ui=true
+        g.player=GATE_FARM-rl.Vector2{40,0};cam.target=g.player;cam.zoom=1.75
+        scenery_view_test_draw(&g,cam,"qa-view-gate-forecast-vi.png",false,0,clean=false)
+        g.vi_ui=false
+        scenery_view_test_draw(&g,cam,"qa-view-gate-forecast-en.png",false,0,clean=false)
     }
     g.area=.Town;g.day=7;g.clock=235;g.player={730,461};cam.target=g.player;cam.zoom=1.65
     scenery_view_test_draw(&g,cam,"qa-view-town-full.png",true,3.15)
