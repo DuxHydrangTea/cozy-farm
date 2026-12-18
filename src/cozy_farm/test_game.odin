@@ -40,6 +40,7 @@ test_game :: proc() {
     test_locale_farm()
     test_animal_care()
     test_care_feed_stock()
+    test_care_favorite_feed()
     test_care_guide()
     test_care_transient()
     test_cull_quest_independence()
