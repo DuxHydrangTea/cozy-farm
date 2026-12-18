@@ -86,6 +86,25 @@ test_item_icon_ui :: proc(o:Options) {
     test_require(before.item==.Wheat && before==order_offer(&s.game) &&
         parcel==breakfast_parcel(&s.game) && s.game.order_claim_day==0 && !s.order_armed,
         "drawing matched order goods leaves both advertised transactions and their claim untouched")
+    s.game.panel=.Pantry;s.game.area=.Farm;s.game.player=PROCESS_POS;s.pantry_index=1
+    s.game.vi_ui=true;shop_reset()
+    qa_render_panel(&s,"qa-item-icons-pantry.png")
+    s.game.panel=.Processor;s.game.vi_ui=false
+    qa_render_panel(&s,"qa-item-icons-workshop.png")
+    s.game.vi_ui=true
+    trade_view.panel=.Processor
+    recipes:=trade_menu(&s.game,1)
+    test_require(recipes.rows[recipes.count-1].variant==.Egg_Free,
+        "the focused localized comparison is the actual egg-free recipe")
+    trade_focus_select(&trade_view,&recipes,recipes.count-1,s.game.level)
+    qa_render_panel(&s,"qa-item-icons-eggfree.png")
+    paired_workshop_open(&trade_view.paired)
+    qa_render_panel(&s,"qa-item-icons-paired.png")
+    test_require(trade_row_icon_item(.Processor,.Cheese)==.Cheese &&
+        trade_row_icon_item(.Processor,.Wheat_Seed)==.None &&
+        trade_row_icon_item(.Processor,.Bread)==.None,
+        "shop art identifies Cheese without relabeling other recipes or seed conversions")
+    shop_reset()
     test_require(s.game.inv==g.inv && s.game.coins==g.coins && s.game.slot==g.slot,
         "painting item icons never changes stock, wallet or equipment")
     test_require(qa_window_is_hidden(),"optional item-art QA remained hidden")
