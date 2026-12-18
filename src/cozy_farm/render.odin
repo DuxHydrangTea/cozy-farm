@@ -1133,20 +1133,20 @@ art_hud_hint :: proc(g: ^Game, camera: rl.Camera2D, sw, sh: f32,precision:=false
             target,_,reachable=art_pointer_pick(g,camera)
         }
         using_pad:=pad_hint_ready()
-        hint:cstring
-        bulletin_hint:=false
-        if g.vi_ui && g.area==.Town {
-            active:=target if target.kind!=.None else pointer_hint.key_target if pointer_hint!=nil && pointer_hint.key_fresh else target_at(g,g.player)
-            bulletin_hint=active.kind==.Festival_Board
+        active:=target
+        active_reach:=reachable
+        device:=Hud_Action_Device.Pointer
+        if target.kind==.None {
+            active=pointer_hint.key_target if pointer_hint!=nil && pointer_hint.key_fresh else target_at(g,g.player)
+            active_reach=true
+            device=.Controller if using_pad else .Keyboard
         }
-        if target.kind!=.None {
-            hint=hud_target_action(g,target,reachable,bulk_held(),.Pointer)
-        } else if pointer_hint!=nil && pointer_hint.key_fresh {
-            hint=hud_target_action(g,pointer_hint.key_target,true,bulk_held(),
-                .Controller if using_pad else .Keyboard)
-        } else {
-            hint=hud_action_in_reach(g,using_pad)
+        bulletin_hint:=g.vi_ui && g.area==.Town && active.kind==.Festival_Board
+        neighbor_vi:=""
+        if g.vi_ui && active.kind==.NPC {
+            _,neighbor_vi=hud_neighbor_prompt(g,active,active_reach,device)
         }
+        hint:=hud_target_action(g,active,active_reach,bulk_held(),device)
         if hint==nil || len(string(hint))==0 {hint=hud_idle_hint(g,using_pad)}
         zone := hud_action_strip(sw,sh)
         fill := art_deep
@@ -1155,7 +1155,9 @@ art_hud_hint :: proc(g: ^Game, camera: rl.Camera2D, sw, sh: f32,precision:=false
         else {art_round(zone.x,zone.y,zone.width,zone.height,0.44,rl.Fade(fill,0.97))}
         scratch: [148]u8
         shown := art_fit_action_hint(scratch[:],hint,false,zone.width-44)
-        if bulletin_hint {
+        if neighbor_vi!="" {
+            vi_draw(neighbor_vi,i32((sw-f32(vi_width(neighbor_vi,15)))*0.5),i32(zone.y+2),15,art_cream)
+        } else if bulletin_hint {
             vn:="E: đọc bảng lễ hội"
             if target.kind==.Festival_Board {
                 vn="Nhấp: đọc bảng lễ hội" if reachable else "Hãy lại gần bảng lễ hội"
