@@ -1,8 +1,8 @@
 package cozy_farm_runtime
 import rl "vendor:raylib"
 
-// Calendar weather is deterministic and visual only. Old saves and
-// progression stay byte-compatible; forecast tomorrow without a new field.
+// Calendar weather is derived from the day. Rendering, forecasts and rainy
+// road traction need no new save fields; Studio preview never changes it.
 Weather :: enum {Clear,Cloudy,Rain,Flurries}
 weather :: proc(day:int) -> Weather {
     weekday:=(max(day,1)-1)%DAYS_PER_SEASON
