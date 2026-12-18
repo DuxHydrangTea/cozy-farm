@@ -74,6 +74,10 @@ The farmhouse chest uses the open frame from its existing `Chest_Anim.png`
 while its reachable storage panel is open. The anchor, bounds and target
 are unchanged. Check the closed and open world frames and the panel with
 `--qa-farm-chest --qa-farm-structures`.
+The Workshop shows a small, static oven beside successful Bread and Berry Tart
+receipts if `assets/Buildings/House_Decor/Furnace_Anim.png` is present. Refusals,
+paired plans, non-bakes and high contrast retain standard text-only receipts.
+Check the native examples with `--qa-artisan --qa-farm-structures`.
 Use `--qa-livestock-assets` with a private Farm capture to compare load
 and fallback; no pack art is ever shipped.
 The farm and town use the full-tree frames of the oak,

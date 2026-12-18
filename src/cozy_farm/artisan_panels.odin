@@ -184,6 +184,8 @@ pantry_panel_draw :: proc(s:^Session) {
 capture_artisan_panels :: proc(o:Options) {
     init_screen(o,true)
     defer rl.CloseWindow()
+    if o.qa_farm_structures {fmt.printf("QA_WORKSHOP_BAKE=%v\n",workshop_bake_assets_open())}
+    defer workshop_bake_assets_close()
     g:=new_game();g.level=4;g.day=11;g.clock=225;g.demo_mode=true
     g.player=PROCESS_POS;g.inv[.Berry]=3;g.inv[.Egg]=5;g.inv[.Wheat]=7
     g.inv[.Sunflower]=3;g.inv[.Moon_Plum]=2;g.inv[.Pumpkin]=2
@@ -228,7 +230,43 @@ capture_artisan_panels :: proc(o:Options) {
     g.demo_mode=true;g.panel=.Pantry;g.player=PROCESS_POS;g.vi_ui=true
     s={game=g,camera=fit_camera(g.player,g.player,1),pantry_index=4,pantry_batches=1}
     qa_render_panel(&s,"qa-pantry-shared-amendment-vi.png")
+    if o.qa_farm_structures {capture_workshop_bake_receipt()}
 }
+
+
+// A real pair of dispatches in a disposable crafting session, not invented receipts.
+capture_workshop_bake_receipt :: proc() {
+    saved:=trade_view
+    defer trade_view=saved
+    g:=new_game();g.demo_mode=true;g.panel=.Processor;g.level=4;g.day=12;g.clock=152
+    g.player=PROCESS_POS;g.inv[.Wheat]=2;g.inv[.Egg]=1
+    s:=Session{game=g,camera=fit_camera(g.player,g.player,1),elapsed=0}
+    trade_view={panel=.Processor,focus=-1}
+    m:=trade_menu(&s.game)
+    r:=trade_dispatch(&s.game,&trade_view,&m,6,1,true,false,false,0)
+    test_require(r.kind==.Craft && r.item==.Bread && r.count==1 && s.game.inv[.Bread]==1 &&
+        workshop_bake_receipt_visible(&s.game,&trade_view),"Farm R5 native bake badge follows an actual bread craft")
+    qa_render_panel(&s,"qa-bake-receipt.png")
+    m=trade_menu(&s.game)
+    r=trade_dispatch(&s.game,&trade_view,&m,6,1,true,false,false,0)
+    test_require(r.kind==.None && trade_view.refusal!="" && !workshop_bake_receipt_visible(&s.game,&trade_view),
+        "Farm R5 native short ingredients refuse an extra craft without an oven badge")
+    qa_render_panel(&s,"qa-bake-short.png")
+    s.game.inv[.Bread]=INV_LIMIT;s.game.inv[.Wheat]=2;s.game.inv[.Egg]=1
+    m=trade_menu(&s.game)
+    r=trade_dispatch(&s.game,&trade_view,&m,6,1,true,false,false,0)
+    test_require(r.kind==.None && s.game.inv[.Bread]==INV_LIMIT && s.game.inv[.Wheat]==2 &&
+        !workshop_bake_receipt_visible(&s.game,&trade_view),
+        "Farm R5 native full output retains original batch guard and no oven badge")
+    qa_render_panel(&s,"qa-bake-output-full.png")
+    trade_view.refusal=""
+    paired_workshop_open(&trade_view.paired)
+    qa_render_panel(&s,"qa-bake-paired.png")
+    trade_view.paired={}
+    s.game.high_contrast=true
+    qa_render_panel(&s,"qa-bake-contrast.png")
+}
+
 test_artisan_pantry_ui :: proc(o:Options) {
     init_screen(o,true)
     defer rl.CloseWindow()

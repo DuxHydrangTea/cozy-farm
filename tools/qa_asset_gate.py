@@ -99,6 +99,14 @@ REVIEWED_RUNTIME = {
     'src/cozy_farm/farm_chest_art.odin': (
         ((('farm_chest_open_sprite', '33f9d40983cc9fe222ccb8d8214ed4ffaafb56815df0663c54e6f7d4c52a22ee'),), (), ()),
     ),
+    'src/cozy_farm/workshop_bake_receipt_art.odin': (
+        ((
+            ('@atlas_type_declarations', '1'),
+            ('workshop_bake_assets_close', '6d9269da9d12afce107014ea8c558673588f8c4766922adb3b84e6422c5a0695'),
+            ('workshop_bake_assets_open', 'e016e6740158201b7496b6b92be19efef5cde2428a5395a2bd5cd7ff478a30de'),
+            ('workshop_bake_receipt_draw', '77896c17962f7b9fb2721e3e9b167f9b79300bfb57513115bf29219a84a9b354'),
+        ), ('assets/Buildings/House_Decor/Furnace_Anim.png',), ()),
+    ),
     # End reviewed Farm object sprite sites.
     'src/cozy_farm/town_lantern_art.odin': (
         ((

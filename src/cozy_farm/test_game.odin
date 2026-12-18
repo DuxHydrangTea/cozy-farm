@@ -70,6 +70,7 @@ test_game :: proc() {
     test_focus_transient()
     test_farm_chest()
     test_farm_chest_open_art()
+    test_workshop_bake_receipt()
     test_storage()
     test_chest_guide()
     test_walk_route()
