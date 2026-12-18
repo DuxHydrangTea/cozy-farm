@@ -49,15 +49,15 @@ vi_begin_plant_line :: proc(g: ^Game) -> string {
     if seed==.None do return "Chưa có hạt giống gieo được trong mùa này."
     seed_name := vi_begin_seed_label(seed_crop(seed))
     if selected_item(g)==seed {
-        if pad_ready() do return fmt.tprintf("Đã chọn %s. Bấm A ở ô đất trống.",seed_name)
+        if pad_hint_ready() do return fmt.tprintf("Đã chọn %s. Bấm A ở ô đất trống.",seed_name)
         return fmt.tprintf("Đã chọn %s. Nhấn E ở ô đất trống.",seed_name)
     }
     key := vi_begin_seed_key(g,seed)
     if key>0 {
-        if pad_ready() do return fmt.tprintf("Chọn ô %d bằng LB/RB: %s. Bấm A để gieo.",key,seed_name)
+        if pad_hint_ready() do return fmt.tprintf("Chọn ô %d bằng LB/RB: %s. Bấm A để gieo.",key,seed_name)
         return fmt.tprintf("Nhấn %d chọn %s, rồi E ở ô đất trống.",key,seed_name)
     }
-    if pad_ready() {
+    if pad_hint_ready() {
         if int(seed)>BAG_ROWS_PER_PAGE do return fmt.tprintf("Y mở túi, RB sang trang 2. Chọn %s, bấm A.",seed_name)
         return fmt.tprintf("Y mở túi. Chọn %s, rồi bấm A.",seed_name)
     }

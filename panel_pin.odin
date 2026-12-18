@@ -35,7 +35,7 @@ panel_pin_apply :: proc(s:^Session)->bool {
     quest_pin_roadmap(&s.game,route)
     s.walk_pin=.None
     s.walk_path={}
-    tell(&s.game,map_travel_notice(.Pin_Updated,s.game.vi_ui,pad_ready()))
+    tell(&s.game,map_travel_notice(.Pin_Updated,s.game.vi_ui,pad_hint_ready()))
     return true
 }
 panel_pin_reserve_close :: proc(panel:Panel)->bool {

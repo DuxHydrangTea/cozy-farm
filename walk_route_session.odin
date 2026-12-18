@@ -10,7 +10,8 @@ route_refresh :: proc(s:^Session,dt:f32) {
     g:=&s.game
     spot,_,active:=quest_waypoint_target(g)
     if !s.walk_line || !active {
-        s.walk_path={};s.walk_cooldown=0;s.walk_pin=.None
+        if s.walk_path.found || s.walk_path.count!=0 {s.walk_path={}}
+        s.walk_cooldown=0;s.walk_pin=.None
         return
     }
     if g.panel!=.None {return}
@@ -36,7 +37,7 @@ route_toggle :: proc(s:^Session) {
     if !s.walk_line {notice=.Line_Off}
     else if g.guide.pin==.None {notice=.Need_Pin}
     else if !s.walk_path.found {notice=.No_Path}
-    tell(g,map_travel_notice(notice,g.vi_ui,pad_ready()))
+    tell(g,map_travel_notice(notice,g.vi_ui,pad_hint_ready()))
 }
 
 test_walk_route_ui :: proc(o:Options) {

@@ -114,7 +114,7 @@ map_route_draw :: proc(g:^Game,r:rl.Rectangle) {
         quest_text(en,bar.x+11,bar.y+8,size,ink)
     }
     if active {
-        using_pad:=pad_ready()
+        using_pad:=pad_hint_ready()
         map_button(g,clear,"RT: Clear pin" if using_pad else "C: Clear pin",
             "RT: Bỏ ghim" if using_pad else "C: Bỏ ghim")
     }

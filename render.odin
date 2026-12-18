@@ -571,7 +571,14 @@ art_town_scene :: proc(g: ^Game, t: f32,view:Draw_View={}) {
     npc_world_draw(g,t,view)
 }
 
-art_farm_animals :: proc(g: ^Game, t: f32,legacy_animals:=false) {
+art_animal_visible :: proc(p:rl.Vector2,view:Draw_View)->bool {
+    // Covers the rounded shadow, bobbing sprites, and both status markers.
+    return draw_view_hits(view,p.x-18,p.y-36,p.x+18,p.y+20)
+}
+art_animal_hungry :: proc(a:Animal,clock:f32)->bool {
+    return a.kind!=.None && a.progress<1 && !animal_ration_pending(a) && !night(clock)
+}
+art_farm_animals :: proc(g: ^Game, t: f32,legacy_animals:=false,view:Draw_View={}) {
     sheltered := animal_shelter_amount(g)>=0.94
     visible_ready: [Beast]bool
     places: [20]rl.Vector2
@@ -581,6 +588,7 @@ art_farm_animals :: proc(g: ^Game, t: f32,legacy_animals:=false) {
         if sheltered && a.kind != .Duck {
             if a.progress>=1 && !visible_ready[a.kind] {
                 p := pen_pos(a.kind)
+                if !draw_view_hits(view,p.x+20,p.y-46,p.x+32,p.y-34) {continue}
                 art_dot(p.x+26,p.y-40,5.5,art_deep)
                 art_dot(p.x+26,p.y-40,3.6,art_gold)
                 visible_ready[a.kind]=true
@@ -595,6 +603,7 @@ art_farm_animals :: proc(g: ^Game, t: f32,legacy_animals:=false) {
             if !places_ready {places=render_animal_places(g,t);places_ready=true}
             p=places[i]
         }
+        if !art_animal_visible(p,view) {continue}
         if a.kind == .Bee {
             art_dot(p.x,p.y,4,art_gold)
             art_line(p.x,p.y-3,p.x,p.y+3,1.5,art_ink)
@@ -602,16 +611,15 @@ art_farm_animals :: proc(g: ^Game, t: f32,legacy_animals:=false) {
             if a.progress >= 1 { art_dot(p.x,p.y-11,2.3,art_gold) }
         } else {
             art_animal(p.x,p.y,t*4+f32(i),int(a.kind)-1,a.progress>=1)
-            if a.feed <= 0 && a.progress < 1 && !night(g.clock) {
+            if art_animal_hungry(a,g.clock) {
                 art_dot(p.x+10,p.y-23,2.3,art_clay)
             }
         }
     }
 }
 
-art_focus :: proc(g: ^Game, t: f32) {
+art_focus :: proc(g: ^Game, t: f32,focus:Target) {
     if g.panel != .None { return }
-    focus := target_at(g,g.player)
     p: rl.Vector2
     size: f32
     switch focus.kind {
@@ -634,15 +642,13 @@ art_focus :: proc(g: ^Game, t: f32) {
 
 // Optional caller-owned scratch for one world/HUD pair. A known miss is fresh.
 Render_Frame_Pointer :: struct {
-    target:Target,
+    target,key_target:Target,
     foot:rl.Vector2,
-    reachable,fresh:bool,
+    reachable,fresh,key_fresh:bool,
 }
 
 art_pointer_pick :: proc(g: ^Game, camera: rl.Camera2D) -> (Target,rl.Vector2,bool) {
     screen := rl.GetMousePosition()
-    if camera.zoom<=0 || screen.x<0 || screen.y<0 ||
-       screen.x>=f32(rl.GetScreenWidth()) || screen.y>=f32(rl.GetScreenHeight()) { return {},{},false }
     return inspect_world_pointer(g,camera,screen)
 }
 
@@ -769,7 +775,7 @@ render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock
     } else {
         art_farm_scene(g,elapsed,view)
         farm_chest_draw_world(g,elapsed,clean)
-        art_farm_animals(g,elapsed,legacy_animals)
+        art_farm_animals(g,elapsed,legacy_animals,view)
         if !clean {art_ready_pens(g)}
     }
     hover:Target
@@ -778,7 +784,11 @@ render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock
     if !clean && !precision {
         hover,foot,reachable=art_pointer_pick(g,camera)
         if pointer_hint!=nil {pointer_hint^={target=hover,foot=foot,reachable=reachable,fresh=true}}
-        if hover.kind==.None {art_focus(g,elapsed)}
+        if hover.kind==.None && g.panel==.None {
+            key:=target_at(g,g.player)
+            if pointer_hint!=nil {pointer_hint.key_target=key;pointer_hint.key_fresh=true}
+            art_focus(g,elapsed,key)
+        }
         walk_route_draw_world(walk,g,elapsed)
         quest_waypoint_world(g,elapsed)
     }
@@ -1062,10 +1072,10 @@ art_hotbar_caption :: proc(g:^Game,x,y:f32,pinned:bool,hover:int) {
     }
     if g.bar_custom {
         art_hotbar_badge(g,x+249,y+53,66,"CUSTOM")
-        if pad_ready() {art_text("Y BAG   X MAP",x+324,y+57,14,art_cream)}
+        if pad_hint_ready() {art_text("Y BAG   X MAP",x+324,y+57,14,art_cream)}
         else {art_text("I  BAG    M  MAP",x+324,y+57,14,art_cream)}
-    } else if pad_ready() && pinned {art_text("Y BAG   X MAP",x+310,y+57,14,art_cream)}
-    else if pad_ready() {art_text("Y BAG   X MAP   LB/RB SELECT",x+192,y+57,14,art_cream)}
+    } else if pad_hint_ready() && pinned {art_text("Y BAG   X MAP",x+310,y+57,14,art_cream)}
+    else if pad_hint_ready() {art_text("Y BAG   X MAP   LB/RB SELECT",x+192,y+57,14,art_cream)}
     else if pinned {art_text("I  BAG    M  MAP",x+310,y+57,14,art_cream)}
     else {art_text("I  BAG    M  MAP    WHEEL  SELECT",x+192,y+57,14,art_cream)}
 }
@@ -1142,22 +1152,24 @@ art_hud_hint :: proc(g: ^Game, camera: rl.Camera2D, sw, sh: f32,precision:=false
         } else {
             target,_,reachable=art_pointer_pick(g,camera)
         }
-        hint := interaction_hint(g)
+        hint:cstring
         if target.kind!=.None {hint=art_hover_hint(g,target,reachable)}
+        else if pointer_hint!=nil && pointer_hint.key_fresh {hint=interaction_hint_for(g,pointer_hint.key_target)}
+        else {hint=interaction_hint(g)}
         if hint==nil || len(string(hint))==0 {
             hint="WASD / ARROWS  Move     E / CLICK  Interact"
             if g.area==.Farm && g.day==1 && g.clock<150 && has(g,.Wheat_Seed,1) {
                 hint="WASD  Move     2  Wheat seed     E / CLICK  Plant"
             }
         }
-        if pad_ready() && string(hint)=="WASD / ARROWS  Move     E / CLICK  Interact" {hint="STICK / D-PAD  Move     A / E  Interact"}
+        if pad_hint_ready() && string(hint)=="WASD / ARROWS  Move     E / CLICK  Interact" {hint="STICK / D-PAD  Move     A / E  Interact"}
         zone := hud_action_strip(sw,sh)
         fill := art_deep
         if target.kind!=.None && !reachable { fill=art_ink }
         if g.high_contrast {scenery_hc_card(zone.x,zone.y,zone.width,zone.height,0.37)}
         else {art_round(zone.x,zone.y,zone.width,zone.height,0.44,rl.Fade(fill,0.97))}
         scratch: [148]u8
-        shown := art_fit_action_hint(scratch[:],hint,target.kind!=.None && reachable,zone.width-44,pad_ready())
+        shown := art_fit_action_hint(scratch[:],hint,target.kind!=.None && reachable,zone.width-44,pad_hint_ready())
         art_center(shown,sw/2,zone.y+7,17,art_cream)
     }
     if g.notice_t>0 && len(g.notice)>0 {

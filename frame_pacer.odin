@@ -12,9 +12,13 @@ Frame_Pacer :: struct {
 }
 
 frame_delta_clamped :: proc(previous,current:f64)->f32 {
-    delta:=current-previous
-    if !(delta>0 && delta<1e8) {return f32(FRAME_PACER_PERIOD)}
-    return f32(min(delta,0.1))
+    return min(frame_measured(current-previous,FRAME_PACER_PERIOD),0.1)
+}
+
+// Validate both clock backends identically; only simulation is capped.
+frame_measured :: proc(delta,nominal:f64)->f32 {
+    if !(delta>0 && delta<1e8) {return f32(nominal)}
+    return f32(delta)
 }
 
 frame_pacer_open :: proc(requested:bool)->Frame_Pacer {
@@ -46,10 +50,10 @@ frame_pacer_set_idle :: proc(p:^Frame_Pacer,idle:bool) {
 }
 
 frame_pacer_frame :: proc(p:^Frame_Pacer)->f32 {
-    if !p.native {return min(rl.GetFrameTime(),0.1)}
+    if !p.native {return frame_measured(f64(rl.GetFrameTime()),p.period)}
     p.current=rl.GetTime()
     dt:=f32(p.period)
-    if p.previous>0 {dt=frame_delta_clamped(p.previous,p.current)}
+    if p.previous>0 {dt=frame_measured(p.current-p.previous,p.period)}
     p.previous=p.current
     if p.deadline<=0 {p.deadline=p.current+p.period}
     return dt

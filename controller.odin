@@ -13,22 +13,73 @@ Controller_Frame :: struct {
 @(private) pad_enabled:=true
 @(private) pad_mock:bool
 
+@(private) pad_slot:i32=-1
+@(private) pad_last_hint:bool
+@(private) pad_previous:Controller_Frame
+Pad_Handoff :: struct {blocked:[rl.GamepadButton]bool,axis:bool}
+@(private) pad_handoff:Pad_Handoff
+
+controller_slot :: proc(previous:i32,seats:[4]bool)->i32 {
+    if previous>=0 && previous<4 && seats[previous] {return previous}
+    for present,i in seats {if present {return i32(i)}}
+    return -1
+}
+controller_mask_handoff :: proc(frame:^Controller_Frame,mask:^Pad_Handoff,changed:bool) {
+    if changed {
+        mask^={blocked=frame.down,axis=pad_shape(frame.stick)!={}}
+        frame.pressed={}
+    }
+    for k in rl.GamepadButton {
+        if !frame.down[k] {mask.blocked[k]=false}
+        if mask.blocked[k] {frame.down[k]=false;frame.pressed[k]=false}
+    }
+    if pad_shape(frame.stick)=={} {mask.axis=false}
+    if mask.axis {frame.stick={}}
+}
+
+desktop_input_edge :: proc()->bool {
+    delta:=rl.GetMouseDelta()
+    if delta.x!=0 || delta.y!=0 || rl.GetMouseWheelMove()!=0 ||
+       rl.IsMouseButtonPressed(.LEFT) || rl.IsMouseButtonPressed(.RIGHT) || rl.IsMouseButtonPressed(.MIDDLE) {return true}
+    // Do not consume either Raylib input queue: text-entry panels own them.
+    for k in rl.KeyboardKey {if k!=.KEY_NULL && rl.IsKeyPressed(k) {return true}}
+    return false
+}
+controller_hint_mode :: proc(prior:bool,old,now:Controller_Frame,desktop:bool)->bool {
+    if !now.connected || desktop {return false}
+    for k in rl.GamepadButton {
+        if now.pressed[k] || (now.down[k] && !old.down[k]) {return true}
+    }
+    return prior || (pad_shape(now.stick)!={} && distance_sq(old.stick,now.stick)>0.0064)
+}
+pad_hint_ready :: proc()->bool {return pad_ready() && pad_last_hint}
+
 controller_begin :: proc() {
-    if pad_mock {return}
-    pad_frame={}
-    if !pad_enabled {return}
-    active:=i32(-1)
-    for i in 0..<4 {
-        if rl.IsGamepadAvailable(i32(i)) {active=i32(i);break}
+    if !pad_mock {
+        pad_frame={}
+        if !pad_enabled {pad_slot=-1;pad_last_hint=false;pad_previous={};return}
+        seats:[4]bool
+        if pad_slot>=0 && pad_slot<4 && rl.IsGamepadAvailable(pad_slot) {seats[pad_slot]=true}
+        else {for i in 0..<4 {if rl.IsGamepadAvailable(i32(i)) {seats[i]=true;break}}}
+        active:=controller_slot(pad_slot,seats)
+        changed:=active!=pad_slot
+        pad_slot=active
+        if active>=0 {
+            pad_frame.connected=true
+            pad_frame.stick={rl.GetGamepadAxisMovement(active,.LEFT_X),rl.GetGamepadAxisMovement(active,.LEFT_Y)}
+            for i in 1..=int(rl.GamepadButton.RIGHT_THUMB) {
+                key:=rl.GamepadButton(i)
+                pad_frame.pressed[key]=rl.IsGamepadButtonPressed(active,key)
+                pad_frame.down[key]=rl.IsGamepadButtonDown(active,key)
+            }
+            controller_mask_handoff(&pad_frame,&pad_handoff,changed)
+        }
+        if changed {pad_previous={};pad_last_hint=false}
     }
-    if active<0 {return}
-    pad_frame.connected=true
-    pad_frame.stick={rl.GetGamepadAxisMovement(active,.LEFT_X),rl.GetGamepadAxisMovement(active,.LEFT_Y)}
-    for i in 1..=int(rl.GamepadButton.RIGHT_THUMB) {
-        key:=rl.GamepadButton(i)
-        pad_frame.pressed[key]=rl.IsGamepadButtonPressed(active,key)
-        pad_frame.down[key]=rl.IsGamepadButtonDown(active,key)
-    }
+    if !pad_ready() {pad_last_hint=false;pad_previous={};return}
+    wants_pad:=controller_hint_mode(pad_last_hint,pad_previous,pad_frame,false)
+    pad_last_hint=wants_pad && !(rl.IsWindowReady() && desktop_input_edge())
+    pad_previous=pad_frame
 }
 pad_ready :: proc() -> bool {return pad_enabled && pad_frame.connected}
 pad_press :: proc(b:rl.GamepadButton) -> bool {return pad_ready() && pad_frame.pressed[b]}

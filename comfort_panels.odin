@@ -10,6 +10,7 @@ load_session_options :: proc(s:^Session,force_reduced:bool) {
     if s.game.demo_mode {return}
     value,stamp,status:=load_settings(SETTINGS_FILE)
     s.settings_token=stamp;s.settings_state=status
+    options_observe_baseline(s,value,status==.OK || status==.Missing,status==.OK)
     if status!=.OK {return}
     s.reduced_motion=value.reduced_motion || force_reduced
     s.overview=value.overview;s.game.high_contrast=value.high_contrast;s.diagnostics=value.diagnostics
@@ -23,20 +24,39 @@ options_activate :: proc(s:^Session,i:int) {
     case 2: s.game.high_contrast=!s.game.high_contrast
     case 3: s.diagnostics=!s.diagnostics
     case 4: s.game.vi_ui=!s.game.vi_ui
-    case 5:
-        if !s.game.demo_mode {s.settings_state=save_settings(options_from_session(s),SETTINGS_FILE,&s.settings_token);s.settings_saved=s.settings_state==.OK}
+    case OPTIONS_SAVE_ROW:
+        if options_save_blocked(s) {return}
+        value:=options_from_session(s)
+        s.settings_state=save_settings(value,SETTINGS_FILE,&s.settings_token)
+        s.settings_saved=s.settings_state==.OK
+        if s.settings_saved {
+            options_observe_baseline(s,value,true,true)
+            s.option_ui.snapshot=value
+            s.option_ui.snapshot_known=true
+        }
+        return
+    case OPTIONS_UNDO_ROW: options_undo(s);return
+    case: return
     }
-    if i!=5 {s.settings_saved=false}
+    s.settings_saved=false
 }
-preferences_rect :: proc()->rl.Rectangle {return {f32(rl.GetScreenWidth()-716)/2,f32(rl.GetScreenHeight()-473)/2,716,473}}
-options_row :: proc(r:rl.Rectangle,i:int)->rl.Rectangle {return {r.x+24,r.y+93+45*f32(i),r.width-48,39}}
+preferences_rect :: proc()->rl.Rectangle {return {f32(rl.GetScreenWidth()-716)/2,f32(rl.GetScreenHeight()-510)/2,716,510}}
+options_row :: proc(r:rl.Rectangle,i:int)->rl.Rectangle {return {r.x+24,r.y+93+42*f32(i),r.width-48,37}}
 options_update :: proc(s:^Session) {
-    s.options_index=(clamp(s.options_index,0,5)+int(ui_down())-int(ui_up())+6)%6
     if rl.IsMouseButtonPressed(.LEFT) {
         p:=rl.GetMousePosition();r:=preferences_rect()
-        for i in 0..<6 {
+        if rl.CheckCollisionPointRec(p,read_panel_close_rect(r)) {options_close(s);return}
+        for i in 0..<OPTIONS_COUNT {
             if rl.CheckCollisionPointRec(p,options_row(r,i)) {s.options_index=i;options_activate(s,i);return}
         }
+        return
+    }
+    if rl.IsKeyPressed(.HOME) {s.options_index=0;return}
+    if rl.IsKeyPressed(.END) {s.options_index=OPTIONS_COUNT-1;return}
+    nav:=int(ui_down())-int(ui_up())
+    s.options_index=clamp(s.options_index,0,OPTIONS_COUNT-1)
+    if nav!=0 {
+        s.options_index=(s.options_index+nav+OPTIONS_COUNT)%OPTIONS_COUNT
         return
     }
     if ui_accept() {options_activate(s,s.options_index)}
@@ -45,10 +65,12 @@ options_onoff :: proc(flag:bool)->cstring {return "On" if flag else "Off"}
 options_status_text :: proc(s:^Session)->cstring {
     if s.game.demo_mode {return "Demo: switches work for this visit; no options file is read or written."}
 
-    if s.settings_saved {return "Preferences saved separately from farm progress."}
     switch s.settings_state {
     case .Busy: return "Another Cozy Farm window is writing. Retry Save options."
-    case .OK,.Missing: return "Toggles apply now. Save options explicitly to keep them for next time."
+    case .OK,.Missing:
+        if options_match_saved(s) {return "Preferences match the options saved on this computer."}
+        if options_changed(s) {return "Changes apply now but are not saved for next time."}
+        return "Preferences apply now. Save explicitly to keep them for next time."
     case .Invalid,.Protected,.Unsupported_Version,.IO_Error:
         return "Existing options could not be changed. Original file was preserved."
     }
@@ -57,27 +79,42 @@ options_status_text :: proc(s:^Session)->cstring {
 options_draw :: proc(s:^Session) {
     r:=preferences_rect();x,y:=i32(r.x),i32(r.y);vi:=s.game.vi_ui
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{22,30,23,164})
-    rl.DrawRectangleRounded(r,0.08,12,BAG_CREAM)
-    locale_ui_text(vi,"FARM PREFERENCES","TÙY CHỌN NÔNG TRẠI",x+24,y+18,27,BAG_INK)
-    locale_ui_text(vi,"Independent of farm progress / also keeps hotbar layout","Lưu riêng với tiến độ và giữ bố cục thanh thao tác.",x+24,y+63,16,BAG_INK)
-    english:=[6]cstring{"Reduced movement","Broader camera","High contrast","Frame timing","Interface language / Tiếng Việt","Save options on this computer"}
-    viet:=[6]string{"Giảm chuyển động","Góc nhìn rộng","Tương phản cao","Thời gian khung hình","Ngôn ngữ giao diện","Lưu tùy chọn trên máy này"}
+    contrast:=s.game.high_contrast
+    paper,text:=options_palette(contrast)
+    art_round(r.x,r.y,r.width,r.height,0.08,paper)
+    locale_ui_text(vi,"FARM PREFERENCES","TÙY CHỌN NÔNG TRẠI",x+24,y+18,27,text)
+    locale_ui_text(vi,"Independent of farm progress / also keeps hotbar layout","Lưu riêng với tiến độ và giữ bố cục thanh thao tác.",x+24,y+63,16,text)
+    read_panel_dismiss_art(read_panel_close_rect(r),rl.GetMousePosition(),contrast)
+    english:=[OPTIONS_COUNT]cstring{"Reduced movement","Broader camera","High contrast","Frame timing","Interface language / Tiếng Việt","Save options on this computer","Undo changes from this visit"}
+    viet:=[OPTIONS_COUNT]string{"Giảm chuyển động","Góc nhìn rộng","Tương phản cao","Thời gian khung hình","Ngôn ngữ giao diện","Lưu tùy chọn trên máy này","Hoàn tác thay đổi lần này"}
     enabled:=[4]bool{s.reduced_motion,s.overview,s.game.high_contrast,s.diagnostics}
-    for i in 0..<6 {
+    for i in 0..<OPTIONS_COUNT {
         line:=options_row(r,i);selected:=i==s.options_index
-        f:=BAG_DEEP if selected else BAG_SOFT
-        ink:=BAG_CREAM if selected else BAG_INK
+        fill,ink:=options_row_palette(selected,contrast)
         xx,yy:=i32(line.x),i32(line.y)
-        rl.DrawRectangleRounded(line,0.25,7,f)
-        if i==4 && !vi {vi_draw("Interface language / Tiếng Việt",xx+15,yy+7,17,ink)}
-        else {locale_ui_text(vi,english[i],viet[i],xx+15,yy+7,17,ink)}
-        if i<4 {locale_ui_text(vi,options_onoff(enabled[i]),"Bật" if enabled[i] else "Tắt",xx+570,yy+7,16,ink)}
-        else if i==4 {locale_ui_text(vi,"English","Tiếng Việt",xx+529,yy+7,16,ink)}
-        else if s.game.demo_mode {locale_ui_text(vi,"Disabled","Chỉ xem",xx+539,yy+7,16,ink)}
+        if contrast && !selected {
+            art_round(line.x,line.y,line.width,line.height,0.25,ink)
+            art_round(line.x+2,line.y+2,line.width-4,line.height-4,0.25,fill)
+        } else {art_round(line.x,line.y,line.width,line.height,0.25,fill)}
+        if selected {
+            art_line(line.x+10,line.y+13,line.x+16,line.y+18,2,ink)
+            art_line(line.x+16,line.y+18,line.x+10,line.y+23,2,ink)
+        }
+        if i==4 && !vi {vi_draw("Interface language / Tiếng Việt",xx+30,yy+4,17,ink)}
+        else {locale_ui_text(vi,english[i],viet[i],xx+30,yy+4,17,ink)}
+        if i<4 {locale_ui_text(vi,options_onoff(enabled[i]),"Bật" if enabled[i] else "Tắt",xx+570,yy+4,16,ink)}
+        else if i==4 {locale_ui_text(vi,"English","Tiếng Việt",xx+529,yy+4,16,ink)}
+        else if i==OPTIONS_SAVE_ROW && options_save_blocked(s) {
+            locale_ui_text(vi,"[X] Demo only" if s.game.demo_mode else "[X] Protected",
+                "[X] Chơi thử" if s.game.demo_mode else "[X] Bảo vệ",xx+489,yy+5,15,ink)
+        } else if i==OPTIONS_UNDO_ROW && !options_can_undo(s) {
+            locale_ui_text(vi,"[X] No edits","[X] Chưa đổi",xx+489,yy+5,15,ink)
+        }
     }
-    locale_ui_text(vi,"Some panels and item names remain in English.","Một số bảng và tên vật phẩm vẫn dùng tiếng Anh.",x+24,y+365,16,BAG_INK)
-    locale_ui_text(vi,options_status_text(s),locale_preferences_status(s),x+24,y+399,15,BAG_INK)
-    locale_ui_text(vi,"Arrows / D-pad: select  /  Enter / A: apply  /  F4 or Esc/B: close","Mũi tên: chọn  /  Enter hoặc A: dùng  /  F4 hoặc Esc/B: đóng",x+24,y+435,15,BAG_INK)
+    locale_ui_text(vi,"Some panels and item names remain in English.","Một số bảng và tên vật phẩm vẫn dùng tiếng Anh.",x+24,y+390,16,text)
+    locale_ui_text(vi,options_status_text(s),locale_preferences_status(s),x+24,y+421,15,text)
+    locale_ui_text(vi,"Arrows / D-pad / Home-End: select   Enter / A: apply   F4 / Esc / B: back",
+        "Mũi tên / Home-End: chọn   Enter / A: dùng   F4 / Esc / B: quay lại",x+24,y+462,14,text)
 }
 near_compost :: proc(g:^Game)->bool {
     return g.area==.Farm && distance_sq(g.player,PROCESS_POS)<=85*85
@@ -198,8 +235,16 @@ test_comfort_panels :: proc(o:Options) {
     test_require(s.game.panel==.Options,"F4 opens independent preferences")
     qa_press_key(&s,.DOWN);qa_press_key(&s,.DOWN);qa_press_key(&s,.ENTER)
     test_require(s.game.high_contrast,"preferences changes high contrast immediately")
-    qa_press_key(&s,.DOWN);qa_press_key(&s,.DOWN);qa_press_key(&s,.DOWN);qa_press_key(&s,.ENTER)
-    test_require(!s.settings_saved && s.game.demo_mode,"explicit options save cannot write in demo")
+    qa_press_key(&s,.END)
+    edge_safe:=s.options_index==OPTIONS_UNDO_ROW && s.game.high_contrast && !s.settings_saved
+    qa_press_key(&s,.ENTER)
+    undo:=!s.game.high_contrast && !options_can_undo(&s)
+    qa_press_key(&s,.HOME)
+    home:=s.options_index==0 && !s.reduced_motion
+    qa_press_key(&s,.END);qa_press_key(&s,.UP);qa_press_key(&s,.ENTER)
+    test_require(edge_safe && undo && home && !s.settings_saved && s.game.demo_mode &&
+        profile_entry_status(SETTINGS_FILE,false)==.Missing,
+        "explicit options save cannot write in demo; Home/End select only and Undo restores the opening snapshot")
     fmt.println("QA_TEST_PASS")
 }
 

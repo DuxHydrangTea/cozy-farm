@@ -152,15 +152,15 @@ quest_hotbar_key :: proc(g: ^Game, item: Item) -> int {
 quest_seed_action_hint :: proc(g: ^Game, seed: Item, use_second_page := false) -> cstring {
     label := item_name(seed)
     if selected_item(g)==seed {
-        if pad_ready() do return fmt.ctprintf("%s equipped. Confirm at an empty plot.",label)
+        if pad_hint_ready() do return fmt.ctprintf("%s equipped. Confirm at an empty plot.",label)
         return fmt.ctprintf("%s equipped. Walk to an empty plot and press E.",label)
     }
     key := quest_hotbar_key(g,seed)
     if key>0 {
-        if pad_ready() do return fmt.ctprintf("%s: bumpers to slot %d, then Confirm at a plot.",label,key)
+        if pad_hint_ready() do return fmt.ctprintf("%s: bumpers to slot %d, then Confirm at a plot.",label,key)
         return fmt.ctprintf("%s: press %d, then E at an empty plot.",label,key)
     }
-    if pad_ready() {
+    if pad_hint_ready() {
         if use_second_page do return fmt.ctprintf("Unbound %s: Y, RB for page 2, select it, then Confirm.",label)
         return fmt.ctprintf("Unbound %s: Y opens Bag. Select it, then Confirm to equip.",label)
     }
@@ -324,7 +324,7 @@ quest_waypoint_hud :: proc(g: ^Game) {
     x, y := f32(16),f32(rl.GetScreenHeight())-51
     if !active {
         rl.DrawRectangleRounded({x,y,105,31},0.44,5,{43,58,46,235})
-        quest_text("Start" if pad_ready() else "F1  Help",x+12,y+7,16,Q_CREAM)
+        quest_text("Start" if pad_hint_ready() else "F1  Help",x+12,y+7,16,Q_CREAM)
         return
     }
     rl.DrawRectangleRounded({x,y,216,36},0.42,5,{43,58,46,240})
@@ -964,7 +964,7 @@ quest_draw_journal :: proc(g: ^Game, r: rl.Rectangle) {
     plan := quest_daily_plan(g)
     map_journal_header_draw(g,r)
     map_legend_draw(g,r)
-    map_toggle_help_draw(g,r,pad_ready())
+    map_toggle_help_draw(g,r,pad_hint_ready())
     quest_draw_map(g,r)
     map_route_draw(g,r)
     for person, npc in QUEST_NPCS {
@@ -992,7 +992,7 @@ quest_draw_journal :: proc(g: ^Game, r: rl.Rectangle) {
     }
     quest_draw_starter_hint(g,r,&plan)
     quest_text(quest_daily_note(g,&plan),r.x+35,r.y+474,14,Q_MUTED)
-    en,vi:=map_controls_foot(pad_ready())
+    en,vi:=map_controls_foot(pad_hint_ready())
     locale_ui_text(g.vi_ui,en,vi,i32(r.x)+24,i32(r.y)+(488 if g.vi_ui else 494),14,Q_MUTED)
 }
 
@@ -1013,7 +1013,7 @@ npc_panel_draw :: proc(g: ^Game) {
             } else {
                 photo_label: cstring = "Tab  Photo tips"
                 profile_label: cstring = "P  Profiles"
-                if pad_ready() {photo_label="RT  Photo tips";profile_label="RB  Profiles"}
+                if pad_hint_ready() {photo_label="RT  Photo tips";profile_label="RB  Profiles"}
                 if g.guide.show_photo_help {
                     quest_draw_photo_help(r)
                     photo_label="Field guide"
@@ -1029,9 +1029,9 @@ npc_panel_draw :: proc(g: ^Game) {
             map_button(g,quest_guide_tab_rect(r),"Help","Trợ giúp")
         }
         road_label: cstring = "R  Roadmap"
-        if pad_ready() do road_label = "L3  Roadmap"
+        if pad_hint_ready() do road_label = "L3  Roadmap"
         if g.guide.show_roadmap do road_label = "Back"
-        road_vi:="L3: Lộ trình" if pad_ready() else "R: Lộ trình"
+        road_vi:="L3: Lộ trình" if pad_hint_ready() else "R: Lộ trình"
         if g.guide.show_roadmap {road_vi="Quay lại"}
         map_button(g,quest_roadmap_tab_rect(r),road_label,road_vi)
     } else {
@@ -1063,7 +1063,7 @@ quest_draw_help :: proc(g: ^Game, r: rl.Rectangle) {
         {"Feed livestock","At a pen, choose produce grown on your farm."},
         {"Controller: bumpers to slot 2-9","Y opens Bag. RT+Confirm assigns to that slot."},
         {"Bed saves at night; F5 anytime","If warned: E again or Confirm. Esc/B cancels."},
-        {"Map pins and walking line",quest_walk_guide_help(pad_ready())},
+        {"Map pins and walking line",quest_walk_guide_help(pad_hint_ready())},
         {"Reset or keep bindings","Bag: Backspace resets. F4 opens Options."},
     }
     w := (r.width-62)/2
@@ -1912,7 +1912,12 @@ quest_draw_roadmap_levels :: proc(g: ^Game, r: rl.Rectangle, x,w: f32) {
         if level==g.level+1 do fill=Q_GOLD
         rl.DrawRectangleRounded({x,y,w,43},0.21,6,fill)
         quest_textf(x+11,y+6,15,Q_INK,"L%d  %s",level,u.title)
-        quest_textf(x+11,y+24,14,Q_INK,"%d plots  |  %s",plot_capacity(level),pens[i])
+        state:=land_plan_level_copy(level,g.level,g.vi_ui)
+        if g.vi_ui {
+            vi_draw(fmt.tprintf("%d ô | %s",plot_capacity(level),state),i32(x+11),i32(y+20),14,Q_INK)
+        } else {
+            quest_textf(x+11,y+24,14,Q_INK,"%d plots | %s | %s",plot_capacity(level),pens[i],state)
+        }
     }
 }
 
@@ -2082,7 +2087,7 @@ quest_draw_artisan_progress :: proc(g: ^Game, r: rl.Rectangle, x,w: f32) {
     progress := quest_artisan_progress(g)
     quest_text("ARTISAN GOODS  |  J Pantry",x+2,r.y+321,14,Q_MUTED)
     pin_label: cstring = "V  Pin kitchen"
-    if pad_ready() do pin_label="RB  Pin kitchen"
+    if pad_hint_ready() do pin_label="RB  Pin kitchen"
     quest_button(quest_artisan_button_rect(r),pin_label,progress.craftable!=.None)
     for row,i in progress.rows[:progress.count] {
         y := r.y+344+f32(i)*21

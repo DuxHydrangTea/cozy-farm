@@ -7,6 +7,7 @@ Walk_Route :: struct {
     points: [96]rl.Vector2,
     count: int,
     found: bool,
+    art: Walk_Route_Metrics,
 }
 
 WALK_ROUTE_INSET :: 36
@@ -125,7 +126,9 @@ walk_route_enqueue :: proc(s: ^Walk_Route_Search, index: int, parent: i16) {
 }
 
 walk_route_seed_grid :: proc(s: ^Walk_Route_Search, area: Area, start: rl.Vector2) {
-    for index in 0..<WALK_ROUTE_CELLS {
+    x0,y0,x1,y1:=walk_seed_bounds(start)
+    for row in y0..=y1 {for col in x0..=x1 {
+        index:=row*WALK_ROUTE_COLS+col
         p := walk_route_grid_pos(index)
         if distance_sq(start,p)>WALK_ROUTE_CONNECT*WALK_ROUTE_CONNECT do continue
         if !walk_route_open(area,p) {
@@ -133,7 +136,15 @@ walk_route_seed_grid :: proc(s: ^Walk_Route_Search, area: Area, start: rl.Vector
         } else if walk_route_segment_clear(area,start,p) {
             walk_route_enqueue(s,index,-1)
         }
-    }
+    }}
+}
+
+// Preserve the full scan’s row-major tie order and exact radius filter.
+walk_seed_bounds :: proc(start:rl.Vector2)->(int,int,int,int) {
+    return max(0,int(math.ceil((start.x-WALK_ROUTE_CONNECT-WALK_ROUTE_INSET)/WALK_ROUTE_STEP))),
+           max(0,int(math.ceil((start.y-WALK_ROUTE_CONNECT-WALK_ROUTE_INSET)/WALK_ROUTE_STEP))),
+           min(WALK_ROUTE_COLS-1,int(math.floor((start.x+WALK_ROUTE_CONNECT-WALK_ROUTE_INSET)/WALK_ROUTE_STEP))),
+           min(WALK_ROUTE_ROWS-1,int(math.floor((start.y+WALK_ROUTE_CONNECT-WALK_ROUTE_INSET)/WALK_ROUTE_STEP)))
 }
 
 @(rodata) WALK_ROUTE_NEIGHBORS := [8][2]int{{1,0},{0,1},{-1,0},{0,-1},{1,1},{-1,1},{-1,-1},{1,-1}}
@@ -189,7 +200,13 @@ walk_route_finish :: proc(s: ^Walk_Route_Search, area: Area, start, end: rl.Vect
     return
 }
 
-walk_route_find :: proc(area: Area, start, goal: rl.Vector2) -> (r: Walk_Route) {
+walk_route_find :: proc(area: Area,start,goal:rl.Vector2)->(r:Walk_Route) {
+    r=walk_route_search(area,start,goal)
+    walk_route_prepare_art(&r)
+    return
+}
+
+walk_route_search :: proc(area: Area, start, goal: rl.Vector2) -> (r: Walk_Route) {
     if !walk_route_area_ok(area) || !walk_route_motion_bounds(start) || !walk_route_world_bounds(goal) do return
     exact := walk_route_open(area,goal)
     if walk_route_open(area,start) &&

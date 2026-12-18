@@ -39,12 +39,22 @@ window_pause_accept :: proc()->bool {
     if rl.IsKeyDown(.W) || rl.IsKeyDown(.A) || rl.IsKeyDown(.S) || rl.IsKeyDown(.D) ||
        rl.IsKeyDown(.UP) || rl.IsKeyDown(.DOWN) || rl.IsKeyDown(.LEFT) || rl.IsKeyDown(.RIGHT) ||
        shift_held() || pad_hold(.RIGHT_TRIGGER_2) || pad_motion()!={0,0} {return false}
-    return rl.IsKeyPressed(.ENTER) || rl.IsKeyPressed(.KP_ENTER) ||
-        rl.IsMouseButtonPressed(.LEFT) || pad_press(.RIGHT_FACE_DOWN)
+    return rl.IsKeyPressed(.ENTER) || rl.IsKeyPressed(.KP_ENTER) || pad_press(.RIGHT_FACE_DOWN) ||
+        window_pause_pointer_accept(rl.IsMouseButtonPressed(.LEFT),rl.GetMousePosition(),
+            rl.GetScreenWidth(),rl.GetScreenHeight())
 }
 
 window_pause_rect :: proc(w,h:i32)->rl.Rectangle {
     return {f32((w-580)/2),f32((h-208)/2),580,208}
+}
+
+window_pause_resume_rect :: proc(box:rl.Rectangle)->rl.Rectangle {
+    return {box.x+34,box.y+131,512,47}
+}
+
+window_pause_pointer_accept :: proc(pressed:bool,point:rl.Vector2,w,h:i32)->bool {
+    return pressed && w>0 && h>0 &&
+        rl.CheckCollisionPointRec(point,window_pause_resume_rect(window_pause_rect(w,h)))
 }
 
 window_pause_draw :: proc(s:^Session) {
@@ -52,21 +62,33 @@ window_pause_draw :: proc(s:^Session) {
     w,h:=rl.GetScreenWidth(),rl.GetScreenHeight()
     box:=window_pause_rect(w,h)
     x,y:=i32(box.x),i32(box.y)
-    vi:=s.game.vi_ui
+    vi,contrast:=s.game.vi_ui,s.game.high_contrast
+    paper,ink:=options_palette(contrast)
+    detail:=ink if contrast else BAG_DEEP
     rl.DrawRectangle(0,0,w,h,{22,30,23,170})
-    rl.DrawRectangleRounded(box,0.12,10,BAG_CREAM)
-    locale_ui_text(vi,"FARM PAUSED",WINDOW_PAUSE_VI_TITLE,x+34,y+23,27,BAG_INK)
-    locale_ui_text(vi,"The game lost focus. Farm, time and inputs are paused.",WINDOW_PAUSE_VI_BODY,x+34,y+73,16,BAG_DEEP)
+    art_round(box.x,box.y,box.width,box.height,0.12,paper)
+    locale_ui_text(vi,"FARM PAUSED",WINDOW_PAUSE_VI_TITLE,x+34,y+23,27,ink)
+    locale_ui_text(vi,"The game lost focus. Farm, time and inputs are paused.",WINDOW_PAUSE_VI_BODY,x+34,y+73,16,detail)
     if s.real_frame_dt>0 {
         label:=idle_pacer_mode_label(s.pacer_idle,vi)
-        if vi {vi_draw(label,x+34,y+99,14,BAG_DEEP)}
-        else {rl.DrawText(fmt.ctprintf("%s",label),x+34,y+99,14,BAG_DEEP)}
+        if vi {vi_draw(label,x+34,y+99,14,detail)}
+        else {rl.DrawText(fmt.ctprintf("%s",label),x+34,y+99,14,detail)}
     }
-    rl.DrawRectangleRounded({f32(x+34),f32(y+131),512,47},0.24,10,BAG_DEEP)
+    b:=window_pause_resume_rect(box)
     if s.window_pause.focused {
-        locale_ui_text(vi,"Enter / A or click to continue",WINDOW_PAUSE_VI_RESUME,x+52,y+141,18,BAG_CREAM)
+        fill,chip_ink:=options_row_palette(true,contrast)
+        art_round(b.x,b.y,b.width,b.height,0.24,fill)
+        art_line(b.x+12,b.y+18,b.x+18,b.y+23,2,chip_ink)
+        art_line(b.x+18,b.y+23,b.x+12,b.y+28,2,chip_ink)
+        locale_ui_text(vi,"Enter / A or click to continue",WINDOW_PAUSE_VI_RESUME,x+65,y+141,18,chip_ink)
     } else {
-        locale_ui_text(vi,"Return to this window first",WINDOW_PAUSE_VI_AWAY,x+52,y+141,18,BAG_CREAM)
+        fill,chip_ink:=options_row_palette(true,contrast)
+        // Outline and the literal X signal that Resume is not actionable.
+        // Keep fill stable across focus so this critical prompt cannot flash.
+        art_round(b.x,b.y,b.width,b.height,0.24,fill)
+        art_round(b.x+2,b.y+2,b.width-4,b.height-4,0.24,chip_ink)
+        art_round(b.x+4,b.y+4,b.width-8,b.height-8,0.24,fill)
+        locale_ui_text(vi,"[X] Return to this window first","[X] "+WINDOW_PAUSE_VI_AWAY,x+50,y+141,18,chip_ink)
     }
 }
 

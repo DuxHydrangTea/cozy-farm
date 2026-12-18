@@ -85,7 +85,7 @@ focus_art_action_glyph :: proc(x,y:f32,index:int,ink:rl.Color) {
 }
 
 focus_art_buttons :: proc(r:rl.Rectangle,contrast:bool) {
-    using_pad:=pad_ready()
+    using_pad:=pad_hint_ready()
     names:=[4]cstring{"Shift+Tab","Tab","Enter / E","Esc"}
     held:=[4]bool{
         rl.IsKeyDown(.LEFT)||(shift_held()&&rl.IsKeyDown(.TAB)),

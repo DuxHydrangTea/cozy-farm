@@ -36,8 +36,12 @@ hud_consumes_click :: proc(g:^Game,p:rl.Vector2) -> bool {
     }
     return hud_intercepts(g,p)
 }
+world_pointer_ok :: proc(camera:rl.Camera2D,p:rl.Vector2,w,h:f32)->bool {
+    return p.x>=0 && p.y>=0 && p.x<w && p.y<h && draw_view(camera,w,h).valid
+}
+
 inspect_world_pointer :: proc(g:^Game,camera:rl.Camera2D,screen:rl.Vector2) -> (Target,rl.Vector2,bool) {
-    if g.panel!=.None || hud_intercepts(g,screen) {return {},{},false}
+    if g.panel!=.None || !world_pointer_ok(camera,screen,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight())) || hud_intercepts(g,screen) {return {},{},false}
     point:=rl.GetScreenToWorld2D(screen,camera)
     t:=target_at(g,point,true)
     if t.kind==.None {return t,point,false}

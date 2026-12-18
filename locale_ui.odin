@@ -10,10 +10,12 @@ locale_ui_text :: proc(vi:bool, english:cstring, vietnamese:string,x,y,size:i32,
 
 locale_preferences_status :: proc(s:^Session)->string {
     if s.game.demo_mode {return "Chơi thử: chỉ áp dụng lần này, không đọc hay ghi tùy chọn."}
-    if s.settings_saved {return "Đã lưu tùy chọn riêng, không đổi tiến độ nông trại."}
     switch s.settings_state {
     case .Busy: return "Một cửa sổ Cozy Farm khác đang ghi. Hãy lưu tùy chọn lại."
-    case .OK,.Missing: return "Có hiệu lực ngay. Chọn Lưu tùy chọn để giữ cho lần sau."
+    case .OK,.Missing:
+        if options_match_saved(s) {return "Tùy chọn khớp với bản đã lưu trên máy."}
+        if options_changed(s) {return "Đang dùng thay đổi mới; chưa lưu cho lần sau."}
+        return "Có hiệu lực ngay. Chọn Lưu tùy chọn để giữ cho lần sau."
     case .Invalid,.Protected,.Unsupported_Version,.IO_Error:
         return "Không thể sửa tùy chọn. Đã giữ nguyên tệp gốc."
     }
@@ -43,7 +45,14 @@ test_localized_ui :: proc(o:Options) {
     qa_press_key(&s,.ENTER)
     test_require(!s.game.vi_ui && !s.settings_saved,"switching back previews English without rewriting")
     load_session_options(&fresh,false)
-    test_require(fresh.game.vi_ui,"saved Vietnamese preference stays until explicitly changed")
+    stamp:=s.settings_token
+    prev:=s.game.inv
+    qa_press_key(&s,.END);qa_press_key(&s,.ENTER)
+    restored:=s.game.vi_ui && s.settings_token==stamp && options_match_saved(&s) && s.game.inv==prev
+    hit:=read_panel_close_rect(preferences_rect())
+    qa_click_screen(&s,{hit.x+hit.width*0.5,hit.y+hit.height*0.5})
+    test_require(fresh.game.vi_ui && restored && s.game.panel==.None,
+        "saved Vietnamese preference stays until explicitly changed; Undo refreshes after successful save and X returns to play")
     fmt.println("QA_TEST_PASS")
 }
 

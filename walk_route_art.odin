@@ -25,6 +25,34 @@ walk_route_art_measure :: proc(route:^Walk_Route) -> (f32,bool) {
     return total,true
 }
 
+Walk_Route_Metrics :: struct {
+    points:[96]rl.Vector2,
+    lengths:[96]f32,
+    count:int,
+    total:f32,
+}
+walk_route_prepare_art :: proc(route:^Walk_Route) {
+    route.art={}
+    if !route.found || route.count<=0 || route.count>len(route.points) {return}
+    for i in 0..<route.count {
+        if !walk_route_art_point_ok(route.points[i]) {return}
+        route.art.points[i]=route.points[i]
+        if i>0 {
+            route.art.lengths[i]=math.sqrt(distance_sq(route.points[i-1],route.points[i]))
+            route.art.total+=route.art.lengths[i]
+        }
+    }
+    route.art.count=route.count
+}
+walk_route_art_current :: proc(route:^Walk_Route)->bool {
+    if route==nil || !route.found || route.count<=0 || route.count>len(route.points) ||
+       route.art.count!=route.count || !(route.art.total>=0 && route.art.total<=2.0e5) {return false}
+    for i in 0..<route.count {
+        if route.points[i]!=route.art.points[i] || !(route.art.lengths[i]>=0 && route.art.lengths[i]<=2.0e3) {return false}
+    }
+    return true
+}
+
 walk_route_draw_flag :: proc(p:rl.Vector2,elapsed:f32,contrast:bool) {
     ink:=rl.Fade(art_deep,0.84)
     light:=art_cream
@@ -42,7 +70,7 @@ walk_route_draw_flag :: proc(p:rl.Vector2,elapsed:f32,contrast:bool) {
     rl.DrawTriangle({x+1,y-10.8},{x+1,y-5.2},{x+7.4,y-7.8},light)
 }
 
-walk_route_draw_dots :: proc(route:^Walk_Route,g:^Game,total:f32,link_start:bool) {
+walk_route_draw_dots :: proc(route:^Walk_Route,g:^Game,total:f32,link_start,cached:bool,connector:f32) {
     // Arc length stays continuous between edges, limiting noise on tight turns.
     spacing:=max(16,total/147)
     carry:=spacing*0.48
@@ -62,7 +90,8 @@ walk_route_draw_dots :: proc(route:^Walk_Route,g:^Game,total:f32,link_start:bool
         if i>0 {a=route.points[i-1]}
         b:=route.points[i]
         delta:=b-a
-        length:=math.sqrt(delta.x*delta.x+delta.y*delta.y)
+        length:=connector
+        if i>0 {length=route.art.lengths[i] if cached else math.sqrt(delta.x*delta.x+delta.y*delta.y)}
         if length<0.01 {continue}
         art_line(a.x,a.y,b.x,b.y,stripe_width,stroke)
         for carry<=length {
@@ -84,15 +113,22 @@ walk_route_draw_dots :: proc(route:^Walk_Route,g:^Game,total:f32,link_start:bool
 // drawing guides into captures. This procedure never mutates route or Game.
 walk_route_draw_world :: proc(route:^Walk_Route,g:^Game,elapsed:f32) {
     if g==nil {return}
-    total,ok:=walk_route_art_measure(route)
-    if !ok {return}
+    cached:=walk_route_art_current(route)
+    total:f32
+    if cached {total=route.art.total} else {
+        measured,ok:=walk_route_art_measure(route)
+        if !ok {return}
+        total=measured
+    }
+    connector:f32
     first:=route.points[0]
     link_start:=walk_route_art_point_ok(g.player) && walk_route_segment_clear(g.area,g.player,first)
     if link_start {
         d:=first-g.player
-        total+=math.sqrt(d.x*d.x+d.y*d.y)
+        connector=math.sqrt(d.x*d.x+d.y*d.y)
+        total+=connector
     }
-    if total>=4 {walk_route_draw_dots(route,g,total,link_start)}
+    if total>=4 {walk_route_draw_dots(route,g,total,link_start,cached,connector)}
     walk_route_draw_flag(route.points[route.count-1],elapsed,g.high_contrast)
 }
 

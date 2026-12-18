@@ -11,23 +11,26 @@ window_pause_layout_fits :: proc(w,h:i32) -> bool {
     if x<16 || y<16 || x+580>w-16 || y+208>h-16 {return false}
     center_x,center_y:=2*x+580,2*y+208
     if abs(center_x-w)>1 || abs(center_y-h)>1 {return false}
-    left,right:=x+34,x+546
-    button_y,button_h:=y+131,i32(47)
-    return right-left==512 && left>=x && right<=x+580 &&
-           button_y>=y && button_y+button_h<=y+208
+    button:=window_pause_resume_rect(window_pause_rect(w,h))
+    return button.width==512 && button.x>=f32(x) && button.x+button.width<=f32(x+580) &&
+           button.y>=f32(y) && button.y+button.height<=f32(y+208) &&
+           window_pause_pointer_accept(true,{button.x+5,button.y+5},w,h) &&
+           !window_pause_pointer_accept(false,{button.x+5,button.y+5},w,h) &&
+           !window_pause_pointer_accept(true,{f32(x+50),f32(y+40)},w,h) &&
+           !window_pause_pointer_accept(true,{button.x-1,button.y+5},w,h)
 }
 
 window_pause_layout_copy_fits :: proc() -> bool {
     title:="ĐÃ TẠM DỪNG"
     body:=WINDOW_PAUSE_VI_BODY
     resume:="Enter / A hoặc nhấp chuột để tiếp tục"
-    away:="Quay lại cửa sổ này trước"
+    away:="[X] "+WINDOW_PAUSE_VI_AWAY
     if !vi_supported(title) || !vi_supported(body) || !vi_supported(resume) || !vi_supported(away) {
         return false
     }
     // Body uses the full 512px content width; the inset action label has 476px.
     if vi_width(title,27)>512 || vi_width(body,16)>512 ||
-       vi_width(resume,18)>476 || vi_width(away,18)>476 {return false}
+       vi_width(resume,18)>465 || vi_width(away,18)>480 {return false}
     return 23+vi_line_height(27)<73 && 73+vi_line_height(16)<131 &&
            141+vi_line_height(18)<=131+47 && 131+47<208
 }

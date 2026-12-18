@@ -4,10 +4,10 @@ import "core:fmt"
 import "core:os"
 import "core:strings"
 
-Run_Mode :: enum {Play,Help,Version,Test,Demo_Test,Soak_Test,Conflict_Test,Migration_Test,Migration_Read,Exit_Test,Exit_Read,Exit_Conflict,Input_Replay,Controller_Test,Photo_Test,Save_Write,Save_Read,Save_Backup,Save_Export,Save_Safety_Test,Save_Safety_UI_Test,Save_Path_Guards_Test,Farm_Shot,Town_Shot,Night_Shot,Stress_Shot,Paced_Shot,Long_Paced_Shot,Panorama_Shot,Rain_Shot,Winter_Shot,Rare_Shot,Rare_Bag,Panel_Shot,Night_Panels,Daybook_Shot,Dusk_Shot,Dusk_Test,Dusk_Guard_Test,Bed_Save_Test,Bed_Save_Read,Pause_Test,Pause_Shot,Walkthrough_Test,Overnight_Panels,Overnight_Replay,Overnight_Lighting,Comfort_Panels,Contrast_Shot,Comfort_Replay,Settings_Test,Artisan_Panels,Artisan_Replay,MigrationV2_Test,MigrationV2_Read,Hotbar_Test,Hotbar_Shot,Profile_Shot,Profile_Path_Test,Profile_Close_Test,Profile_Pair_Test,Vi_Guide_Shot,Vi_Guide_Test,Studio_Shot,Studio_Test,Studio_Storage_Test,Festival_Shot,Festival_Test,Festival_Schedule_Test,Orders_Test,Orders_Shot,MigrationV3_Test,MigrationV3_Read,Walk_Route_Test,Walk_Route_Shot,Chest_Test,Chest_Shot,MigrationV4_Test,MigrationV4_Read,Focus_Assist_Test,Focus_Assist_Shot,Scenery_View_Test,Care_Test,Care_Shot,Localized_UI_Test,Localized_UI_Shot,Locale_Settings_Test,Practice_Test,Practice_Shot,Practice_Safety_Test,Controls_Test,Controls_Shot,Lease_Prepare,Lease_Hold,Lease_Busy,Lease_After,Replay_Matrix_Test,Window_Pause_Test,Window_Pause_Shot,Focus_Precision_Test,Focus_Precision_Shot,Controller_Matrix_Test,Profile_Picker_Test,Profile_Picker_Shot,Profile_Catalog_Test,Save_Review_Test,Save_Review_Shot,Save_Review_Projection_Test,Frame_Pacer_Test,Guide_Shortcuts_Test,Click_Matrix_Test,Market_Outlook_Test,Market_Outlook_Shot,Localized_Panels_Test,Localized_Panels_Shot,Idle_Pacer_Test,Locale_Start_Test,Locale_Start_Shot,Panel_Pin_Test,Panel_Pin_Shot,Panel_Pin_Pure,Chest_Review_Test,Chest_Review_Shot,Chest_Review_Pure,Studio_Sky_Test,Studio_Sky_Shot,Studio_Sky_Pure,Bag_Search_Test,Bag_Search_Shot,Bag_Search_Pure,Vi_Guide_Large_Test,Vi_Guide_Large_Shot,Vi_Guide_Large_Pure,Journal_Summary_Test,Journal_Summary_Shot,Journal_Summary_Pure,Read_Panel_Dismiss_Test,Read_Panel_Dismiss_Shot,Read_Panel_Dismiss_Pure,Render_Parity_Shot,Render_Parity_Pure}
+Run_Mode :: enum {Play,Help,Version,Test,Demo_Test,Soak_Test,Conflict_Test,Migration_Test,Migration_Read,Exit_Test,Exit_Read,Exit_Conflict,Input_Replay,Controller_Test,Photo_Test,Save_Write,Save_Read,Save_Backup,Save_Export,Save_Safety_Test,Save_Safety_UI_Test,Save_Path_Guards_Test,Farm_Shot,Town_Shot,Night_Shot,Stress_Shot,Paced_Shot,Long_Paced_Shot,Panorama_Shot,Rain_Shot,Winter_Shot,Rare_Shot,Rare_Bag,Panel_Shot,Night_Panels,Daybook_Shot,Dusk_Shot,Dusk_Test,Dusk_Guard_Test,Bed_Save_Test,Bed_Save_Read,Pause_Test,Pause_Shot,Walkthrough_Test,Overnight_Panels,Overnight_Replay,Overnight_Lighting,Comfort_Panels,Contrast_Shot,Comfort_Replay,Settings_Test,Artisan_Panels,Artisan_Replay,MigrationV2_Test,MigrationV2_Read,Hotbar_Test,Hotbar_Shot,Profile_Shot,Profile_Path_Test,Profile_Close_Test,Profile_Pair_Test,Vi_Guide_Shot,Vi_Guide_Test,Studio_Shot,Studio_Test,Studio_Storage_Test,Festival_Shot,Festival_Test,Festival_Schedule_Test,Orders_Test,Orders_Shot,MigrationV3_Test,MigrationV3_Read,Walk_Route_Test,Walk_Route_Shot,Chest_Test,Chest_Shot,MigrationV4_Test,MigrationV4_Read,Focus_Assist_Test,Focus_Assist_Shot,Scenery_View_Test,Care_Test,Care_Shot,Localized_UI_Test,Localized_UI_Shot,Locale_Settings_Test,Practice_Test,Practice_Shot,Practice_Safety_Test,Controls_Test,Controls_Shot,Lease_Prepare,Lease_Hold,Lease_Busy,Lease_After,Replay_Matrix_Test,Window_Pause_Test,Window_Pause_Shot,Focus_Precision_Test,Focus_Precision_Shot,Controller_Matrix_Test,Profile_Picker_Test,Profile_Picker_Shot,Profile_Catalog_Test,Save_Review_Test,Save_Review_Shot,Save_Review_Projection_Test,Frame_Pacer_Test,Guide_Shortcuts_Test,Click_Matrix_Test,Market_Outlook_Test,Market_Outlook_Shot,Localized_Panels_Test,Localized_Panels_Shot,Idle_Pacer_Test,Locale_Start_Test,Locale_Start_Shot,Panel_Pin_Test,Panel_Pin_Shot,Panel_Pin_Pure,Chest_Review_Test,Chest_Review_Shot,Chest_Review_Pure,Studio_Sky_Test,Studio_Sky_Shot,Studio_Sky_Pure,Bag_Search_Test,Bag_Search_Shot,Bag_Search_Pure,Vi_Guide_Large_Test,Vi_Guide_Large_Shot,Vi_Guide_Large_Pure,Journal_Summary_Test,Journal_Summary_Shot,Journal_Summary_Pure,Read_Panel_Dismiss_Test,Read_Panel_Dismiss_Shot,Read_Panel_Dismiss_Pure,Render_Parity_Shot,Render_Parity_Pure,Land_Plan_Pure,Land_Plan_Test,Land_Plan_Shot,Runtime_Input_Test}
 Options :: struct {mode:Run_Mode,w,h:i32,reduced_motion:bool,demo_mode:bool,qa_frames:int,no_gamepad:bool,bad_arg:string,profile_name:string,practice:bool,keep_unfocused:bool,choose_farm:bool}
 KEY_SLOTS :: [9]rl.KeyboardKey{.ONE,.TWO,.THREE,.FOUR,.FIVE,.SIX,.SEVEN,.EIGHT,.NINE}
-Session :: struct {game:Game, camera:rl.Camera2D, elapsed:f32, fade:f32, swapped:bool, backup_until:f32, backup_review:Backup_Review, fx:[24]Plot_Fx, fx_head:int, bag_focus:Item, reduced_motion:bool, diagnostics:bool,journey:Journey_Log,overview:bool,photo_requested:bool,pause_index:int,quit_requested:bool,vi_page:int,calendar_index:int,save_health:Save_Health_Summary,save_health_checked:bool,options_index:int,settings_token:Progress_Stamp,settings_state:Save_Status,settings_saved:bool,compost_index:int,pantry_index,pantry_batches:int,studio:Studio_State,order_armed:bool,walk_line:bool,walk_path:Walk_Route,walk_cooldown:f32,walk_pin:Quest_Waypoint,walk_area:Area,walk_origin,walk_goal:rl.Vector2,chest_filter:Storage_Filter,chest_index,chest_qty:int,chest_deposit:bool,focus_active:bool,focus_index:int,focus_last:Target,care_index:int,practice_enabled:bool,practice_index:int,control_index:int,window_pause:Window_Pause_State,save_review_open:bool,real_frame_dt,real_frame_average:f32,pacer_native,pacer_idle:bool,outlook_item:Item,chest_review:Chest_Review_State,bag_query:Bag_Search_Input,bag_search_index:int,vi_large:bool,vi_chunk:int,journal_yesterday:bool}
+Session :: struct {game:Game, camera:rl.Camera2D, elapsed:f32, fade:f32, swapped:bool, backup_until:f32, backup_review:Backup_Review, fx:[24]Plot_Fx, fx_head:int, bag_focus:Item, reduced_motion:bool, diagnostics:bool,journey:Journey_Log,overview:bool,photo_requested:bool,pause_index:int,quit_requested:bool,vi_page:int,calendar_index:int,save_health:Save_Health_Summary,save_health_checked:bool,options_index:int,settings_token:Progress_Stamp,settings_state:Save_Status,settings_saved:bool,compost_index:int,pantry_index,pantry_batches:int,studio:Studio_State,order_armed:bool,walk_line:bool,walk_path:Walk_Route,walk_cooldown:f32,walk_pin:Quest_Waypoint,walk_area:Area,walk_origin,walk_goal:rl.Vector2,chest_filter:Storage_Filter,chest_index,chest_qty:int,chest_deposit:bool,focus_active:bool,focus_index:int,focus_last:Target,care_index:int,practice_enabled:bool,practice_index:int,control_index:int,window_pause:Window_Pause_State,save_review_open:bool,real_frame_dt,real_frame_average:f32,pacer_native,pacer_idle:bool,outlook_item:Item,chest_review:Chest_Review_State,bag_query:Bag_Search_Input,bag_search_index:int,vi_large:bool,vi_chunk:int,journal_yesterday:bool,land_target:int,option_ui:Options_UI_State}
 
 main :: proc() {
     options:=get_options()
@@ -130,6 +130,9 @@ main :: proc() {
     case .Studio_Sky_Pure: test_studio_weather();test_studio_weather_trade_guard();test_studio_weather_transient();test_studio_weather_overlay();fmt.println("QA_TEST_PASS");return
     case .Bag_Search_Test: test_bag_search_ui(options); return
     case .Bag_Search_Shot: capture_bag_search(options); return
+    case .Land_Plan_Pure: test_land_plan();fmt.println("QA_TEST_PASS");return
+    case .Land_Plan_Test: test_land_plan_ui(options);return
+    case .Land_Plan_Shot: capture_land_plan(options);return
     case .Bag_Search_Pure: test_bag_search_text();test_bag_search_model();test_bag_search_help();test_bag_search_transient();test_bag_search_layout();fmt.println("QA_TEST_PASS");return
     case .Vi_Guide_Large_Test: test_vi_guide_large_ui(options); return
     case .Vi_Guide_Large_Shot: capture_vi_guide_large(options); return
@@ -142,6 +145,7 @@ main :: proc() {
     case .Read_Panel_Dismiss_Pure: test_read_panel_dismiss_pure(); return
     case .Render_Parity_Shot: capture_render_frame_parity(options); return
     case .Render_Parity_Pure: test_render_frame_parity_pure(); return
+    case .Runtime_Input_Test: test_runtime_input(options); return
     case .Rare_Bag: capture_rare_bag(options); return
     case .Farm_Shot,.Town_Shot,.Night_Shot,.Stress_Shot,.Paced_Shot,.Long_Paced_Shot,.Panorama_Shot,.Rain_Shot,.Winter_Shot,.Rare_Shot: run_capture(options); return
     case .Play:
@@ -216,6 +220,9 @@ get_options :: proc() -> Options {
         case "--test-panel-pins-pure": o.mode=.Panel_Pin_Pure
         case "--test-chest-review-pure": o.mode=.Chest_Review_Pure
         case "--test-studio-weather-pure": o.mode=.Studio_Sky_Pure
+        case "--test-land-plan-pure": o.mode=.Land_Plan_Pure
+        case "--test-land-plan": o.mode=.Land_Plan_Test
+        case "--qa-land-plan": o.mode=.Land_Plan_Shot
         case "--test-bag-search-pure": o.mode=.Bag_Search_Pure
         case "--test-vi-guide-large-pure": o.mode=.Vi_Guide_Large_Pure
         case "--test-journal-summary-pure": o.mode=.Journal_Summary_Pure
@@ -224,6 +231,7 @@ get_options :: proc() -> Options {
         case "--test-read-panel-dismiss-pure": o.mode=.Read_Panel_Dismiss_Pure
         case "--qa-render-parity": o.mode=.Render_Parity_Shot
         case "--test-render-parity-pure": o.mode=.Render_Parity_Pure
+        case "--test-runtime-input": o.mode=.Runtime_Input_Test
         case "--test-journal-summary": o.mode=.Journal_Summary_Test
         case "--qa-journal-summary": o.mode=.Journal_Summary_Shot
         case "--test-vi-guide-large": o.mode=.Vi_Guide_Large_Test
@@ -359,6 +367,7 @@ run_game :: proc(options:Options) -> Save_Status {
     pacer:=frame_pacer_open(options.qa_frames==0)
     defer frame_pacer_close(&pacer)
     frame:=0
+    drawn_w,drawn_h:=rl.GetScreenWidth(),rl.GetScreenHeight()
     for !rl.WindowShouldClose() && !s.quit_requested {
         if options.qa_frames>0 {
             if frame>=options.qa_frames {break}
@@ -379,8 +388,10 @@ run_game :: proc(options:Options) -> Save_Status {
             resume:=focused && s.window_pause.blocked && window_pause_accept()
             if !window_pause_guard(&s,true,focused,resume) {draw_frame(&s);frame_pacer_finish(&pacer);continue}
         }
-        dt:=1.0/60.0 if options.qa_frames>0 else real_dt
-        step(&s,dt)
+        dt:=1.0/60.0 if options.qa_frames>0 else min(real_dt,0.1)
+        w,h:=rl.GetScreenWidth(),rl.GetScreenHeight()
+        step(&s,dt,w!=drawn_w || h!=drawn_h)
+        drawn_w,drawn_h=w,h
         if !s.studio.active {s.camera=fit_camera(s.camera.target,s.game.player,dt,s.overview)}
         draw_frame(&s)
         frame_pacer_finish(&pacer)
@@ -419,11 +430,13 @@ manual_save :: proc(g:^Game) {
     else if result==.Busy {tell(g,save_busy_notice(.Manual))}
     else {tell(g,"Save failed.")}
 }
-step :: proc(s:^Session,dt:f32) {
+step :: proc(s:^Session,dt:f32,viewport_changed:=false) {
     g:=&s.game
     controller_begin()
     if s.studio.active {studio_step(s,dt);return}
     if read_panel_dismiss_handle(s) {return}
+    if g.panel==.Land_Plan {land_plan_update(s);return}
+    if land_plan_entry(s) {return}
     if g.panel==.Ledger_Summary {
         if ui_back() || rl.IsKeyPressed(.T) || rl.IsKeyPressed(.L) || pad_press(.RIGHT_TRIGGER_1) {journal_summary_close(s)}
         else {journal_summary_update(s)}
@@ -450,6 +463,11 @@ step :: proc(s:^Session,dt:f32) {
     }
     if g.panel==.Controls {
         if rl.IsKeyPressed(.F) || ui_back() {g.panel=.None} else {controls_update(s)}
+        return
+    }
+    if g.panel==.Options {
+        if rl.IsKeyPressed(.F4) || ui_back() {options_close(s)}
+        else {options_update(s)}
         return
     }
     if s.fade<=0 && g.panel==.None && !s.focus_active && (rl.IsKeyPressed(.F) || (pad_hold(.RIGHT_TRIGGER_1) && pad_press(.RIGHT_FACE_RIGHT))) {g.panel=.Controls;return}
@@ -480,8 +498,10 @@ step :: proc(s:^Session,dt:f32) {
     }
     if panel_pin_handle(s) {return}
     if rl.IsKeyPressed(.F2) {s.photo_requested=true}
-    if rl.IsKeyPressed(.F11) {rl.ToggleBorderlessWindowed()}
-    if rl.IsKeyPressed(.Z) || pad_press(.RIGHT_THUMB) {s.overview=!s.overview}
+    fullscreen:=rl.IsKeyPressed(.F11)
+    zoom_toggle:=rl.IsKeyPressed(.Z) || pad_press(.RIGHT_THUMB)
+    if fullscreen {rl.ToggleBorderlessWindowed()}
+    if zoom_toggle {s.overview=!s.overview}
     if rl.IsKeyPressed(.F3) {s.diagnostics=!s.diagnostics}
     if rl.IsKeyPressed(.F7) {
         s.reduced_motion=!s.reduced_motion
@@ -491,7 +511,7 @@ step :: proc(s:^Session,dt:f32) {
     if rl.IsKeyPressed(.F6) {manual_snapshot(g)}
     if rl.IsKeyPressed(.F8) {backup_action(s);s.walk_path={};s.walk_pin=.None}
     if rl.IsKeyPressed(.F9) {backup_disarm(s);reload_progress(g);s.camera=fit_camera(g.player,g.player,1,s.overview);s.walk_path={};s.walk_pin=.None}
-    if rl.IsKeyPressed(.F4) {g.panel=.None if g.panel==.Options else .Options;return}
+    if rl.IsKeyPressed(.F4) {options_open(s,g.panel==.Pause);return}
     if rl.IsKeyPressed(.K) {if g.panel==.Compost {g.panel=.None} else if near_compost(g) {g.panel=.Compost} else {tell(g,"Compost is available beside the farm workshop.")};return}
     if (rl.IsKeyPressed(.G) || (g.panel==.None && pad_hold(.LEFT_TRIGGER_1) && pad_press(.RIGHT_FACE_UP))) && (g.panel==.None || g.panel==.Orders) {g.panel=.None if g.panel==.Orders else .Orders;s.order_armed=false;return}
     if rl.IsKeyPressed(.U) || (g.panel==.None && pad_hold(.LEFT_TRIGGER_1) && pad_press(.RIGHT_TRIGGER_1)) {if g.panel==.Festival {g.panel=.None} else if g.panel==.None {g.panel=.Festival};return}
@@ -528,7 +548,6 @@ step :: proc(s:^Session,dt:f32) {
         else if g.panel==.Pause {pause_update(s)}
         else if g.panel==.Calendar {calendar_update(s)}
         else if g.panel==.Save_Health {}
-        else if g.panel==.Options {options_update(s)}
         else if g.panel==.Pantry {pantry_panel_update(s)}
         else if g.panel==.Farm_Profile {}
         else if g.panel==.Festival {}
@@ -560,7 +579,7 @@ step :: proc(s:^Session,dt:f32) {
     world_step(g,dt)
     route_refresh(s,dt)
     update_hotbar(g)
-    if try_interaction(s) {s.fade=0.48;s.swapped=false}
+    if try_interaction(s,viewport_changed || fullscreen || zoom_toggle) {s.fade=0.48;s.swapped=false}
 }
 update_hotbar :: proc(g:^Game) {
     for k,i in KEY_SLOTS {if rl.IsKeyPressed(k) {g.slot=i;g.tool_pin=.None}}
@@ -568,10 +587,11 @@ update_hotbar :: proc(g:^Game) {
     if wheel>0 || pad_press(.LEFT_TRIGGER_1) {g.slot=(g.slot+8)%9;g.tool_pin=.None}
     else if wheel<0 || pad_press(.RIGHT_TRIGGER_1) {g.slot=(g.slot+1)%9;g.tool_pin=.None}
 }
-try_interaction :: proc(s:^Session) -> bool {
+try_interaction :: proc(s:^Session,geometry_changed:=false) -> bool {
     g:=&s.game
     if rl.IsKeyPressed(.E) || pad_press(.RIGHT_FACE_DOWN) {return apply_target(s,target_at(g,g.player))}
-    if !rl.IsMouseButtonPressed(.LEFT) {return false}
+    // Absolute clicks refer to the last displayed geometry. Never apply them to a new view.
+    if !rl.IsMouseButtonPressed(.LEFT) || geometry_changed {return false}
     screen:=rl.GetMousePosition()
     if hud_consumes_click(g,screen) {return false}
     t,_,reachable:=inspect_world_pointer(g,s.camera,screen)
@@ -646,6 +666,8 @@ draw_frame :: proc(s:^Session,legacy_render:bool=false) {
     case .Practice: practice_draw(s)
     case .Controls: controls_draw(s)
     case .Market_Outlook: market_outlook_draw(s)
+    case .Tools: shop_draw(g);land_plan_draw_entry(g)
+    case .Land_Plan: land_plan_draw(s)
     case .NPC,.Map: npc_panel_draw(g)
     case: shop_draw(g)
     }

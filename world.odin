@@ -31,7 +31,9 @@ consider :: proc(t:Target,d:f32,p,center:rl.Vector2,r:f32,kind:Target_Kind,index
     return t,d
 }
 interaction_hint :: proc(g:^Game) -> cstring {
-    t:=target_at(g,g.player)
+    return interaction_hint_for(g,target_at(g,g.player))
+}
+interaction_hint_for :: proc(g:^Game,t:Target) -> cstring {
     switch t.kind {
     case .None: return nil
     case .Gate: if g.area==.Farm {return "E  Visit Shop Town"}; return "E  Return to the farm"

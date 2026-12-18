@@ -51,10 +51,23 @@ test_pause_replay :: proc(o:Options) {
     qa_press_key(&s,.DOWN)
     qa_press_key(&s,.ENTER)
     test_require(s.reduced_motion && s.game.panel==.Pause,"Pause toggles reduced motion without resuming simulation")
-    qa_press_key(&s,.DOWN)
+    mock_button(&s,.LEFT_FACE_DOWN)
+    mock_button(&s,.LEFT_FACE_DOWN)
+    prefs_index:=int(Pause_Choice.Preferences)
+    mock_button(&s,.RIGHT_FACE_DOWN)
+    opened:=s.game.panel==.Options && s.options_index==0 && s.pause_index==prefs_index
+    mock_button(&s,.RIGHT_FACE_RIGHT)
+    pad_back:=s.game.panel==.Pause && s.pause_index==prefs_index
+    r:=pause_choice_rect(pause_rect(),prefs_index)
+    qa_click_screen(&s,{r.x+r.width*0.5,r.y+r.height*0.5})
+    click_open:=s.game.panel==.Options && s.options_index==0
+    x:=read_panel_close_rect(preferences_rect())
+    qa_click_screen(&s,{x.x+x.width*0.5,x.y+x.height*0.5})
+    click_back:=s.game.panel==.Pause && s.pause_index==prefs_index && !s.settings_saved
     qa_press_key(&s,.DOWN)
     qa_press_key(&s,.ENTER)
-    test_require(s.quit_requested,"Pause Quit uses the main loop's normal exit request")
+    test_require(opened && pad_back && click_open && click_back && s.quit_requested,
+        "Pause Quit uses the main loop's normal exit request; Options opens by mouse/pad and Back restores Pause focus")
     fmt.println("QA_TEST_PASS")
 }
 
