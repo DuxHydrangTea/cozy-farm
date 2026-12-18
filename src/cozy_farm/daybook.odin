@@ -7,7 +7,7 @@ Journal_Source :: enum {Farm,Trade,Quest,Travel}
 Journal_Kind :: enum {Item,Coins,Level,Sleep,Gate,Season,Quest_Accepted,Quest_Delivered,Quest_Expired,Courier_Delivered,Animal_Arrived,Animal_Rehomed}
 Journal_Filter :: enum {All,Farm,Trade,Quest,Travel}
 Journal_Event :: struct {kind:Journal_Kind,source:Journal_Source,item:Item,delta,day,minute,neighbor:int,beast:Beast}
-Journey_Log :: struct {rows:[36]Journal_Event,head,count,offset:int,filter:Journal_Filter,truncated:bool}
+Journey_Log :: struct {rows:[36]Journal_Event,head,count,offset:int,filter:Journal_Filter,neighbor_scope:Journal_Neighbor,truncated:bool}
 Journal_Probe :: struct {stock:[Item]int,coins,level,day:int,area:Area,quests:Quest_State}
 log_probe :: proc(g:^Game)->Journal_Probe {return {stock=g.inv,coins=g.coins,level=g.level,day=g.day,area=g.area,quests=g.quests}}
 log_minute :: proc(g:^Game)->int {
@@ -82,7 +82,7 @@ log_visible :: proc(log:^Journey_Log)->([36]Journal_Event,int) {
         evt:=log.rows[(log.head+len(log.rows)-1-i)%len(log.rows)]
         if log.filter==.Farm && evt.source!=.Farm && evt.source!=.Travel {continue}
         if log.filter==.Trade && evt.source!=.Trade {continue}
-        if log.filter==.Quest && evt.source!=.Quest {continue}
+        if log.filter==.Quest && (evt.source!=.Quest || !journal_neighbor_matches(log.neighbor_scope,evt)) {continue}
         if log.filter==.Travel && (evt.source!=.Travel || evt.kind!=.Gate) {continue}
         result[n]=evt;n+=1
     }
@@ -190,10 +190,12 @@ journey_update :: proc(s:^Session) {
             return
         }
     }
-    if rl.IsKeyPressed(.TAB) || pad_press(.LEFT_TRIGGER_1) {journey_cycle_filter(log)}
+    if rl.IsKeyPressed(.TAB) || pad_press(.LEFT_TRIGGER_1) {journey_cycle_filter(log);return}
+    if journal_neighbor_rotate(log,rl.IsKeyPressed(.R) || pad_press(.LEFT_THUMB)) {return}
     if frame_mouse_pressed(.LEFT) {
         r:=log_panel_rect();p:=rl.GetMousePosition()
         if rl.CheckCollisionPointRec(p,log_x(r)) {s.game.panel=.None;return}
+        if journal_neighbor_rotate(log,rl.CheckCollisionPointRec(p,journal_neighbor_rect(r))) {return}
         for filter in Journal_Filter {
             if rl.CheckCollisionPointRec(p,log_tab(r,int(filter))) {journey_select_filter(log,filter);break}
         }
@@ -210,7 +212,14 @@ draw_journey :: proc(s:^Session) {
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{22,30,23,155})
     rl.DrawRectangleRounded(r,0.08,12,BAG_CREAM)
     vi:=s.game.vi_ui
-    locale_ui_text(vi,"FARM DAYBOOK","NHẬT KÝ NÔNG TRẠI",x+24,y+20,26,BAG_INK)
+    if log.filter==.Quest {
+        heading_vi:="NHẬT KÝ NÔNG TRẠI"
+        locale_ui_text(vi,"FARM DAYBOOK",heading_vi,x+24,y+23,map_vi_size(heading_vi,215,22) if vi else 24,BAG_INK)
+        en,vn:=journal_neighbor_label(log.neighbor_scope,pad_hint_ready())
+        map_button(&s.game,journal_neighbor_rect(r),en,vn)
+    } else {
+        locale_ui_text(vi,"FARM DAYBOOK","NHẬT KÝ NÔNG TRẠI",x+24,y+20,26,BAG_INK)
+    }
     summary:=journal_summary_chip(r)
     rl.DrawRectangleRounded(summary,0.27,7,BAG_DEEP)
     pad:=pad_hint_ready()
@@ -276,6 +285,7 @@ test_journey_log :: proc() {
     a,n=log_visible(&s.journey)
     test_require(n==36 && a[0].delta==50 && a[35].delta==15,"daybook ring holds recent entries in exact reverse order")
     test_journey_travel_filter()
+    test_journal_neighbors()
     test_journey_pagination()
     test_journal_quest_transitions()
 }
