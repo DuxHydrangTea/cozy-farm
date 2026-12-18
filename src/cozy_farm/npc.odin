@@ -8,7 +8,7 @@ import rl "vendor:raylib"
 
 Quest_Waypoint :: enum u8 {
     None, Field, Bed, Pens, Kitchen, Hive, Farm_Gate, Town_Gate,
-    Seeds, Animals, Tools, Market, Recipes, Mira, Theo, Plaza,
+    Seeds, Animals, Tools, Market, Recipes, Mira, Theo, Plaza, Corner_Fountain, Corner_Flowers,
 }
 
 Quest_Guide :: struct {
@@ -39,6 +39,8 @@ quest_waypoint_label :: proc(pin: Quest_Waypoint) -> cstring {
     case .Mira: return "Mira"
     case .Theo: return "Theo"
     case .Plaza: return "Fountain Plaza"
+    case .Corner_Fountain: return TOWN_CORNERS[.Fountain].title
+    case .Corner_Flowers: return TOWN_CORNERS[.Flowers].title
     case: return "No pin"
     }
 }
@@ -92,13 +94,15 @@ quest_landmark :: proc(g: ^Game, pin: Quest_Waypoint) -> (Area, rl.Vector2) {
     case .Mira: return .Town, npc_position(g,0)
     case .Theo: return .Town, npc_position(g,1)
     case .Plaza: return .Town,FESTIVAL_PLAZA_POINT
+    case .Corner_Fountain: return .Town,TOWN_CORNERS[.Fountain].at
+    case .Corner_Flowers: return .Town,TOWN_CORNERS[.Flowers].at
     case: return g.area, g.player
     }
 }
 
 quest_waypoint_target :: proc(g: ^Game) -> (rl.Vector2, cstring, bool) {
     pin := g.guide.pin
-    if pin <= .None || pin > .Plaza do return {}, nil, false
+    if pin <= .None || pin > .Corner_Flowers do return {}, nil, false
     area, point := quest_landmark(g,pin)
     if area == g.area {
         label:cstring="Farmhouse chest" if pin==.Bed && quest_roadmap_chest_pinned(g) else quest_waypoint_label(pin)
@@ -958,8 +962,9 @@ quest_map_views :: proc(r: rl.Rectangle) -> [2]rl.Rectangle {
 
 quest_map_pick :: proc(g: ^Game, views: [2]rl.Rectangle, mouse: rl.Vector2) -> Quest_Waypoint {
     nearest, best := Quest_Waypoint.None, f32(17*17)
-    for i in 1..=int(Quest_Waypoint.Plaza) {
+    for i in 1..=int(Quest_Waypoint.Corner_Flowers) {
         mark := Quest_Waypoint(i)
+        if mark>.Plaza && mark!=g.guide.pin {continue}
         area,p := quest_landmark(g,mark)
         view := views[int(area)]
         if !rl.CheckCollisionPointRec(mouse,view) do continue

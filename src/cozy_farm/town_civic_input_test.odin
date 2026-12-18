@@ -53,5 +53,6 @@ test_town_civic_input :: proc(o:Options) {
         "native Enter at the bench stops on the opening frame, not after it")
     rl.PlayAutomationEvent({type=QA_KEY_UP,params={i32(rl.KeyboardKey.ENTER),0,0,0}})
     qa_tick(&rest,0.017)
+    test_town_corner_pin_native()
     fmt.println("QA_TEST_PASS")
 }

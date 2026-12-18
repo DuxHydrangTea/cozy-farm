@@ -44,6 +44,8 @@ map_waypoint_vi :: proc(pin:Quest_Waypoint)->string {
     case .Mira: return "Mira"
     case .Theo: return "Theo"
     case .Plaza: return "Quảng trường"
+    case .Corner_Fountain: return TOWN_CORNERS[.Fountain].title_vi
+    case .Corner_Flowers: return TOWN_CORNERS[.Flowers].title_vi
     }
     return ""
 }
