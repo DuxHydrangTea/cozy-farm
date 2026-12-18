@@ -57,6 +57,7 @@ order_step_selection :: proc(s:^Session,delta:int) {
     next:=(pick+count+clamp(delta,-1,1))%count
     s.order_breakfast=next==1
     s.order_specialty=next==2
+    s.order_pay_mix=false
     s.order_armed=false
 }
 

@@ -64,11 +64,11 @@ order_delivery_status :: proc(g:^Game) -> Order_Status {
     return .Too_Far if status==.Ready && !order_at_market(g) else status
 }
 
-order_turn_in :: proc(g:^Game) -> bool {
+order_turn_in :: proc(g:^Game,mix:=false) -> bool {
     o:=order_offer(g)
-    if o.status!=.Ready || !order_at_market(g) || !spend(g,o.item,o.amount) { return false }
-    g.coins+=o.reward
-    g.order_claim_day=g.day
+    pay:=courier_payment(g,o.reward,o.status,mix)
+    if !courier_payment_ready(pay) || !order_at_market(g) || !spend(g,o.item,o.amount) {return false}
+    courier_pay(g,pay)
     tell(g,"Daily request delivered.")
     return true
 }
@@ -155,5 +155,6 @@ test_orders :: proc() {
     test_courier_planning()
     test_breakfast_parcel()
     test_specialty_parcel()
+    test_courier_mixed_payout()
 }
 
