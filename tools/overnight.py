@@ -17,6 +17,8 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 from qa_guard import BUSY_EXIT, Busy, ScopeError, atomic_json, check_child_scope, lease, process_identity, tracked_child, child_records, repository, utc_now
 
+from qa_json import load_json_object
+
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "qa-results"
 STAMP = re.compile(r"[0-9]{8}T[0-9]{12}Z")
@@ -48,9 +50,10 @@ def must(test: bool, message: str) -> None:
 
 
 def load(path: Path) -> dict:
-    value = json.loads(path.read_text(encoding="utf-8"))
-    must(isinstance(value, dict), f"Expected a JSON object at {path.name}")
-    return value
+    try:
+        return load_json_object(path)
+    except ValueError as exc:
+        raise WorkflowError(str(exc)) from exc
 
 
 def confined(path: Path, root: Path) -> Path:

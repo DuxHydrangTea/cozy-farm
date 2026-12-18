@@ -32,10 +32,11 @@ route_toggle :: proc(s:^Session) {
     s.walk_pin=.None
     route_refresh(s,0)
     g:=&s.game
-    if !s.walk_line {tell(g,"Walking line off.")}
-    else if g.guide.pin==.None {tell(g,"Walking line on. Pin a place in the Map to see it.")}
-    else if !s.walk_path.found {tell(g,"No walking line found here. Your map pin remains.")}
-    else {tell(g,"Walking line on. Follow the dots at your own pace.")}
+    notice:=Map_Travel_Notice.Line_On
+    if !s.walk_line {notice=.Line_Off}
+    else if g.guide.pin==.None {notice=.Need_Pin}
+    else if !s.walk_path.found {notice=.No_Path}
+    tell(g,map_travel_notice(notice,g.vi_ui,pad_ready()))
 }
 
 test_walk_route_ui :: proc(o:Options) {

@@ -37,18 +37,34 @@ calendar_update :: proc(s:^Session) {
         }
     }
 }
-calendar_draw_row :: proc(r:rl.Rectangle,row:Planting_Calendar_Row,selected:bool) {
+calendar_status_vi :: proc(status:Planting_Status)->string {
+    switch status {
+    case .Locked: return "Chưa đủ cấp"
+    case .Out_Of_Season: return "Trái mùa"
+    case .No_Seed: return "Thiếu hạt"
+    case .No_Plot: return "Hết ô trống"
+    case .Recovery_Seed: return "Có hạt cứu trợ"
+    case .Plant_Now: return "Có thể gieo"
+    }
+    return ""
+}
+calendar_season_vi :: proc(idx:int)->string {
+    return "Quanh năm" if idx<0 else LOCALE_FARM_SEASONS[clamp(idx,0,3)]
+}
+calendar_draw_row :: proc(r:rl.Rectangle,row:Planting_Calendar_Row,selected,vi:bool) {
     ink:=BAG_CREAM if selected else BAG_INK
     fill:=BAG_DEEP if selected else BAG_SOFT
     rl.DrawRectangleRounded(r,0.20,6,fill)
     x,y:=i32(r.x),i32(r.y)
-    rl.DrawText(item_name(row.seed),x+11,y+8,16,ink)
-    rl.DrawText(season_name(row.season_required),x+209,y+8,15,ink)
-    rl.DrawText(fmt.ctprintf("%d",row.seed_stock),x+339,y+8,15,ink)
-    rl.DrawText(fmt.ctprintf("Lv %d",row.unlock_level),x+409,y+8,15,ink)
-    rl.DrawText(calendar_status_text(row.status),x+493,y+8,16,ink)
+    locale_ui_text(vi,item_name(row.seed),chest_vi_item(row.seed),x+11,y+6,15,ink)
+    locale_ui_text(vi,season_name(row.season_required),calendar_season_vi(row.season_required),x+229,y+6,15,ink)
+    rl.DrawText(fmt.ctprintf("%d",row.seed_stock),x+353,y+8,15,ink)
+    rl.DrawText(fmt.ctprintf("%d",row.chest_seed_stock),x+415,y+8,15,ink)
+    rl.DrawText(fmt.ctprintf("%d",row.unlock_level),x+487,y+8,15,ink)
+    locale_ui_text(vi,calendar_status_text(row.status),calendar_status_vi(row.status),x+545,y+6,15,ink)
     if row.days_until_season>0 {
-        rl.DrawText(fmt.ctprintf("Season in %dd",row.days_until_season),x+663,y+8,15,ink)
+        locale_ui_text(vi,fmt.ctprintf("In %dd",row.days_until_season),
+            fmt.tprintf("Còn %d ngày",row.days_until_season),x+697,y+6,13,ink)
     }
 }
 calendar_detail :: proc(row:Planting_Calendar_Row)->cstring {
@@ -60,6 +76,30 @@ calendar_detail :: proc(row:Planting_Calendar_Row)->cstring {
     }
     return fmt.ctprintf("Sow day %d  /  Harvest day %d +%ds  /  Fertilized day %d +%ds",row.sow_day,row.harvest_day,row.harvest_clock_seconds,row.fertilized_harvest_day,row.fertilized_harvest_clock_seconds)
 }
+calendar_detail_vi :: proc(row:Planting_Calendar_Row)->string {
+    if row.harvest_day<0 {return "Chưa có ngày gieo; dự báo thu hoạch sẽ hiện khi có thể gieo."}
+    if row.fertilized_harvest_day<0 {
+        return fmt.tprintf("Gieo ngày %d  |  Thu ngày %d, sau bình minh %d giây",row.sow_day,row.harvest_day,row.harvest_clock_seconds)
+    }
+    return fmt.tprintf("Gieo ngày %d  |  Thu ngày %d +%ds  |  Bón phân: ngày %d +%ds",
+        row.sow_day,row.harvest_day,row.harvest_clock_seconds,row.fertilized_harvest_day,row.fertilized_harvest_clock_seconds)
+}
+calendar_plan_line :: proc(row:Planting_Calendar_Row,vi:bool)->string {
+    last:="Year-round sowing" if row.season_last_plant_day<0 else fmt.tprintf("Last sowing day: %d",row.season_last_plant_day)
+    prefix:=fmt.tprintf("Plantable now: %d  |  %s",row.plantable_now,last)
+    if vi {
+        last="Gieo quanh năm" if row.season_last_plant_day<0 else fmt.tprintf("Gieo muộn nhất: ngày %d",row.season_last_plant_day)
+        prefix=fmt.tprintf("Gieo ngay: %d ô  |  %s",row.plantable_now,last)
+    }
+    if row.status==.Recovery_Seed {
+        return fmt.tprintf("%s  |  Có 1 hạt cứu trợ",prefix) if vi else fmt.tprintf("%s  |  One recovery seed",prefix)
+    }
+    if row.fertilizer_saved_seconds>=0 {
+        return fmt.tprintf("%s  |  Bón phân nhanh hơn %d giây",prefix,row.fertilizer_saved_seconds) if vi else
+            fmt.tprintf("%s  |  Fertilizer saves %ds of daylight",prefix,row.fertilizer_saved_seconds)
+    }
+    return prefix
+}
 calendar_draw :: proc(s:^Session) {
     cal:=planting_calendar(&s.game)
     r:=calendar_window()
@@ -69,22 +109,23 @@ calendar_draw :: proc(s:^Session) {
     if s.game.vi_ui {vi_draw(locale_farm_calendar_title(),x+24,y+18,26,BAG_INK)} else {rl.DrawText("PLANTING CALENDAR",x+24,y+20,30,BAG_INK)}
     panel_pin_draw(s,r)
     if s.game.vi_ui {vi_draw(locale_farm_season_line(&s.game),x+24,y+61,17,BAG_INK)} else {rl.DrawText(fmt.ctprintf("%s day %d  /  Next season in %dd  /  %d free plots",season_name(cal.season_index),cal.season_day,cal.days_to_next_season,cal.empty_plots),x+24,y+64,17,BAG_INK)}
-    rl.DrawText("Seed",x+33,y+99,15,BAG_INK)
-    rl.DrawText("Season",x+231,y+99,15,BAG_INK)
-    rl.DrawText("Bag",x+361,y+99,15,BAG_INK)
-    rl.DrawText("Gate",x+431,y+99,15,BAG_INK)
-    rl.DrawText("What to do",x+515,y+99,15,BAG_INK)
+    vi:=s.game.vi_ui
+    locale_ui_text(vi,"Seed","Hạt giống",x+33,y+96,14,BAG_INK)
+    locale_ui_text(vi,"Season","Mùa",x+251,y+96,14,BAG_INK)
+    locale_ui_text(vi,"Bag","Túi",x+375,y+96,14,BAG_INK)
+    locale_ui_text(vi,"Chest","Rương",x+437,y+96,14,BAG_INK)
+    locale_ui_text(vi,"Level","Cấp",x+509,y+96,14,BAG_INK)
+    locale_ui_text(vi,"Status","Trạng thái",x+567,y+96,14,BAG_INK)
     for i in 1..=int(Crop.Moon_Plum) {
-        calendar_draw_row(calendar_row_bounds(r,i-1),cal.rows[Crop(i)],i-1==s.calendar_index)
+        calendar_draw_row(calendar_row_bounds(r,i-1),cal.rows[Crop(i)],i-1==s.calendar_index,vi)
     }
     pick:=cal.rows[Crop(clamp(s.calendar_index+1,1,int(Crop.Moon_Plum)))]
-    rl.DrawText(calendar_detail(pick),x+24,y+391,16,BAG_INK)
-    if cal.seed_recovery_available {
-        rl.DrawText("Starter recovery is available at an empty plot.",x+24,y+416,15,BAG_INK)
-    } else {
-        rl.DrawText("Forecast uses daylight seconds; no growth overnight.",x+24,y+416,15,BAG_INK)
-    }
-    rl.DrawText("Up/Down or D-pad: choose crop  /  C or Esc/B: close",x+24,y+449,15,BAG_INK)
+    locale_ui_text(vi,calendar_detail(pick),calendar_detail_vi(pick),x+24,y+388,15,BAG_INK)
+    plan:=calendar_plan_line(pick,vi)
+    locale_ui_text(vi,fmt.ctprintf("%s",plan),plan,x+24,y+414,15,BAG_DEEP)
+    locale_ui_text(vi,"Up/Down or click: crop  |  Bag seeds only  |  C or Esc/B: close",
+        "Lên/xuống hoặc bấm: chọn cây  |  Chỉ gieo bằng hạt trong túi  |  C hoặc Esc/B: đóng",
+        x+24,y+448,14,BAG_INK)
 }
 save_health_label :: proc(status:Save_Health_Status)->cstring {
     switch status {
@@ -256,9 +297,30 @@ capture_overnight_panels :: proc(o:Options) {
     s:=Session{game=g,camera=fit_camera(g.player,g.player,1),elapsed=3}
     s.game.panel=.Calendar
     s.calendar_index=int(Crop.Melon)-1
+    s.game.stash[.Melon_Seed]=12; s.game.inv[.Fertilizer]=1
     qa_render_panel(&s,"qa-calendar.png")
+    s.game.vi_ui=true
+    qa_render_panel(&s,"qa-calendar-planning-vi.png")
+    s.game.day=28; s.calendar_index=int(Crop.Berry)-1; s.game.inv[.Berry_Seed]=0; s.game.stash[.Berry_Seed]=4
+    qa_render_panel(&s,"qa-calendar-spring-vi.png")
     show_save_health(&s)
     qa_render_panel(&s,"qa-save-health.png")
+    capture_farm_batch_hint()
+}
+capture_farm_batch_hint :: proc() {
+    g:=new_game()
+    g.demo_mode=true; g.level=1; g.player=plot_pos(1); g.clock=30
+    g.inv[.Wheat]=INV_LIMIT-1; g.inv[.Berry]=INV_LIMIT
+    g.plots[0]={crop=.Berry,growth=1}; g.plots[1]={crop=.Wheat,growth=1}
+    g.plots[2]={crop=.Wheat,growth=1}; g.plots[10]={crop=.Berry,growth=1}
+    g.animals[0]={kind=.Chicken,progress=0.9999}
+    s:=Session{game=g,camera=fit_camera(g.player,g.player,1)}
+    rl.PlayAutomationEvent({type=QA_MOUSE_POS,params={0,0,0,0}})
+    rl.PlayAutomationEvent({type=QA_KEY_DOWN,params={i32(rl.KeyboardKey.LEFT_SHIFT),0,0,0}})
+    qa_render_panel(&s,"qa-farm-batch-space.png")
+    qa_press_key(&s,.E)
+    test_require(s.game.plots==g.plots && s.game.inv==g.inv,"Shift+E with a full crop stack leaves the whole batch on the farm")
+    rl.PlayAutomationEvent({type=QA_KEY_UP,params={i32(rl.KeyboardKey.LEFT_SHIFT),0,0,0}})
 }
 test_overnight_panels :: proc(o:Options) {
     init_screen(o,true)
@@ -271,6 +333,12 @@ test_overnight_panels :: proc(o:Options) {
     before:=s.game.clock
     qa_press_key(&s,.DOWN)
     test_require(s.calendar_index==1 && s.game.clock==before,"calendar selects rows without advancing farm time")
+    g0:=s.game
+    r:=calendar_row_bounds(calendar_window(),int(Crop.Melon)-1)
+    qa_click_screen(&s,{r.x+52,r.y+12})
+    test_require(s.calendar_index==int(Crop.Melon)-1 && s.game.inv==g0.inv && s.game.stash==g0.stash && s.game.clock==g0.clock,
+        "calendar selection works by mouse without moving stock or advancing the clock")
+    test_calendar_locale_layout()
     qa_press_key(&s,.F12)
     test_require(s.game.panel==.Save_Health && !s.save_health_checked,"F12 in demo shows status without inspecting files")
     qa_press_key(&s,.ESCAPE)
@@ -278,6 +346,25 @@ test_overnight_panels :: proc(o:Options) {
     fmt.println("QA_TEST_PASS")
 }
 
+test_calendar_locale_layout :: proc() {
+    sample:=new_game()
+    sample.level=4; sample.day=35000; sample.clock=477; sample.inv[.Fertilizer]=3
+    for crop in Crop {if crop!=.None { sample.inv[crop_seed(crop)]=INV_LIMIT }}
+    cal:=planting_calendar(&sample)
+    for status in Planting_Status {
+        test_require(locale_farm_glyphs_fit(calendar_status_vi(status),15,146),"Vietnamese calendar status fits narrow column")
+    }
+    for crop in Crop {
+        if crop==.None {continue}
+        row:=cal.rows[crop]
+        test_require(locale_farm_glyphs_fit(chest_vi_item(row.seed),15,212) &&
+            locale_farm_glyphs_fit(calendar_season_vi(row.season_required),15,114) &&
+            locale_farm_glyphs_fit(calendar_status_vi(row.status),15,146) &&
+            locale_farm_glyphs_fit(calendar_detail_vi(row),15,808) &&
+            locale_farm_glyphs_fit(calendar_plan_line(row,true),15,808),
+            "localized calendar columns, late-date forecast and plan fit without clipping")
+    }
+}
 capture_overnight_lighting :: proc(o:Options) {
     init_screen(o,true)
     defer rl.CloseWindow()

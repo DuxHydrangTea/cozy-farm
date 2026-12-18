@@ -97,6 +97,47 @@ test_growth_round_two :: proc() {
     test_require(ledger.plots_empty==10 && ledger.plots_growing==1 && ledger.plots_ready==1 &&
         ledger.animals_hungry==3 && ledger.animals_working==0 && ledger.animals_ready==0, "growth ledger reflects real active states")
     test_growth_frame_rations()
+    test_growth_batch_diagnostics()
+    test_farm_ledger_paid_residue()
+}
+
+test_growth_batch_diagnostics :: proc() {
+    g:=Game{day=1,level=1,coins=50}
+    g.inv[.Wheat_Seed]=1
+    test_require(strings.contains(string(farm_batch_preview(&g,1,.Wheat_Seed)),"short 3"),
+        "batch planting preview reports missing seeds, not only the total")
+    g.plots[1]={crop=.Wheat,growth=0.5};g.plots[0]={crop=.Berry,growth=0.6}
+    test_require(strings.contains(string(farm_batch_preview(&g,1,.Fertilizer)),"short 2"),
+        "batch fertilizer preview reports total and exact missing fertilizer")
+    g.plots[0].growth=1;g.plots[1].growth=1
+    g.plots[2]={crop=.Wheat,growth=1};g.plots[10]={crop=.Berry,growth=1}
+    g.inv[.Wheat]=INV_LIMIT-1;g.inv[.Berry]=INV_LIMIT
+    hint:=string(farm_batch_preview(&g,1,.None))
+    test_require(strings.contains(hint,"Wheat +1") && strings.contains(hint,"Berry +2"),
+        "mixed batch harvest names each blocked stack with its exact shortage")
+    kept:=g.plots
+    farm_plot(&g,1,.None,true)
+    test_require(g.plots==kept && g.inv[.Wheat]==INV_LIMIT-1 && g.inv[.Berry]==INV_LIMIT,
+        "partial capacity leaves the mixed batch unharvested and inventory unchanged")
+    g.inv[.Wheat]=INV_LIMIT-2;g.inv[.Berry]=INV_LIMIT-2
+    farm_plot(&g,1,.None,true)
+    test_require(g.inv[.Wheat]==INV_LIMIT && g.inv[.Berry]==INV_LIMIT &&
+        g.plots[0].crop==.None && g.plots[1].crop==.None && g.plots[2].crop==.None && g.plots[10].crop==.None,
+        "exact capacity harvests all targeted plots and no others")
+}
+
+test_farm_ledger_paid_residue :: proc() {
+    g:=Game{day=2,clock=DUSK}
+    g.animals[0]={kind=.Chicken,progress=0.999}
+    g.animals[1]={kind=.Chicken,progress=0.9999}
+    ledger:=farm_ledger(&g)
+    test_require(ledger.animals_hungry==1 && ledger.animals_working==1 && ledger.animals_ready==0,
+        "farm HUD reads legacy paid residue as working rather than hungry")
+    advance_day(&g)
+    update_animals(&g,0.001)
+    ledger=farm_ledger(&g)
+    test_require(ledger.animals_hungry==1 && ledger.animals_working==0 && ledger.animals_ready==1,
+        "farm HUD matches the first daylight completion of a legacy ration")
 }
 
 test_growth_frame_rations :: proc() {

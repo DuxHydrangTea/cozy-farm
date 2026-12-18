@@ -21,7 +21,7 @@ focus_execute :: proc(s:^Session,command:Focus_Command)->bool {
         chosen:=focus_choose(s)
         focus_cancel(s)
         if chosen.kind==.None {
-            tell(&s.game,"That target is no longer in reach.")
+            tell(&s.game,focus_stale_notice(s.game.vi_ui))
             return false
         }
         return apply_target(s,chosen,true)

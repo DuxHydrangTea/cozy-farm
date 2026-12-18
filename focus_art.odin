@@ -120,6 +120,13 @@ focus_art_buttons :: proc(r:rl.Rectangle,contrast:bool) {
 }
 
 focus_art_preview :: proc(s:^Session,r:rl.Rectangle,t:Target,ink:rl.Color) {
+    if s.game.vi_ui && s.game.area==.Town {
+        label:=focus_town_preview_vi(&s.game,t)
+        if label=="" {return}
+        size:=map_vi_size(label,i32(r.width)-34,14)
+        vi_draw(label,i32(r.x+(r.width-f32(vi_width(label,size)))*0.5),i32(r.y)+24,size,ink)
+        return
+    }
     copy:=focus_action_preview(&s.game,t)
     if copy==nil || len(string(copy))==0 {return}
     scratch:[144]u8
@@ -137,12 +144,20 @@ focus_art_card :: proc(s:^Session,r:rl.Rectangle,t:Target,count:int) {
         art_round(r.x,r.y+3,r.width,r.height,0.28,rl.Fade(art_ink,0.25))
         art_round(r.x,r.y,r.width,r.height,0.28,rl.Fade(art_deep,0.96))
     }
-    art_text("FOCUS",r.x+13,r.y+10,15,trim)
-    scratch:[112]u8
-    label:=focus_target_label(&s.game,t)
-    if label==nil || len(string(label))==0 {label="Interact"}
-    shown:=art_fit_action_hint(scratch[:],label,false,r.width-142,false)
-    art_center(shown,r.x+r.width/2,r.y+8,17,ink)
+    if s.game.vi_ui {
+        vi_draw("CHỌN",i32(r.x)+13,i32(r.y)+6,14,trim)
+        label:=focus_target_vi(&s.game,t)
+        if label=="" {label="Tương tác"}
+        size:=map_vi_size(label,i32(r.width)-142,16)
+        vi_draw(label,i32(r.x+(r.width-f32(vi_width(label,size)))*0.5),i32(r.y)+3,size,ink)
+    } else {
+        art_text("FOCUS",r.x+13,r.y+10,15,trim)
+        scratch:[112]u8
+        label:=focus_target_label(&s.game,t)
+        if label==nil || len(string(label))==0 {label="Interact"}
+        shown:=art_fit_action_hint(scratch[:],label,false,r.width-142,false)
+        art_center(shown,r.x+r.width/2,r.y+8,17,ink)
+    }
     index:[20]u8
     fmt.bprintf(index[:19],"%d / %d",s.focus_index+1,count)
     sequence:=cstring(&index[0])

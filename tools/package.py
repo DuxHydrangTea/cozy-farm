@@ -18,6 +18,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 from qa_guard import guarded, run_tracked
+from qa_json import load_json_object
 
 ROOT = Path(__file__).resolve().parents[1]
 STAMP = re.compile(r"\d{8}T\d{12}Z")
@@ -337,7 +338,8 @@ def load_inputs(report_path: Path, *, require_extended: bool, required_round: in
     results_dir = (ROOT / "qa-results").resolve()
     require(report_path.name == "report.json" and report_path.is_relative_to(results_dir),
             "Use a report.json under this project's qa-results directory")
-    report = json.loads(report_path.read_text(encoding="utf-8"))
+    report = load_json_object(report_path)
+    require(report.get("focused") is not True, "Focused QA is diagnostic; use a full QA matrix report")
     stamp = report.get("timestamp_utc", "")
     require(bool(STAMP.fullmatch(stamp)) and report_path.parent.name == stamp,
             "QA report timestamp does not match its run directory")
@@ -741,6 +743,14 @@ def clean_room_smoke(archive: Path, run: Path, executable_sha: str, readme_sha: 
     return detail
 
 
+def publish_new(source: Path, destination: Path) -> None:
+    """Publish a complete file without clobbering an existing stage."""
+    if os.name == "nt":
+        source.rename(destination)   # Windows rename fails if the target exists.
+    else:
+        os.link(source, destination)  # Atomic create, unlike POSIX rename.
+
+
 def package(report_path: Path, *, require_extended: bool, save_manifest: bool, required_round: int) -> tuple[Path, str, str]:
     report, executable, readme, binary_hash = load_inputs(
         report_path, require_extended=require_extended, required_round=required_round,
@@ -757,11 +767,15 @@ def package(report_path: Path, *, require_extended: bool, save_manifest: bool, r
     fd, name = tempfile.mkstemp(prefix=".cozy-stage-", suffix=".tmp", dir=dist)
     os.close(fd)
     pending = Path(name)
+    pending_manifest = None
     smoke = None
     try:
-        with zipfile.ZipFile(pending, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as bundle:
-            bundle.writestr(NAME, executable)
-            bundle.writestr(DOC_NAME, readme)
+        with zipfile.ZipFile(pending, "w") as bundle:
+            for member, data in ((NAME, executable), (DOC_NAME, readme)):
+                info = zipfile.ZipInfo(member, date_time=(1980, 1, 1, 0, 0, 0))
+                info.create_system = 3   # stable even when built on Windows
+                info.external_attr = 0o100644 << 16
+                bundle.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
         with zipfile.ZipFile(pending, "r") as bundle:
             require(bundle.namelist() == [NAME, DOC_NAME] and bundle.testzip() is None,
                     "Portable ZIP has unexpected members or invalid data")
@@ -770,43 +784,56 @@ def package(report_path: Path, *, require_extended: bool, save_manifest: bool, r
         if required_round >= 8:
             version = f"0.{required_round}.0"
             smoke = clean_room_smoke(pending, ROOT / "qa-results" / stamp, binary_hash, sha256(readme), version)
-        # On Windows, rename publishes atomically and will not replace the destination.
-        pending.rename(target)
+        zip_hash = sha256(pending.read_bytes())
+        if save_manifest:
+            cases = report["cases"]
+            manifest = {
+                "schema": 1,
+                "status": "staged",
+                "created_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "qa_run": stamp,
+                "qa_extended": bool(report.get("extended")),
+                **round_manifest(report),
+                "options_schema": report.get("expected_options_schema"),
+                "progress_schema": report.get("expected_progress_schema"),
+                "release_version": smoke["version"] if smoke else None,
+                "clean_room_smoke": smoke,
+                "qa_cases_passed": sum(case.get("status") == "pass" for case in cases.values()),
+                "qa_passed_case_names": sorted(name for name, case in cases.items() if case.get("status") == "pass"),
+                "qa_report": f"qa-results/{stamp}/report.json",
+                "qa_report_sha256": sha256((ROOT / "qa-results" / stamp / "report.json").read_bytes()),
+                "workflow_snapshot_sha256": report.get("workflow_snapshot_sha256"),
+                "save_conflict_guard_verified": cases.get("save-conflict", {}).get("status") == "pass",
+                "source_sha256": cases["geometry-source"].get("source_sha256"),
+                "executable_sha256": binary_hash,
+                "readme_sha256": sha256(readme),
+                "zip_sha256": zip_hash,
+                "zip_members": [NAME, DOC_NAME],
+                "paced_backends": {key: cases.get(key, {}).get("paced_backend")
+                                   for key in ("paced-1920x1080", "paced-long-1920x1080")},
+                "zip_crc_verified": True,
+                "zip_members_match_sha_verified_inputs": True,
+            }
+            fd, name = tempfile.mkstemp(prefix=".cozy-manifest-", suffix=".tmp", dir=dist)
+            pending_manifest = Path(name)
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as out:
+                out.write(json.dumps(manifest, indent=2) + "\n")
+            identity = pending_manifest.stat()
+            publish_new(pending_manifest, manifest_file)
+            try:
+                publish_new(pending, target)
+            except BaseException:
+                # Do not remove a pre-existing manifest or another writer's replacement.
+                if manifest_file.exists() and os.path.samestat(identity, manifest_file.stat()):
+                    manifest_file.unlink()
+                raise
+            print(f"MANIFEST {manifest_file.relative_to(ROOT)}")
+        else:
+            publish_new(pending, target)
     finally:
         pending.unlink(missing_ok=True)
-    zip_hash = sha256(target.read_bytes())
-    if save_manifest:
-        cases = report["cases"]
-        manifest = {
-            "schema": 1,
-            "status": "staged",
-            "created_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "qa_run": stamp,
-            "qa_extended": bool(report.get("extended")),
-            **round_manifest(report),
-            "options_schema": report.get("expected_options_schema"),
-            "progress_schema": report.get("expected_progress_schema"),
-            "release_version": smoke["version"] if smoke else None,
-            "clean_room_smoke": smoke,
-            "qa_cases_passed": sum(case.get("status") == "pass" for case in cases.values()),
-            "qa_passed_case_names": sorted(name for name, case in cases.items() if case.get("status") == "pass"),
-            "qa_report": f"qa-results/{stamp}/report.json",
-            "qa_report_sha256": sha256((ROOT / "qa-results" / stamp / "report.json").read_bytes()),
-            "workflow_snapshot_sha256": report.get("workflow_snapshot_sha256"),
-            "save_conflict_guard_verified": cases.get("save-conflict", {}).get("status") == "pass",
-            "source_sha256": cases["geometry-source"].get("source_sha256"),
-            "executable_sha256": binary_hash,
-            "readme_sha256": sha256(readme),
-            "zip_sha256": zip_hash,
-            "zip_members": [NAME, DOC_NAME],
-            "paced_backends": {key: cases.get(key, {}).get("paced_backend")
-                               for key in ("paced-1920x1080", "paced-long-1920x1080")},
-            "zip_crc_verified": True,
-            "zip_members_match_sha_verified_inputs": True,
-        }
-        with manifest_file.open("x", encoding="utf-8") as out:
-            out.write(json.dumps(manifest, indent=2) + "\n")
-        print(f"MANIFEST {manifest_file.relative_to(ROOT)}")
+        if pending_manifest is not None:
+            pending_manifest.unlink(missing_ok=True)
     return target, binary_hash, zip_hash
 
 
@@ -820,6 +847,8 @@ def build_parser() -> argparse.ArgumentParser:
                             const=number, help=help_text)
     parser.add_argument("--manifest", action="store_true",
                         help="Write a separate JSON checksum manifest, never included in the ZIP")
+    parser.add_argument("--verify-only", action="store_true",
+                        help="Verify QA evidence and inputs without writing the ZIP or launching a game")
     return parser
 
 
@@ -827,11 +856,22 @@ def main() -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="backslashreplace")
-    args = build_parser().parse_args()
+    parser = build_parser()
+    args = parser.parse_args()
+    if args.verify_only and args.manifest:
+        parser.error("--verify-only cannot write a manifest")
+    required_round = max(args.rounds or (), default=0)
     try:
+        if args.verify_only:
+            _, _, readme, binary = load_inputs(args.report, require_extended=args.require_extended,
+                                               required_round=required_round)
+            print("VERIFIED release inputs (no ZIP written; clean-room smoke not run)")
+            print(f"EXE_SHA256={binary}")
+            print(f"README_SHA256={sha256(readme)}")
+            return 0
         archive, binary, zipped = package(
             args.report, require_extended=args.require_extended, save_manifest=args.manifest,
-            required_round=max(args.rounds or (), default=0),
+            required_round=required_round,
         )
     except (OSError, ValueError, KeyError, TypeError, PackagingError, zipfile.BadZipFile) as exc:
         print(f"FAIL package: {exc}", file=sys.stderr)
@@ -843,5 +883,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(guarded(ROOT, main))
+    raise SystemExit(main() if "--verify-only" in sys.argv[1:] else guarded(ROOT, main))
 

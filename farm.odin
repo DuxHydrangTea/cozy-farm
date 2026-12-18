@@ -3,6 +3,7 @@ package cozy_farm
 import rl "vendor:raylib"
 import "core:c"
 import "core:math"
+import "core:fmt"
 
 // Growth is normalized so the HUD, renderer, and save format share the same scale.
 // Keep these ordinals append-only for disk saves.
@@ -280,19 +281,31 @@ grow_forecast :: proc(g: ^Game, work_left: f32) -> (seconds: c.int, after_dawn: 
     return c.int(max(1, int(math.ceil(seconds_left)))), after_dawn
 }
 
+farm_batch_room_hint :: proc(g:^Game,yield:[Item]int)->cstring {
+    note:string
+    for qty,item in yield {
+        if qty<=0 {continue}
+        short:=max(0,qty-max(0,INV_LIMIT-g.inv[item]))
+        if short==0 {continue}
+        note=fmt.tprintf("%s%s%s +%d",note,", " if len(note)>0 else "",item_name(item),short)
+    }
+    if len(note)==0 {return nil}
+    return fmt.ctprintf("Free bag room: %s",note)
+}
+
 farm_batch_preview :: proc(g: ^Game, index: int, item: Item) -> cstring {
     action, tiles, count := farm_batch_targets(g,index,item)
     if count < 2 do return nil
     #partial switch action {
     case .Harvest:
-        _, fits := farm_batch_yield(g,tiles[:count])
-        if !fits do return "Batch harvest needs more bag space"
+        harvest, fits := farm_batch_yield(g,tiles[:count])
+        if !fits do return farm_batch_room_hint(g,harvest)
         return rl.TextFormat("Shift+E  Harvest %d plots", c.int(count))
     case .Fertilize:
-        if !has(g,item,count) do return rl.TextFormat("Batch needs %d fertilizer", c.int(count))
+        if !has(g,item,count) do return fmt.ctprintf("Batch needs %d fertilizer (short %d)",count,count-g.inv[item])
         return rl.TextFormat("Shift+E  Fertilize %d plots", c.int(count))
     case .Plant:
-        if !has(g,item,count) do return rl.TextFormat("Batch needs %d seeds", c.int(count))
+        if !has(g,item,count) do return fmt.ctprintf("Batch needs %d seeds (short %d)",count,count-g.inv[item])
         return rl.TextFormat("Shift+E  Plant %d plots", c.int(count))
     }
     return nil
@@ -345,7 +358,7 @@ farm_ledger :: proc(g: ^Game) -> (ledger: Farm_Ledger) {
         if a.kind == .None do continue
         if a.progress >= 1 {
             ledger.animals_ready += 1
-        } else if a.feed > 0 {
+        } else if animal_ration_pending(a) {
             ledger.animals_working += 1
         } else {
             ledger.animals_hungry += 1

@@ -5,12 +5,13 @@ import "core:math"
 Planting_Status :: enum { Locked, Out_Of_Season, No_Seed, No_Plot, Recovery_Seed, Plant_Now }
 Planting_Calendar_Row :: struct {
     seed: Item,
-    seed_stock, unlock_level, season_required, days_until_season: int,
+    seed_stock, chest_seed_stock, plantable_now, unlock_level, season_required, days_until_season: int,
+    season_last_plant_day: int,
     status: Planting_Status,
     // Dates are absolute game days. Clock values are elapsed seconds that day.
     // -1 means there is no actionable forecast with the present resources.
     sow_day, harvest_day, harvest_clock_seconds: int,
-    fertilized_harvest_day, fertilized_harvest_clock_seconds: int,
+    fertilized_harvest_day, fertilized_harvest_clock_seconds, fertilizer_saved_seconds: int,
 }
 Planting_Calendar :: struct {
     season_index, season_day, days_to_next_season, empty_plots: int,
@@ -32,15 +33,22 @@ planting_maturity :: proc(sowing_day: int, sowing_clock, required: f32) -> (day,
     return day+mornings, int(math.ceil(clock))
 }
 
-planting_row :: proc(g: ^Game, crop: Crop, has_plot, recovery: bool) -> (r: Planting_Calendar_Row) {
+planting_row :: proc(g: ^Game, crop: Crop, empty_plots:int, recovery: bool) -> (r: Planting_Calendar_Row) {
     rule := CROP_RULES[crop]
     r.seed = rule.seed
     r.seed_stock = g.inv[rule.seed]
+    r.chest_seed_stock = g.stash[rule.seed]
+    has_plot:=empty_plots>0
     r.unlock_level = rule.unlock_level
     r.season_required = rule.season_required
     r.days_until_season = days_until_crop_season(crop,g.day)
+    r.season_last_plant_day = -1
+    if r.season_required>=0 {
+        start:=g.day+r.days_until_season
+        r.season_last_plant_day=start+DAYS_PER_SEASON-1-(max(1,start)-1)%DAYS_PER_SEASON
+    }
     r.sow_day, r.harvest_day, r.harvest_clock_seconds = -1,-1,-1
-    r.fertilized_harvest_day, r.fertilized_harvest_clock_seconds = -1,-1
+    r.fertilized_harvest_day, r.fertilized_harvest_clock_seconds, r.fertilizer_saved_seconds = -1,-1,-1
     if g.level < r.unlock_level {
         r.status = .Locked
         return
@@ -54,6 +62,7 @@ planting_row :: proc(g: ^Game, crop: Crop, has_plot, recovery: bool) -> (r: Plan
         r.status = .No_Plot
     } else {
         r.status = .Recovery_Seed if use_recovery else .Plant_Now
+        r.plantable_now = 1 if use_recovery else min(r.seed_stock,empty_plots)
     }
     if !has_plot || (r.seed_stock <= 0 && !use_recovery) do return
 
@@ -66,6 +75,8 @@ planting_row :: proc(g: ^Game, crop: Crop, has_plot, recovery: bool) -> (r: Plan
         r.fertilized_harvest_day, r.fertilized_harvest_clock_seconds = planting_maturity(
             r.sow_day,start,crop_work_left(g,{crop=crop,fertilized=true}),
         )
+        r.fertilizer_saved_seconds=(r.harvest_day-r.fertilized_harvest_day)*int(DUSK)+
+            r.harvest_clock_seconds-r.fertilized_harvest_clock_seconds
     }
     return
 }
@@ -79,7 +90,7 @@ planting_calendar :: proc(g: ^Game) -> (calendar: Planting_Calendar) {
     calendar.seed_recovery_available = ledger.plots_empty > 0 && emergency_seed_available(g)
     for crop in Crop {
         if crop == .None do continue
-        calendar.rows[crop] = planting_row(g,crop,ledger.plots_empty>0,calendar.seed_recovery_available)
+        calendar.rows[crop] = planting_row(g,crop,ledger.plots_empty,calendar.seed_recovery_available)
     }
     return
 }
@@ -121,6 +132,40 @@ test_planting_calendar :: proc() {
     test_require(c.rows[.Berry].days_until_season==21 && c.rows[.Berry].sow_day==29,
         "calendar next eligible spring wraps the year")
     test_planting_calendar_resources()
+    test_planting_calendar_planning()
+}
+
+test_planting_calendar_planning :: proc() {
+    g:=new_game()
+    g.level=2; g.day=28; g.clock=470; g.inv[.Fertilizer]=1
+    g.inv[.Wheat_Seed]=5;g.stash[.Berry_Seed]=4;g.inv[.Snow_Turnip_Seed]=2
+    for i in 0..<(plot_capacity(g.level)-2) {g.plots[i]={crop=.Wheat,growth=0.5}}
+    before:=g
+    cal:=planting_calendar(&g)
+    wheat,berry,turnip:=cal.rows[.Wheat],cal.rows[.Berry],cal.rows[.Snow_Turnip]
+    test_require(wheat.season_last_plant_day==-1 && turnip.season_last_plant_day==28 &&
+        berry.days_until_season==1 && berry.season_last_plant_day==35,
+        "calendar knows the last day of winter and the next spring window, without a limit on wheat")
+    test_require(wheat.plantable_now==2 && turnip.plantable_now==2 && berry.plantable_now==0 &&
+        berry.seed_stock==0 && berry.chest_seed_stock==4 && berry.sow_day==-1,
+        "calendar uses open plots and bag seeds only when quoting sowable stock")
+    test_require(wheat.harvest_day==29 && wheat.fertilized_harvest_day==29 &&
+        wheat.fertilizer_saved_seconds==24,
+        "calendar reports daylight saved even when sowing near dusk")
+    g.day=29
+    berry=planting_calendar(&g).rows[.Berry]
+    test_require(berry.season_last_plant_day==35 && berry.status==.No_Seed && berry.plantable_now==0,
+        "calendar does not count chest stock as planted after the season turns")
+    g.level=0
+    test_require(planting_calendar(&g).rows[.Snow_Turnip].plantable_now==0 &&
+        planting_calendar(&g).rows[.Snow_Turnip].status==.Locked,
+        "locked seeds can never be quoted as plantable")
+    test_require(g.plots==before.plots && g.inv==before.inv && g.stash==before.stash && g.clock==before.clock,
+        "planning doesn't sow, fertilize, or transfer resources")
+    rescue:=Game{day=1,level=0}
+    test_require(planting_calendar(&rescue).rows[.Wheat].plantable_now==1 &&
+        planting_calendar(&rescue).rows[.Wheat].status==.Recovery_Seed,
+        "community seed offers exactly one plantable unit")
 }
 
 test_planting_calendar_resources :: proc() {

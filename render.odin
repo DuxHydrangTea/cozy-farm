@@ -1161,7 +1161,9 @@ art_hud_hint :: proc(g: ^Game, camera: rl.Camera2D, sw, sh: f32,precision:=false
         art_center(shown,sw/2,zone.y+7,17,art_cream)
     }
     if g.notice_t>0 && len(g.notice)>0 {
-        if !practice_draw_first_notice(g,sw) {art_notice(g.notice,sw,g.area==.Farm)}
+        if !practice_draw_first_notice(g,sw) && (!g.vi_ui || !localized_notice_draw(g.notice,sw,g.area==.Farm)) {
+            art_notice(g.notice,sw,g.area==.Farm)
+        }
     }
 }
 

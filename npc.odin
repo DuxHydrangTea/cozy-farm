@@ -677,7 +677,7 @@ quest_map_keys :: proc(g: ^Game) {
         if rl.IsKeyPressed(.TAB) || pad_press(.RIGHT_TRIGGER_2) do quest_toggle_photo_help(g)
         return
     }
-    if rl.IsKeyPressed(.C) {g.guide.pin=.None;g.guide.roadmap_pin={};return}
+    if rl.IsKeyPressed(.C) || pad_press(.RIGHT_TRIGGER_2) {map_clear_pin(g);return}
     if rl.IsKeyPressed(.TAB) || pad_press(.RIGHT_TRIGGER_1) {
         backwards := rl.IsKeyDown(.LEFT_SHIFT) || rl.IsKeyDown(.RIGHT_SHIFT)
         quest_map_move_focus(g,-1 if backwards else 1)
@@ -716,6 +716,10 @@ quest_map_click :: proc(g: ^Game, r: rl.Rectangle, mouse: rl.Vector2) {
     if g.guide.show_help {
         if rl.CheckCollisionPointRec(mouse,quest_profile_help_button(r)) {quest_toggle_profile_help(g);return}
         if rl.CheckCollisionPointRec(mouse,quest_photo_help_button(r)) do quest_toggle_photo_help(g)
+        return
+    }
+    if g.guide.pin!=.None && rl.CheckCollisionPointRec(mouse,map_clear_rect(r)) {
+        map_clear_pin(g)
         return
     }
     if rl.CheckCollisionPointRec(mouse,quest_suggest_rect(r)) {
@@ -833,27 +837,6 @@ quest_map_pick :: proc(g: ^Game, views: [2]rl.Rectangle, mouse: rl.Vector2) -> Q
     return nearest
 }
 
-quest_map_mark :: proc(g: ^Game, r: rl.Rectangle, mark: Quest_Waypoint, p: rl.Vector2) {
-    q := quest_map_point(r,p)
-    pin := g.guide.pin == mark
-    focus := g.guide.keyboard && g.guide.focus == mark
-    label := quest_waypoint_label(mark)
-    dot := Q_GREEN
-    if mark == .Farm_Gate || mark == .Town_Gate do dot = Q_GOLD
-    if mark == .Mira do dot = QUEST_NPCS[0].tint
-    if mark == .Theo do dot = QUEST_NPCS[1].tint
-    if pin || focus {
-        rl.DrawCircle(c.int(q.x),c.int(q.y),9, Q_DARK if pin else Q_MUTED)
-        rl.DrawCircle(c.int(q.x),c.int(q.y),7,Q_GOLD)
-    } else {
-        rl.DrawCircle(c.int(q.x),c.int(q.y),5,Q_INK)
-    }
-    rl.DrawCircle(c.int(q.x),c.int(q.y),4,dot)
-    w := f32(rl.MeasureText(label, 14))
-    x := clamp(q.x-w/2,r.x+4,r.x+r.width-w-4)
-    quest_text(label,x,q.y+9,14,Q_DARK)
-}
-
 quest_map_dashes :: proc(a, b: rl.Vector2) {
     d := b-a
     distance := math.sqrt(d.x*d.x+d.y*d.y)
@@ -887,33 +870,9 @@ quest_draw_map :: proc(g: ^Game, r: rl.Rectangle) {
     }
     quest_map_route(g,views)
     farm,town := views[0],views[1]
-    quest_text("FARM",farm.x+11,farm.y+10,15,Q_INK)
-    quest_text("SHOP TOWN",town.x+11,town.y+10,15,Q_INK)
-    for i in 1..=int(Quest_Waypoint.Theo) {
-        mark := Quest_Waypoint(i)
-        area, point := quest_landmark(g,mark)
-        quest_map_mark(g,views[int(area)],mark,point)
-    }
-    p := quest_map_point(views[int(g.area)],g.player)
-    rl.DrawCircle(c.int(p.x),c.int(p.y),6,Q_RED)
-    rl.DrawCircle(c.int(p.x),c.int(p.y),2,Q_CREAM)
-}
-
-quest_draw_route_bar :: proc(g: ^Game, r: rl.Rectangle) {
-    box := rl.Rectangle{r.x+24,r.y+234,r.width-48,32}
-    rl.DrawRectangleRounded(box,0.36,6,Q_DARK)
-    _, leg, active := quest_waypoint_target(g)
-    if !active {
-        quest_text("No pin. Click a map dot or choose the suggested next step.",box.x+11,box.y+8,15,Q_CREAM)
-        return
-    }
-    final := quest_waypoint_label(g.guide.pin)
-    if string(leg) != string(final) {
-        quest_textf(box.x+11,box.y+8,15,Q_CREAM,"Pinned: %s  |  Take the %s first.",string(final),string(leg))
-    } else {
-        quest_textf(box.x+11,box.y+8,15,Q_CREAM,"Pinned: %s  |  Walking line follows the active pin.",string(final))
-    }
-    quest_text("C  Clear pin",box.x+box.width-102,box.y+8,15,Q_GOLD)
+    locale_ui_text(g.vi_ui,"FARM","NÔNG TRẠI",i32(farm.x)+11,i32(farm.y)+(6 if g.vi_ui else 10),15,Q_INK)
+    locale_ui_text(g.vi_ui,"SHOP TOWN","PHỐ CHỢ",i32(town.x)+11,i32(town.y)+(6 if g.vi_ui else 10),15,Q_INK)
+    map_view_marks(g,views)
 }
 
 quest_forecast_line :: proc(buf: []byte, day: int, clock: f32) -> string {
@@ -950,16 +909,11 @@ quest_walk_guide_help :: proc(controller: bool) -> cstring {
 
 quest_draw_journal :: proc(g: ^Game, r: rl.Rectangle) {
     plan := quest_daily_plan(g)
-    quest_text("Map & journal",r.x+24,r.y+21,30,Q_INK)
-    quest_draw_forecast(g,r)
-    controller:=pad_ready()
-    pin_hint: cstring = "Red dot: you. Click or use arrows + Enter to pin."
-    if controller do pin_hint="Red dot: you. D-pad + A pins."
-    toggle:=quest_walk_toggle_help(controller)
-    quest_text(pin_hint,r.x+24,r.y+55,16,Q_MUTED)
-    quest_text(toggle,r.x+r.width-24-f32(rl.MeasureText(toggle,15)),r.y+56,15,Q_MUTED)
+    map_journal_header_draw(g,r)
+    map_legend_draw(g,r)
+    map_toggle_help_draw(g,r,pad_ready())
     quest_draw_map(g,r)
-    quest_draw_route_bar(g,r)
+    map_route_draw(g,r)
     for person, npc in QUEST_NPCS {
         w := (r.width-62)/2
         x := r.x+24+f32(npc)*(w+14)
@@ -985,7 +939,8 @@ quest_draw_journal :: proc(g: ^Game, r: rl.Rectangle) {
     }
     quest_draw_starter_hint(g,r,&plan)
     quest_text(quest_daily_note(g,&plan),r.x+35,r.y+474,14,Q_MUTED)
-    quest_text("Arrows/Tab  Focus    Enter  Pin    C  Clear    H  Help    Esc  Close",r.x+24,r.y+494,16,Q_MUTED)
+    en,vi:=map_controls_foot(pad_ready())
+    locale_ui_text(g.vi_ui,en,vi,i32(r.x)+24,i32(r.y)+(488 if g.vi_ui else 494),14,Q_MUTED)
 }
 
 npc_panel_draw :: proc(g: ^Game) {
@@ -1018,12 +973,14 @@ npc_panel_draw :: proc(g: ^Game) {
             quest_button(quest_guide_tab_rect(r),"Map")
         } else {
             quest_draw_journal(g,r)
-            quest_button(quest_guide_tab_rect(r),"Help")
+            map_button(g,quest_guide_tab_rect(r),"Help","Trợ giúp")
         }
         road_label: cstring = "R  Roadmap"
         if pad_ready() do road_label = "L3  Roadmap"
         if g.guide.show_roadmap do road_label = "Back"
-        quest_button(quest_roadmap_tab_rect(r),road_label)
+        road_vi:="L3: Lộ trình" if pad_ready() else "R: Lộ trình"
+        if g.guide.show_roadmap {road_vi="Quay lại"}
+        map_button(g,quest_roadmap_tab_rect(r),road_label,road_vi)
     } else {
         quest_draw_conversation(g,r)
     }

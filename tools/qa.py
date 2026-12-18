@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from qa_guard import guarded, run_tracked, tracked_child
+from qa_guard import atomic_json, guarded, run_tracked, tracked_child
 
 ROOT = Path(__file__).resolve().parents[1]
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -50,10 +50,11 @@ DEMO_SAVE_FIXTURE = b"COZY FARM ISOLATED DEMO SAVE FIXTURE\n"
 PANEL_IMAGES = ("qa-shop.png", "qa-inventory.png", "qa-map.png")
 NIGHT_PANEL_IMAGES = ("qa-night-shop.png", "qa-night-help.png")
 RARE_BAG_IMAGES = ("qa-rare-bag.png",)
-DAYBOOK_IMAGES = ("qa-daybook.png",)
+DAYBOOK_IMAGES = ("qa-daybook.png", "qa-daybook-vi.png", "qa-daybook-filter-vi.png")
 DUSK_IMAGES = ("qa-dusk-review.png",)
 PAUSE_IMAGES = ("qa-pause.png",)
-OVERNIGHT_PANEL_IMAGES = ("qa-calendar.png", "qa-save-health.png")
+OVERNIGHT_PANEL_IMAGES = ("qa-calendar.png", "qa-save-health.png", "qa-calendar-planning-vi.png",
+                          "qa-calendar-spring-vi.png", "qa-farm-batch-space.png")
 COMFORT_PANEL_IMAGES = ("qa-options.png", "qa-compost.png", "qa-compost-vi.png", "qa-compost-vi-made.png")
 ARTISAN_PANEL_IMAGES = ("qa-artisan-pantry.png", "qa-artisan-workshop.png", "qa-artisan-pantry-short.png")
 HOTBAR_PANEL_IMAGES = ("qa-custom-hotbar.png",)
@@ -176,6 +177,8 @@ def read_png(blob: bytes, expected: tuple[int, int]) -> tuple[int, int, int, byt
     width = height = bpp = 0
     parts = []
     ended = False
+    data_closed = False
+    has_palette = False
     while at + 12 <= len(blob):
         count, kind = struct.unpack_from(">I4s", blob, at)
         end = at + count + 12
@@ -197,10 +200,20 @@ def read_png(blob: bytes, expected: tuple[int, int]) -> tuple[int, int, int, byt
                 raise QAFailure("Expected non-interlaced 8-bit RGB/RGBA from raylib")
             bpp = 3 if mode == 2 else 4
         elif kind == b"IDAT":
+            if data_closed:
+                raise QAFailure("PNG IDAT chunks must be consecutive")
             parts.append(data)
         elif kind == b"IEND":
             ended = end == len(blob) and count == 0
             break
+        elif kind == b"PLTE":
+            if has_palette or parts or count == 0 or count > 768 or count % 3:
+                raise QAFailure("Invalid PNG palette")
+            has_palette = True
+        elif kind[0] & 0x20 == 0:
+            raise QAFailure(f"Unknown critical PNG chunk {kind!r}")
+        if parts and kind != b"IDAT":
+            data_closed = True
         at = end
     if not ended or not parts:
         raise QAFailure("PNG has incomplete image data or missing/invalid IEND")
@@ -533,7 +546,8 @@ def panel_case(executable: Path, workspace: Path, expected: tuple[int, int], tim
         # missing. Overlays are intentionally centered on warm cream.
         world_only = ((profile and name == PROFILE_IMAGES[0]) or (festival and name == FESTIVAL_IMAGES[0]) or
                       (chest and name == CHEST_IMAGES[0]) or (localized and name == LOCALIZED_IMAGES[2]) or
-                      (practice and name in PRACTICE_IMAGES[1:]))
+                      (practice and name in PRACTICE_IMAGES[1:]) or
+                      (overnight and name == "qa-farm-batch-space.png"))
         if world_only and metrics.central_cream_percent >= 18:
             raise QAFailure(f"{name}: expected unobstructed world, not a cream overlay")
         if not world_only and metrics.central_cream_percent < 18:
@@ -2747,6 +2761,27 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+def failure_artifacts(work: Path) -> dict:
+    if not work.is_dir():
+        return {}
+    files = sorted(p for p in work.iterdir() if p.is_file())
+    return {
+        field: [f"{work.name}/{p.name}" for p in files if p.suffix.lower() == suffix]
+        for field, suffix in (("logs", ".log"), ("screenshots", ".png"))
+    }
+
+
+def record_suite_failure(summary: dict, exc: Exception, started_at: str, elapsed: float) -> str:
+    # A runtime or render failure does not erase evidence of a successful compile.
+    phase = "runner" if summary["cases"].get("build", {}).get("status") == "pass" else "build"
+    detail = {"status": "fail", "error": str(exc), "error_type": type(exc).__name__,
+              "started_at_utc": started_at, "case_seconds": round(elapsed, 3)}
+    if phase == "build":
+        detail["build_log"] = "build.log"
+    summary["cases"][phase] = detail
+    return phase
+
+
 def output_case(summary: dict, name: str, work: Path, case) -> bool:
     started_at = utc_now()
     started = time.perf_counter()
@@ -2755,8 +2790,9 @@ def output_case(summary: dict, name: str, work: Path, case) -> bool:
         result = case(work)
     except (QAFailure, OSError) as exc:
         summary["cases"][name] = {
-            "status": "fail", "error": str(exc), "started_at_utc": started_at,
-            "case_seconds": round(time.perf_counter() - started, 3), "directory": work.name,
+            "status": "fail", "error": str(exc), "error_type": type(exc).__name__,
+            "started_at_utc": started_at, "case_seconds": round(time.perf_counter() - started, 3),
+            "directory": work.name, **failure_artifacts(work),
         }
         print(f"FAIL {name}: {exc}", flush=True)
         return False
@@ -2895,10 +2931,8 @@ def self_test(run_dir: Path) -> None:
     print("PASS verifier self-test (five PNG filters, wrong size, CRC, black/flat frames, viewport borders, error flags)", flush=True)
 
 
-def render_suite(summary: dict, run: Path, executable: Path, timeout: float,
-                 min_fps: float | None, max_p95: float | None, extended: bool,
-                 round4: bool, round5: bool, round7: bool, round8: bool, round10: bool, round11: bool,
-                 round12: bool, round13: bool, round14: bool, round15: bool, round16: bool, round17: bool, round18: bool, round19: bool, round20: bool, round21: bool, round22: bool, round23: bool, round24: bool, round25: bool, round26: bool, round29: bool, round30: bool, round32: bool, round33: bool, round39: bool, round40: bool, round42: bool, round43: bool, round44: bool, round45: bool, round46: bool, round47: bool, round48: bool, round49: bool, round50: bool) -> bool:
+def render_suite(summary: dict, run: Path, executable: Path, *, timeout: float,
+                 min_fps: float | None, max_p95: float | None, extended: bool, required_round: int) -> bool:
     ok = True
     for size in (*RESOLUTIONS, COMPACT_RESOLUTION):
         dimension = f"{size[0]}x{size[1]}"
@@ -2907,13 +2941,13 @@ def render_suite(summary: dict, run: Path, executable: Path, timeout: float,
             scenes.append("farm-night")
             if extended:
                 scenes.extend(("panorama", "weather", "snow"))
-            if round4:
+            if required_round >= 4:
                 scenes.append("rare")
         if size == RESOLUTIONS[-1]:
             scenes.append("stress")
-            if round7:
+            if required_round >= 7:
                 scenes.append("paced")
-            if round8:
+            if required_round >= 8:
                 scenes.append("paced-long")
         hashes = set()
         for scene in scenes:
@@ -2924,7 +2958,7 @@ def render_suite(summary: dict, run: Path, executable: Path, timeout: float,
                     executable, work, scene, size, timeout,
                     PACED_MIN_FPS if scene in ("paced", "paced-long") else min_fps,
                     PACED_MAX_P95_MS if scene in ("paced", "paced-long") else max_p95,
-                    require_pacer=round22 and scene in ("paced", "paced-long"),
+                    require_pacer=required_round >= 22 and scene in ("paced", "paced-long"),
                 ),
             )
             ok = passed and ok
@@ -2979,255 +3013,374 @@ def render_suite(summary: dict, run: Path, executable: Path, timeout: float,
                 return result
             night_ok = output_case(summary, name, run / name, night_panels_case)
             ok = night_ok and ok
-        if round4 and size == COMPACT_RESOLUTION:
+        if required_round >= 4 and size == COMPACT_RESOLUTION:
             name = f"rare-bag-{dimension}"
             day_panels = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in day_panels.values()}
             rare_ok = output_case(summary, name, run / name,
                                   lambda work: panel_case(executable, work, size, timeout, refs, rare=True))
             ok = rare_ok and ok
-        if round5 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 5 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"daybook-{dimension}"
             day_panels = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in day_panels.values()}
             daybook_ok = output_case(summary, name, run / name,
                                      lambda work: panel_case(executable, work, size, timeout, refs, daybook=True))
             ok = daybook_ok and ok
-        if round7 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 7 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"dusk-review-{dimension}"
             day_panels = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in day_panels.values()}
             dusk_ok = output_case(summary, name, run / name,
                                   lambda work: panel_case(executable, work, size, timeout, refs, dusk=True))
             ok = dusk_ok and ok
-        if round8 and size == COMPACT_RESOLUTION:
+        if required_round >= 8 and size == COMPACT_RESOLUTION:
             name = f"pause-{dimension}"
             day_panels = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in day_panels.values()}
             pause_ok = output_case(summary, name, run / name,
                                    lambda work: panel_case(executable, work, size, timeout, refs, pause=True))
             ok = pause_ok and ok
-        if round10 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 10 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"overnight-panels-{dimension}"
             day_panels = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in day_panels.values()}
             panels_ok = output_case(summary, name, run / name,
                                     lambda work: panel_case(executable, work, size, timeout, refs, overnight=True))
             ok = panels_ok and ok
-        if round10 and size == RESOLUTIONS[0]:
+        if required_round >= 10 and size == RESOLUTIONS[0]:
             name = f"lighting-{dimension}"
             lighting_ok = output_case(summary, name, run / name,
                                       lambda work: lighting_case(executable, work, size, timeout))
             ok = lighting_ok and ok
-        if round11 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 11 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"comfort-panels-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             comfort_ok = output_case(summary, name, run / name,
                                      lambda work: panel_case(executable, work, size, timeout, refs, comfort=True))
             ok = comfort_ok and ok
-        if round11 and size in RESOLUTIONS:
+        if required_round >= 11 and size in RESOLUTIONS:
             name = f"high-contrast-{dimension}"
             contrast_ok = output_case(summary, name, run / name,
                                       lambda work: high_contrast_case(executable, work, size, timeout, hashes))
             ok = contrast_ok and ok
-        if round12 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 12 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"artisan-panels-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             artisan_ok = output_case(summary, name, run / name,
                                      lambda work: panel_case(executable, work, size, timeout, refs, artisan=True))
             ok = artisan_ok and ok
-        if round13 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 13 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"hotbar-panel-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             hotbar_ok = output_case(summary, name, run / name,
                                     lambda work: panel_case(executable, work, size, timeout, refs, hotbar=True))
             ok = hotbar_ok and ok
-        if round14 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 14 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"profile-panels-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             profile_ok = output_case(summary, name, run / name,
                                      lambda work: panel_case(executable, work, size, timeout, refs, profile=True))
             ok = profile_ok and ok
-        if round15 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 15 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"vietnamese-guide-panels-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             vi_ok = output_case(summary, name, run / name,
                                 lambda work: panel_case(executable, work, size, timeout, refs, vi_guide=True))
             ok = vi_ok and ok
-        if round16 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 16 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"photo-studio-preview-{dimension}"
             studio_ok = output_case(summary, name, run / name,
                                     lambda work: photo_studio_captures(executable, work, size, timeout))
             ok = studio_ok and ok
-        if round17 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 17 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"festival-scenes-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             festival_ok = output_case(summary, name, run / name,
                                       lambda work: panel_case(executable, work, size, timeout, refs, festival=True))
             ok = festival_ok and ok
-        if round18 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 18 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"courier-order-panels-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             orders_ok = output_case(summary, name, run / name,
                                     lambda work: panel_case(executable, work, size, timeout, refs, orders=True))
             ok = orders_ok and ok
-        if round19 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 19 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"walking-route-scenes-{dimension}"
             route_ok = output_case(summary, name, run / name,
                                    lambda work: route_visual_case(executable, work, size, timeout))
             ok = route_ok and ok
-        if round20 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 20 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"farm-chest-scenes-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             chest_ok = output_case(summary, name, run / name,
                                    lambda work: panel_case(executable, work, size, timeout, refs, chest=True))
             ok = chest_ok and ok
-        if round21 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 21 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"focus-assist-scenes-{dimension}"
             focus_ok = output_case(summary, name, run / name,
-                                   lambda work: focus_visual_case(executable, work, size, timeout, strict_single_cue=round30))
+                                   lambda work: focus_visual_case(executable, work, size, timeout, strict_single_cue=required_round >= 30))
             ok = focus_ok and ok
-        if round22 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 22 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"scenery-view-parity-{dimension}"
             view_ok = output_case(summary, name, run / name,
                                   lambda work: scenery_pixel_parity(executable, work, size, timeout))
             ok = view_ok and ok
-        if round23 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 23 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"animal-care-panels-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             care_ok = output_case(summary, name, run / name,
                                   lambda work: panel_case(executable, work, size, timeout, refs, care=True))
             ok = care_ok and ok
-        if round24 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 24 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"localized-ui-panels-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             locale_ok = output_case(summary, name, run / name,
                                     lambda work: panel_case(executable, work, size, timeout, refs, localized=True))
             ok = locale_ok and ok
-        if round25 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 25 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"practice-scenes-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             practice_ok = output_case(summary, name, run / name,
                                        lambda work: panel_case(executable, work, size, timeout, refs, practice=True))
             ok = practice_ok and ok
-        if round26 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 26 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"controls-reference-panels-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             controls_ok = output_case(summary, name, run / name,
                                       lambda work: panel_case(executable, work, size, timeout, refs, controls=True))
             ok = controls_ok and ok
-        if round29 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 29 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"window-pause-scenes-{dimension}"
             window_ok = output_case(summary, name, run / name,
                                     lambda work: window_pause_visual(executable, work, size, timeout))
             ok = window_ok and ok
-        if round30 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 30 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"focus-precision-scenes-{dimension}"
             precision_ok = output_case(summary, name, run / name,
                                        lambda work: focus_precision_visual(executable, work, size, timeout))
             ok = precision_ok and ok
-        if round32 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 32 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"profile-picker-scenes-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             picker_ok = output_case(summary, name, run / name,
                                     lambda work: panel_case(executable, work, size, timeout, refs, picker=True))
             ok = picker_ok and ok
-        if round33 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 33 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"save-review-panels-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             review_ok = output_case(summary, name, run / name,
                                     lambda work: panel_case(executable, work, size, timeout, refs, review=True))
             ok = review_ok and ok
-        if round39 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 39 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"market-outlook-panels-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             outlook_ok = output_case(summary, name, run / name,
                                      lambda work: panel_case(executable, work, size, timeout, refs, outlook=True))
             ok = outlook_ok and ok
-        if round40 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 40 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"secondary-vietnamese-panels-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             second_ok = output_case(summary, name, run / name,
                                     lambda work: panel_case(executable, work, size, timeout, refs, locale_secondary=True))
             ok = second_ok and ok
-        if round42 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 42 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"start-vietnamese-panels-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             start_ok = output_case(summary, name, run / name,
                                    lambda work: panel_case(executable, work, size, timeout, refs, locale_start=True))
             ok = start_ok and ok
-        if round43 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 43 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"panel-pins-panels-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             extras_ok = output_case(summary, name, run / name,
                                     lambda work: panel_case(executable, work, size, timeout, refs, panel_pin=True))
             ok = extras_ok and ok
-        if round44 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 44 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"chest-review-panels-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             extras_ok = output_case(summary, name, run / name,
                                     lambda work: panel_case(executable, work, size, timeout, refs, chest_review=True))
             ok = extras_ok and ok
-        if round45 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 45 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"studio-weather-panels-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             extras_ok = output_case(summary, name, run / name,
                                     lambda work: studio_weather_captures(executable, work, size, timeout))
             ok = extras_ok and ok
-        if round46 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 46 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"bag-search-panels-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             extras_ok = output_case(summary, name, run / name,
                                     lambda work: panel_case(executable, work, size, timeout, refs, bag_search=True))
             ok = extras_ok and ok
-        if round47 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 47 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"vi-guide-large-panels-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             extras_ok = output_case(summary, name, run / name,
                                     lambda work: panel_case(executable, work, size, timeout, refs, vi_guide_large=True))
             ok = extras_ok and ok
-        if round48 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 48 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"journal-summary-panels-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             journal_ok = output_case(summary, name, run / name,
                                      lambda work: panel_case(executable, work, size, timeout, refs, journal_summary=True))
             ok = journal_ok and ok
-        if round49 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 49 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"read-dismiss-panels-{dimension}"
             current = summary["cases"][panel_name].get("images", {})
             refs = hashes | {v["pixel_sha256"] for v in current.values()}
             dismiss_ok = output_case(summary, name, run / name,
                                      lambda work: read_dismiss_visual(executable, work, size, timeout, refs))
             ok = dismiss_ok and ok
-        if round50 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
+        if required_round >= 50 and size in (RESOLUTIONS[0], COMPACT_RESOLUTION):
             name = f"render-frame-parity-{dimension}"
             parity_ok = output_case(summary, name, run / name,
                                     lambda work: render_frame_parity_visual(executable, work, size, timeout))
             ok = parity_ok and ok
     return ok
+
+
+QA_ROUND_HELP = {
+    4: "Require isolated V1 migration and rare-crop visuals",
+    5: "Require real-MAIN exit saves, conflict snapshots, and Daybook",
+    6: "Require virtual controller, F2 photo, and strict CLI cases",
+    7: "Require dusk review, isolated bed autosave, and paced stress",
+    8: "Require Pause, dusk conflict, and long paced benchmark",
+    9: "Require native-input starter walkthrough",
+    10: "Require calendar/save health and lighting QA",
+    11: "Require explicit options persistence, compost, and contrast",
+    12: "Require artisan UI and both legacy-to-V3 migrations",
+    13: "Require persisted custom hotbar and V2 preference checks",
+    14: "Require named profile isolation, path negatives, and profile view",
+    15: "Require three Vietnamese guide tabs and accented layout checks",
+    16: "Require Photo Studio native replay, clean/overlay and storage fixtures",
+    17: "Require seasonal festivals, all timing boundaries and read-only replay",
+    18: "Require courier orders, native handoff and V1/V2/V3 to V4",
+    19: "Require walking route solver, save isolation and visible route toggle",
+    20: "Require farmhouse chest, isolated profile reload, and V1-V4 to V5",
+    21: "Require exact Focus Assist selection, V5 non-mutation and marker movement",
+    22: "Require exact native and independent scenery pixel parity",
+    23: "Require read-only Animal Care status, feed/collection preview and V5 transience",
+    24: "Require localized HUD/panels and independent V3 preferences",
+    25: "Require separate practice lessons, isolated sentinels and forbidden named profiles",
+    26: "Require all four Controls directory pages and read-only save shortcuts",
+    27: "Require real Windows sibling save-write contention and fresh post-release write",
+    28: "Require 20 exact cross-system headless replays",
+    29: "Require simulated focus-pause safety, V5 in-memory invariance and distinct recovery states",
+    30: "Require a single visible Focus cue and exact clickable actions",
+    31: "Require 20 exact native simulated controller chord scenarios",
+    32: "Require bounded name-only profile catalog, plain picker and CLI restrictions",
+    33: "Require read-only save comparison, validated projections, and both capture sizes",
+    34: "Require headless paired pacing diagnostic and provenance checks",
+    35: "Require frame pacer tests and report either valid Windows backend at the original gates",
+    36: "Require pure Git release scope, state, audit and receipt checks",
+    37: "Require UTF-8 five-part Vietnamese guide and native shortcut context replay",
+    38: "Require 20 exact simulated mouse checks without files",
+    39: "Require seven-day outlook model, native read-only controls and both panel sizes",
+    40: "Require exact Vietnamese panel text tests and both capture sizes",
+    41: "Require exact idle pacing contract while unchanged active 60 cap still gates release",
+    42: "Require exact Vietnamese start and read-only board coverage",
+    43: "Require panel-pins pure, native and both visual sizes",
+    44: "Require chest-review pure, native and both visual sizes",
+    45: "Require studio-weather pure, native and both visual sizes",
+    46: "Require bag-search pure, native and both visual sizes",
+    47: "Require vi-guide-large pure, native and both visual sizes",
+    48: "Require exact Daybook summary rules, mouse replay and both screenshot sizes",
+    49: "Require visible read-only close controls and exact mouse dismissals",
+    50: "Require exact RGBA render parity",
+}
+
+
+def round_evidence(required_round: int) -> dict[str, bool]:
+    return {f"round{n}": required_round >= n for n in QA_ROUND_HELP}
+
+
+def apply_rounds(args: argparse.Namespace) -> int:
+    highest = max(args.rounds or (), default=0)
+    for flag, enabled in round_evidence(highest).items():
+        setattr(args, flag, enabled)
+    args.extended = args.extended or highest >= min(QA_ROUND_HELP)
+    return highest
+
+
+FOCUSED_HEADLESS = ("gameplay", "practice-safety", "render-parity", "validators")
+FOCUSED_NATIVE = ("practice-ui", "practice-scenes")
+
+
+def focused_gameplay(executable: Path, work: Path, timeout: float) -> dict:
+    output, elapsed = run_logged([str(executable), "--test"], work, work / "runtime.log", timeout)
+    if not PASS_MARKER.search(output) or {path.name for path in work.iterdir()} != {"runtime.log"}:
+        raise QAFailure("Focused gameplay did not complete without writing additional game files")
+    return {"reported_passes": len(PASS_LINE.findall(output)), "elapsed_seconds": round(elapsed, 3)}
+
+
+def run_focused(run: Path, args: argparse.Namespace) -> int:
+    executable = args.exe.resolve() if args.exe else None
+    summary = {"focused": True, "scope": "diagnostic", "release_eligible": False, "timestamp_utc": run.name,
+               "requested_suites": list(dict.fromkeys(args.focused)), "cases": {}}
+    ok = True
+    for name in summary["requested_suites"]:
+        if name == "gameplay":
+            case = lambda work: focused_gameplay(executable, work, args.timeout)
+        elif name == "practice-safety":
+            case = lambda work: practice_case(executable, work, "practice-safety", args.timeout)
+        elif name == "render-parity":
+            case = lambda work: render_frame_parity_logic(executable, work, args.timeout)
+        elif name == "practice-ui":
+            case = lambda work: practice_case(executable, work, "practice-native-replay", args.timeout)
+        elif name == "practice-scenes":
+            case = lambda work: panel_case(executable, work, (960, 600), args.timeout, set(), practice=True)
+        else:
+            case = negative_case
+        ok = output_case(summary, name, run / name, case) and ok
+    summary["status"] = "pass" if ok else "fail"
+    atomic_json(run / "diagnostic.json", summary)
+    print(f"QA_DIAGNOSTIC=qa-results/{run.name}/diagnostic.json (not eligible for release)", flush=True)
+    return 0 if ok else 1
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--exe", type=Path, help="Test this existing game binary instead of building")
+    parser.add_argument("--extended", action="store_true",
+                        help="Include demo save isolation, 300k-frame simulation, panorama/rain/snow")
+    for number, help_text in QA_ROUND_HELP.items():
+        parser.add_argument(f"--round{number}", dest="rounds", action="append_const", const=number, help=help_text)
+    parser.add_argument("--run-id", help="Set a fresh UTC ID for a resumable companion workflow")
+    parser.add_argument("--skip-visual", action="store_true", help="Run only gameplay assertions")
+    parser.add_argument("--self-test", action="store_true", help="Test the validator, not the game")
+    parser.add_argument("--focused", action="append", choices=FOCUSED_HEADLESS + FOCUSED_NATIVE,
+                        help="Run a named diagnostic suite (repeatable, cannot certify a release)")
+    parser.add_argument("--focused-graphics", action="store_true",
+                        help="Allow named graphical diagnostic suites to open local windows")
+    parser.add_argument("--min-fps", type=float, help="Fail visual cases whose reported average FPS is lower")
+    parser.add_argument("--max-p95-ms", type=float, help="Fail visual cases whose reported p95 frame time is higher")
+    parser.add_argument("--timeout", type=float, default=45, help="Timeout per build or game process, seconds")
+    return parser
 
 
 def main() -> int:
@@ -3236,167 +3389,27 @@ def main() -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="backslashreplace")
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--exe", type=Path, help="Test this existing game binary instead of building")
-    parser.add_argument("--extended", action="store_true",
-                        help="Include demo save isolation, 300k-frame simulation, panorama/rain/snow")
-    parser.add_argument("--round50", action="store_true", help="Require exact RGBA render parity")
-    parser.add_argument("--round49", action="store_true", help="Require visible read-only close controls and exact mouse dismissals")
-    parser.add_argument("--round48", action="store_true", help="Require exact Daybook summary rules, mouse replay and both screenshot sizes")
-    parser.add_argument("--round47", action="store_true", help="Require vi-guide-large pure, native and both visual sizes")
-    parser.add_argument("--round46", action="store_true", help="Require bag-search pure, native and both visual sizes")
-    parser.add_argument("--round45", action="store_true", help="Require studio-weather pure, native and both visual sizes")
-    parser.add_argument("--round44", action="store_true", help="Require chest-review pure, native and both visual sizes")
-    parser.add_argument("--round43", action="store_true", help="Require panel-pins pure, native and both visual sizes")
-    parser.add_argument("--round42", action="store_true", help="Require exact Vietnamese start and read-only board coverage")
-    parser.add_argument("--round41", action="store_true", help="Require exact idle pacing contract while unchanged active 60 cap still gates release")
-    parser.add_argument("--round40", action="store_true", help="Require exact Vietnamese panel text tests and both capture sizes")
-    parser.add_argument("--round39", action="store_true", help="Require seven-day outlook model, native read-only controls and both panel sizes")
-    parser.add_argument("--round38", action="store_true", help="Require 20 exact simulated mouse checks without files")
-    parser.add_argument("--round37", action="store_true", help="Require UTF-8 five-part Vietnamese guide and native shortcut context replay")
-    parser.add_argument("--round36", action="store_true", help="Require pure Git release scope, state, audit and receipt checks")
-    parser.add_argument("--round35", action="store_true", help="Require frame pacer tests and report either valid Windows backend at the original gates")
-    parser.add_argument("--round34", action="store_true", help="Require headless paired pacing diagnostic and provenance checks")
-    parser.add_argument("--round33", action="store_true", help="Require read-only save comparison, validated projections, and both capture sizes")
-    parser.add_argument("--round32", action="store_true", help="Require bounded name-only profile catalog, plain picker and CLI restrictions")
-    parser.add_argument("--round31", action="store_true", help="Require 20 exact native simulated controller chord scenarios")
-    parser.add_argument("--round30", action="store_true", help="Require a single visible Focus cue and exact clickable actions")
-    parser.add_argument("--round29", action="store_true", help="Require simulated focus-pause safety, V5 in-memory invariance and distinct recovery states")
-    parser.add_argument("--round28", action="store_true", help="Require 20 exact cross-system headless replays")
-    parser.add_argument("--round27", action="store_true", help="Require real Windows sibling save-write contention and fresh post-release write")
-    parser.add_argument("--round26", action="store_true", help="Require all four Controls directory pages and read-only save shortcuts")
-    parser.add_argument("--round25", action="store_true", help="Require separate practice lessons, isolated sentinels and forbidden named profiles")
-    parser.add_argument("--round24", action="store_true", help="Require localized HUD/panels and independent V3 preferences")
-    parser.add_argument("--round23", action="store_true", help="Require read-only Animal Care status, feed/collection preview and V5 transience")
-    parser.add_argument("--round22", action="store_true", help="Require exact native and independent scenery pixel parity")
-    parser.add_argument("--round21", action="store_true", help="Require exact Focus Assist selection, V5 non-mutation and marker movement")
-    parser.add_argument("--round20", action="store_true", help="Require farmhouse chest, isolated profile reload, and V1-V4 to V5")
-    parser.add_argument("--round19", action="store_true", help="Require walking route solver, save isolation and visible route toggle")
-    parser.add_argument("--round18", action="store_true", help="Require courier orders, native handoff and V1/V2/V3 to V4")
-    parser.add_argument("--round17", action="store_true", help="Require seasonal festivals, all timing boundaries and read-only replay")
-    parser.add_argument("--round16", action="store_true", help="Require Photo Studio native replay, clean/overlay and storage fixtures")
-    parser.add_argument("--round15", action="store_true", help="Require three Vietnamese guide tabs and accented layout checks")
-    parser.add_argument("--round14", action="store_true", help="Require named profile isolation, path negatives, and profile view")
-    parser.add_argument("--round13", action="store_true", help="Require persisted custom hotbar and V2 preference checks")
-    parser.add_argument("--round12", action="store_true", help="Require artisan UI and both legacy-to-V3 migrations")
-    parser.add_argument("--round11", action="store_true", help="Require explicit options persistence, compost, and contrast")
-    parser.add_argument("--round10", action="store_true", help="Require calendar/save health and lighting QA")
-    parser.add_argument("--run-id", help="Set a fresh UTC ID for a resumable companion workflow")
-    parser.add_argument("--round9", action="store_true", help="Require native-input starter walkthrough")
-    parser.add_argument("--round8", action="store_true", help="Require Pause, dusk conflict, and long paced benchmark")
-    parser.add_argument("--round7", action="store_true", help="Require dusk review, isolated bed autosave, and paced stress")
-    parser.add_argument("--round6", action="store_true", help="Require virtual controller, F2 photo, and strict CLI cases")
-    parser.add_argument("--round5", action="store_true", help="Require real-MAIN exit saves, conflict snapshots, and Daybook")
-    parser.add_argument("--round4", action="store_true", help="Require isolated V1 migration and rare-crop visuals")
-    parser.add_argument("--skip-visual", action="store_true", help="Run only gameplay assertions")
-    parser.add_argument("--self-test", action="store_true", help="Test the validator, not the game")
-    parser.add_argument("--min-fps", type=float, help="Fail visual cases whose reported average FPS is lower")
-    parser.add_argument("--max-p95-ms", type=float, help="Fail visual cases whose reported p95 frame time is higher")
-    parser.add_argument("--timeout", type=float, default=45, help="Timeout per build or game process, seconds")
+    parser = build_parser()
     args = parser.parse_args()
     snapshot = os.environ.get("COZY_QA_SNAPSHOT_SHA256")
     if snapshot is not None and not re.fullmatch(r"[0-9a-f]{64}", snapshot):
         parser.error("invalid inherited workflow SHA-256")
-    if args.round50:
-        args.round49 = True
-    if args.round49:
-        args.round48 = True
-    if args.round48:
-        args.round47 = True
-    if args.round47:
-        args.round46 = True
-    if args.round46:
-        args.round45 = True
-    if args.round45:
-        args.round44 = True
-    if args.round44:
-        args.round43 = True
-    if args.round43:
-        args.round42 = True
-    if args.round42:
-        args.round41 = True
-    if args.round41:
-        args.round40 = True
-    if args.round40:
-        args.round39 = True
-    if args.round39:
-        args.round38 = True
-    if args.round38:
-        args.round37 = True
-    if args.round37:
-        args.round36 = True
-    if args.round36:
-        args.round35 = True
-    if args.round35:
-        args.round34 = True
-    if args.round34:
-        args.round33 = True
-    if args.round33:
-        args.round32 = True
-    if args.round32:
-        args.round31 = True
-    if args.round31:
-        args.round30 = True
-    if args.round30:
-        args.round29 = True
-    if args.round29:
-        args.round28 = True
-    if args.round28:
-        args.round27 = True
-    if args.round27:
-        args.round26 = True
-    if args.round26:
-        args.round25 = True
-    if args.round25:
-        args.round24 = True
-    if args.round24:
-        args.round23 = True
-    if args.round23:
-        args.round22 = True
-    if args.round22:
-        args.round21 = True
-    if args.round21:
-        args.round20 = True
-    if args.round20:
-        args.round19 = True
-    if args.round19:
-        args.round18 = True
-    if args.round18:
-        args.round17 = True
-    if args.round17:
-        args.round16 = True
-    if args.round16:
-        args.round15 = True
-    if args.round15:
-        args.round14 = True
-    if args.round14:
-        args.round13 = True
-    if args.round13:
-        args.round12 = True
-    if args.round12:
-        args.round11 = True
-    if args.round11:
-        args.round10 = True
-    if args.round10:
-        args.round9 = True
-    if args.round9:
-        args.round8 = True
-    if args.round8:
-        args.round7 = True
-    if args.round7:
-        args.round6 = True
-    if args.round6:
-        args.round5 = True
-    if args.round5:
-        args.round4 = True
-    if args.round4:
-        args.extended = True
+    required_round = apply_rounds(args)
     if not 0 < args.timeout < float("inf"):
         parser.error("--timeout must be finite and positive")
     if args.min_fps is not None and (not (0 < args.min_fps < float("inf")) or args.skip_visual):
         parser.error("--min-fps must be finite and positive and requires visual cases")
     if args.max_p95_ms is not None and (not (0 < args.max_p95_ms < float("inf")) or args.skip_visual):
         parser.error("--max-p95-ms must be finite and positive and requires visual cases")
+    if args.focused:
+        if required_round or args.extended or args.self_test or args.min_fps is not None or args.max_p95_ms is not None:
+            parser.error("--focused cannot combine with matrix flags, thresholds, or --self-test")
+        if any(name != "validators" for name in args.focused) and (not args.exe or not args.exe.is_file()):
+            parser.error("--focused requires an existing --exe except for validators")
+        if any(name in FOCUSED_NATIVE for name in args.focused) and (not args.focused_graphics or args.skip_visual):
+            parser.error("Graphical focused suites require --focused-graphics and prohibit --skip-visual")
+    elif args.focused_graphics:
+        parser.error("--focused-graphics requires --focused")
     root = ROOT / "qa-results"
     root.mkdir(exist_ok=True)
     timestamp = args.run_id or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
@@ -3406,6 +3419,8 @@ def main() -> int:
     if run.exists():
         parser.error("This run ID already exists; a QA run always uses a fresh directory")
     run.mkdir()
+    if args.focused:
+        return run_focused(run, args)
     if args.self_test:
         try:
             self_test(run)
@@ -3420,7 +3435,8 @@ def main() -> int:
     readme = (ROOT / "README.md").read_bytes()
     (run / "tested-readme.md").write_bytes(readme)
     summary = {"timestamp_utc": timestamp, "started_at_utc": utc_now(), "cases": {},
-               "readme_sha256": hashlib.sha256(readme).hexdigest(), "extended": args.extended, "round4": args.round4, "round5": args.round5, "round6": args.round6, "round7": args.round7, "round8": args.round8, "round9": args.round9, "round10": args.round10, "round11": args.round11, "round12": args.round12, "round13": args.round13, "round14": args.round14, "round15": args.round15, "round16": args.round16, "round17": args.round17, "round18": args.round18, "round19": args.round19, "round20": args.round20, "round21": args.round21, "round22": args.round22, "round23": args.round23, "round24": args.round24, "round25": args.round25, "round26": args.round26, "round27": args.round27, "round28": args.round28, "round29": args.round29, "round30": args.round30, "round31": args.round31, "round32": args.round32, "round33": args.round33, "round34": args.round34, "round35": args.round35, "round36": args.round36, "round37": args.round37, "round38": args.round38, "round39": args.round39, "round40": args.round40, "round41": args.round41, "round42": args.round42, "round43": args.round43, "round44": args.round44, "round45": args.round45, "round46": args.round46, "round47": args.round47, "round48": args.round48, "round49": args.round49, "round50": args.round50, "expected_progress_schema": 5 if args.round20 else (4 if args.round18 else (3 if args.round12 else 2)),
+               "readme_sha256": hashlib.sha256(readme).hexdigest(), "extended": args.extended,
+               **round_evidence(required_round), "expected_progress_schema": 5 if args.round20 else (4 if args.round18 else (3 if args.round12 else 2)),
                "expected_options_schema": 3 if args.round24 else (2 if args.round13 else (1 if args.round11 else None)),
                "graphics_requested": not args.skip_visual, "workflow_snapshot_sha256": snapshot,
                "thresholds": {"average_fps_min": args.min_fps, "frame_p95_ms_max": args.max_p95_ms,
@@ -3431,6 +3447,7 @@ def main() -> int:
     geometry_ok = output_case(summary, "geometry-source", run / "geometry-source", audit_source)
     build_started_at = utc_now()
     build_started = time.perf_counter()
+    phase_started_at, phase_started = build_started_at, build_started
     try:
         if not args.exe:
             run_logged(["odin", "build", ".", f"-out:{executable}", "-o:speed"], ROOT, run / "build.log", args.timeout)
@@ -3446,6 +3463,7 @@ def main() -> int:
             "compiled_source_sha256": summary["cases"]["geometry-source"].get("source_sha256") if not args.exe else None,
         }
         print("PASS build" if not args.exe else "PASS existing executable located", flush=True)
+        phase_started_at, phase_started = utc_now(), time.perf_counter()
         def logic_case(work: Path) -> dict:
             output, duration = run_logged([str(executable), "--test"], work, work / "runtime.log", args.timeout)
             if not PASS_MARKER.search(output):
@@ -3959,18 +3977,17 @@ def main() -> int:
                                     lambda work: render_frame_parity_logic(executable, work, args.timeout))
             ok = parity_ok and ok
         if not args.skip_visual:
-            pictures_ok = render_suite(summary, run, executable, args.timeout, args.min_fps, args.max_p95_ms,
-                                       args.extended, args.round4, args.round5, args.round7, args.round8,
-                                       args.round10, args.round11, args.round12, args.round13, args.round14, args.round15, args.round16, args.round17, args.round18, args.round19, args.round20, args.round21, args.round22, args.round23, args.round24, args.round25, args.round26, args.round29, args.round30, args.round32, args.round33, args.round39, args.round40, args.round42, args.round43, args.round44, args.round45, args.round46, args.round47, args.round48, args.round49, args.round50)
+            pictures_ok = render_suite(summary, run, executable, timeout=args.timeout,
+                                       min_fps=args.min_fps, max_p95=args.max_p95_ms,
+                                       extended=args.extended, required_round=required_round)
             ok = pictures_ok and ok
         negative_ok = output_case(
             summary, "validator-negatives", run / "validator-negatives", negative_case,
         )
         ok = negative_ok and ok
     except (QAFailure, OSError) as exc:
-        summary["cases"]["build"] = {"status": "fail", "error": str(exc), "started_at_utc": build_started_at,
-                                      "case_seconds": round(time.perf_counter() - build_started, 3), "build_log": "build.log"}
-        print(f"FAIL build: {exc}", file=sys.stderr)
+        phase = record_suite_failure(summary, exc, phase_started_at, time.perf_counter() - phase_started)
+        print(f"FAIL {phase}: {exc}", file=sys.stderr)
         ok = False
     summary["status"] = "pass" if ok else "fail"
     summary["elapsed_seconds"] = round(time.perf_counter() - suite_start, 3)

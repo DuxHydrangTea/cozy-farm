@@ -35,7 +35,7 @@ panel_pin_apply :: proc(s:^Session)->bool {
     quest_pin_roadmap(&s.game,route)
     s.walk_pin=.None
     s.walk_path={}
-    tell(&s.game,"Map pin updated. N toggles the optional walking line.")
+    tell(&s.game,map_travel_notice(.Pin_Updated,s.game.vi_ui,pad_ready()))
     return true
 }
 panel_pin_reserve_close :: proc(panel:Panel)->bool {
@@ -66,17 +66,11 @@ panel_pin_draw :: proc(s:^Session,panel:rl.Rectangle) {
     if route.pin==.None {return}
     b:=panel_pin_rect(panel,panel_pin_reserve_close(s.game.panel))
     active:=panel_pin_matches(&s.game,route)
-    ink:=BAG_DEEP if active else BAG_CREAM
-    fill:=BAG_SOFT if active else BAG_DEEP
-    if s.game.panel==.Orders && s.game.high_contrast {
-        ink=SCENERY_HC_INK if active else SCENERY_HC_WHITE
-        fill=SCENERY_HC_WHITE if active else SCENERY_HC_INK
-    }
+    ink,fill:=map_pin_palette(active,s.game.high_contrast)
     rl.DrawRectangleRounded(b,0.35,7,fill)
     panel_pin_mark(b.x+17,b.y+16,19,active,s.game.high_contrast)
-    en:cstring="P: Pin on Map"
-    if active {en="Pinned"}
-    locale_ui_text(s.game.vi_ui,en,"Đã ghim" if active else "P: Ghim bản đồ",i32(b.x)+34,i32(b.y)+7,14,ink)
+    en,vi:=map_pin_action_caption(active)
+    locale_ui_text(s.game.vi_ui,en,vi,i32(b.x)+34,i32(b.y)+7,14,ink)
 }
 
 test_panel_pins_ui :: proc(o:Options) {
