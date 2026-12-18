@@ -403,6 +403,7 @@ art_pen :: proc(x, y: f32, kind: Beast, unlocked: bool, t: f32, contrast:=false,
     art_fence(x-81,y+79,x-35,y+79)
     art_fence(x+35,y+79,x+81,y+79)
     if kind == .Duck {
+        terrain_pond_deck_draw({x,y},contrast,view)
         if !terrain_pond_shore_draw({x,y+3},t,contrast,view) {art_pond(x,y+3,t)}
     } else {
         tint := art_clay
