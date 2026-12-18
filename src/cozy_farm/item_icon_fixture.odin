@@ -57,6 +57,16 @@ test_item_icon_ui :: proc(o:Options) {
         trade_row_icon_item(.Seeds,.Wheat)==.None && trade_row_icon_item(.Seeds,.None)==.None &&
         trade_row_icon_item(.Tools,.Wheat_Seed)==.None,
         "seed-shelf icon follows the real seed identity, not barter, basket or upgrades")
+    s.game.panel=.Market;s.game.player=STALL_POS[3]+{0,62};s.game.vi_ui=false;s.game.high_contrast=false
+    shop_reset()
+    qa_render_panel(&s,"qa-item-icons-market.png")
+    s.game.panel=.Market_Outlook;s.outlook_item=.Milk;s.game.vi_ui=true
+    qa_render_panel(&s,"qa-item-icons-outlook.png")
+    test_require(trade_row_icon_item(.Market,.Wheat)==.Wheat &&
+        trade_row_icon_item(.Market,.Milk)==.Milk && trade_row_icon_item(.Market,.Wheat_Seed)==.None &&
+        trade_row_icon_item(.Market,.None)==.None &&
+        market_outlook(&s.game,s.outlook_item).item==.Milk,
+        "Market art follows the offered item and the Outlook follows its own focus")
     test_require(s.game.inv==g.inv && s.game.coins==g.coins && s.game.slot==g.slot,
         "painting item icons never changes stock, wallet or equipment")
     test_require(qa_window_is_hidden(),"optional item-art QA remained hidden")
