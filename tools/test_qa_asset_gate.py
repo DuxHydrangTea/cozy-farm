@@ -42,6 +42,21 @@ class SourceGate(unittest.TestCase):
         with self.assertRaises(gate.AssetGateError):
             gate.check_source(ATLAS, raw + b"\nrl.LoadTexture(\"evil.png\")\n")
 
+    def test_item_atlas_review_allows_only_its_shape_and_one_local_sheet(self):
+        path = "src/cozy_farm/item_icon_atlas.odin"
+        raw = (PROJECT / path).read_bytes()
+        checked = gate.check_source(path, raw)
+        self.assertEqual(checked.local_pngs, ("assets/Icons/Outline/Food_Icons_Outline.png",))
+        self.assertFalse(checked.reviewed_refs)
+        for other in (raw.replace(b"128,192", b"256,192"),
+                      raw.replace(b"Food_Icons_Outline.png", b"Tool_Icons_Outline.png"),
+                      raw.replace(b"character_atlas_draw", b"character_atlas_read")):
+            self.assertNotEqual(raw, other)
+            with self.assertRaises(gate.AssetGateError):
+                gate.check_source(path, other)
+        with self.assertRaises(gate.AssetGateError):
+            gate.check_source("src/cozy_farm/item_atlas_copy.odin", raw)
+
     def test_embed_and_alias_fail_comments_remain_inert(self):
         for form in (b'#load("atlas.png")', b'#load_directory("assets")', b'# /* gap */ embed("atlas.png")',
                      b'import sneak "vendor:raylib"', b'using import "vendor:raylib"',
