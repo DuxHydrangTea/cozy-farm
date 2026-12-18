@@ -527,6 +527,7 @@ draw_frame :: proc(s:^Session,legacy_render:bool=false) {
     pen_fx_draw(s)
     render_hud(g,s.camera,s.focus_active,pointer_hint=hint)
     walk_route_eta_draw(s)
+    rain_road_hint_draw(s)
     s.presented_npcs=record_presented_npcs(s)
     chore_hint:=farm_chores_draw_bearing(s,chore_marker)
     s.presented_hud=record_presented_hud(s,chore_hint,farm_chores_world_mark(g,chore_marker,s.camera))
