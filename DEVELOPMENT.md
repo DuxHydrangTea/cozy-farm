@@ -70,6 +70,9 @@ when the sheet is missing. Check with `--test-farm-world-access --qa-livestock-a
 Animal Care may use a single optional local `assets/Outdoor decoration/Hay_Bales.png`
 pictogram to identify the feed-stock line, not a new feed item. The accessible
 text and bag counts are authoritative; inspect with `--qa-animal-care --qa-livestock-assets`.
+The same capture optionally uses `assets/Outdoor decoration/Nests.png` to mark
+ready chicken and duck eggs in the Ready column. The number and the separately
+reported room for collection remain authoritative, including when the bag is full.
 The farmhouse chest uses the open frame from its existing `Chest_Anim.png`
 while its reachable storage panel is open. The anchor, bounds and target
 are unchanged. Check the closed and open world frames and the panel with
