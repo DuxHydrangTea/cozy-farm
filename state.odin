@@ -21,6 +21,7 @@ Game :: struct {
     guide:Quest_Guide,
     notice:string,
     notice_t:f32,
+    photo_receipt:Photo_Receipt, // runtime only, never projected into progress
     panel:Panel,
     npc_selected:int,
     save_locked:bool,

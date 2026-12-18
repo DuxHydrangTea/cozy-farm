@@ -2,6 +2,9 @@ package cozy_farm
 import rl "vendor:raylib"
 import "core:math"
 
+FARM_RETURN_POS :: rl.Vector2{1355,510}
+SPRINTING_SPEED :: f32(310)
+
 Target_Kind :: enum {None,Gate,Bed,Process,Plot,Pen,Stall,NPC}
 Target :: struct {kind:Target_Kind,index:int}
 distance_sq :: proc(a,b:rl.Vector2) -> f32 { x:=a.x-b.x; y:=a.y-b.y; return x*x+y*y }
@@ -61,7 +64,7 @@ interact :: proc(g:^Game,t:Target) -> bool {
 }
 swap_area :: proc(g:^Game) {
     if g.area==.Farm {g.area=.Town; g.player=TOWN_START}
-    else {g.area=.Farm; g.player={1355,510}}
+    else {g.area=.Farm; g.player=FARM_RETURN_POS}
 }
 move_player :: proc(g:^Game,dt:f32) {
     x:=f32(int(rl.IsKeyDown(.D)||rl.IsKeyDown(.RIGHT))-int(rl.IsKeyDown(.A)||rl.IsKeyDown(.LEFT)))
@@ -69,7 +72,7 @@ move_player :: proc(g:^Game,dt:f32) {
     if x!=0 && y!=0 {x*=0.70710678; y*=0.70710678}
     if x==0 && y==0 {move:=pad_motion();x=move.x;y=move.y}
     speed:=WALKING_SPEED
-    if shift_held() || pad_hold(.LEFT_THUMB) {speed=310}
+    if shift_held() || pad_hold(.LEFT_THUMB) {speed=SPRINTING_SPEED}
     if x==0 && y==0 {return}
     old:=g.player
     slide_footstep(g,{x*speed*dt,y*speed*dt})

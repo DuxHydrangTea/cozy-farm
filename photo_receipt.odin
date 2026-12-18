@@ -1,0 +1,116 @@
+package cozy_farm
+
+import "core:os"
+import "core:strings"
+import "core:testing"
+import rl "vendor:raylib"
+
+Photo_Outcome :: enum {None, Saved, Capture_Failed, Folder_Protected, Write_Failed}
+Photo_Receipt :: struct {outcome:Photo_Outcome, basename:[84]u8, count:int}
+
+photo_receipt_notice :: proc(outcome:Photo_Outcome,vi:bool)->string {
+    switch outcome {
+    case .None: return ""
+    case .Saved: return "Đã lưu ảnh vào thư mục screenshots." if vi else "Photo saved to the screenshots folder."
+    case .Capture_Failed: return "Không lấy được ảnh từ cửa sổ game." if vi else "Photo capture failed."
+    case .Folder_Protected: return "screenshots là liên kết hoặc tệp, không phải thư mục." if vi else "Screenshots folder is linked or is not a directory."
+    case .Write_Failed: return "Không ghi được ảnh vào thư mục screenshots." if vi else "Could not write to the screenshots folder."
+    }
+    return ""
+}
+
+photo_receipt_advice :: proc(outcome:Photo_Outcome,vi:bool)->string {
+    switch outcome {
+    case .Capture_Failed: return "Quay lại cửa sổ game rồi chụp lại." if vi else "Bring the game window back, then try again."
+    case .Folder_Protected: return "Dùng thư mục screenshots thật trong thư mục game." if vi else "Use a game folder with a regular screenshots folder."
+    case .Write_Failed: return "Kiểm tra chỗ trống và quyền ghi của thư mục game." if vi else "Check free space and permission to write in the game folder."
+    case .None,.Saved: return ""
+    }
+    return ""
+}
+
+photo_receipt_record :: proc(g:^Game,outcome:Photo_Outcome,path: string="") {
+    receipt:=Photo_Receipt{outcome=outcome}
+    if outcome==.Saved {
+        name:=os.base(path)
+        safe:=len(name)<=len(receipt.basename) && strings.has_prefix(name,"cozy-photo-day") && strings.has_suffix(name,".png")
+        for c in name {
+            if !(('a'<=c && c<='z') || ('A'<=c && c<='Z') || ('0'<=c && c<='9') ||
+                c=='-' || c=='_' || c=='.') {safe=false;break}
+        }
+        if safe {receipt.count=copy(receipt.basename[:],transmute([]u8)name)}
+    }
+    g.photo_receipt=receipt
+    tell(g,photo_receipt_notice(outcome,g.vi_ui))
+}
+
+photo_receipt_failure :: proc(g:^Game,status:Save_Status) {
+    photo_receipt_record(g,.Folder_Protected if status==.Protected else .Write_Failed)
+}
+
+photo_receipt_current :: proc(g:^Game)->bool {
+    return g.photo_receipt.outcome!=.None && g.notice_t>0 &&
+        g.notice==photo_receipt_notice(g.photo_receipt.outcome,g.vi_ui)
+}
+
+photo_receipt_rows :: proc(receipt:^Photo_Receipt,vi:bool,width:i32)->Vi_Guide_Rows {
+    status:=photo_receipt_notice(receipt.outcome,vi)
+    detail:=photo_receipt_advice(receipt.outcome,vi)
+    if receipt.outcome==.Saved && receipt.count>0 && receipt.count<=len(receipt.basename) {
+        detail=string(receipt.basename[:receipt.count])
+    }
+    return vi_guide_flatten({status,detail,"","","",""},width,16)
+}
+
+photo_receipt_draw :: proc(g:^Game,sw,top:f32) {
+    receipt:=&g.photo_receipt
+    if receipt.outcome==.None {return}
+    width:=min(sw-36,710)
+    if width<200 {return}
+    rows:=photo_receipt_rows(receipt,g.vi_ui,i32(width)-62)
+    count:=min(4,rows.count)
+    if count<=0 {return}
+    x:=(sw-width)*0.5
+    height:=f32(count*25+12)
+    bg,ink:=BAG_CREAM,BAG_INK
+    if g.high_contrast {bg,ink=SCENERY_HC_INK,SCENERY_HC_WHITE}
+    art_round(x,top,width,height,0.23,bg)
+    mark_x,mark_y:=x+20,top+19
+    if receipt.outcome==.Saved {
+        art_line(mark_x-4,mark_y,mark_x,mark_y+4,2.2,ink)
+        art_line(mark_x,mark_y+4,mark_x+7,mark_y-5,2.2,ink)
+    } else {
+        art_line(mark_x-4,mark_y-5,mark_x+5,mark_y+5,2.2,ink)
+        art_line(mark_x+5,mark_y-5,mark_x-4,mark_y+5,2.2,ink)
+    }
+    for i in 0..<count {vi_draw(rows.lines[i],i32(x)+41,i32(top)+3+25*i32(i),16,ink)}
+}
+
+@(test)
+photo_receipt_text_test :: proc(t:^testing.T) {
+    g:=new_game();g.vi_ui=true
+    photo_receipt_record(&g,.Saved,"C:/private/person/screenshots/cozy-photo-day000001-farm-studio-Zp826wmTjb.png")
+    r:=g.photo_receipt
+    testing.expect(t,r.count>0 && !strings.contains(string(r.basename[:r.count]),"private"))
+    photo_receipt_record(&g,.Saved,"screenshots/cozy-photo-day1000000-town-studio-4294967295.png")
+    longest:=photo_receipt_rows(&g.photo_receipt,true,648)
+    testing.expect(t,longest.count==2 && longest.lines[1]=="cozy-photo-day1000000-town-studio-4294967295.png",
+        "real maximum-day generated basename stays on one readable line at compact resolution")
+    for outcome in Photo_Outcome {
+        if outcome==.None {continue}
+        locales:=[2]bool{false,true}
+        for vi in locales {
+            r.outcome=outcome
+            rows:=photo_receipt_rows(&r,vi,598)
+            testing.expect(t,!rows.truncated && rows.count>0 && rows.count<=4)
+            for i in 0..<rows.count {
+                testing.expect(t,vi_supported(rows.lines[i]) && vi_width(rows.lines[i],16)<=598)
+            }
+        }
+    }
+    photo_receipt_record(&g,.Folder_Protected)
+    testing.expect(t,photo_receipt_current(&g) && g.photo_receipt.count==0 &&
+        g.notice==photo_receipt_notice(.Folder_Protected,true))
+    tell(&g,"Different notice.")
+    testing.expect(t,!photo_receipt_current(&g))
+}

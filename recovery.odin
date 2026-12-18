@@ -6,6 +6,7 @@ import rl "vendor:raylib"
 Backup_Review :: struct {
     valid:bool,
     primary,backup:Progress_Stamp,
+    wall_deadline:f64,
 }
 
 backup_disarm :: proc(s:^Session) {
@@ -13,12 +14,20 @@ backup_disarm :: proc(s:^Session) {
     s.backup_review={}
 }
 
+backup_clock_now :: proc()->f64 {
+    return rl.GetTime() if rl.IsWindowReady() else 0
+}
+backup_recent :: proc(s:^Session,now:f64)->bool {
+    return s.backup_review.valid && s.backup_until>s.elapsed &&
+        (s.backup_review.wall_deadline==0 || (now>=0 && now<s.backup_review.wall_deadline))
+}
+
 backup_action :: proc(s:^Session) {
     g:=&s.game
     if g.demo_mode {save_ui_tell(g,.Backup_Demo);return}
     probe:=check_profile_read(g)
     if probe!=.OK && probe!=.Missing {backup_disarm(s);save_ui_tell(g,.Backup_Path_Protected);return}
-    if s.backup_until>s.elapsed && s.backup_review.valid {
+    if backup_recent(s,backup_clock_now()) {
         expected:=s.backup_review
         backup_disarm(s)
         stale:bool
@@ -45,7 +54,9 @@ backup_action :: proc(s:^Session) {
     defer delete(related)
     backup:=inspect_save_entry(related)
     if save_health_usable(backup.health) && backup.signature.known {
-        s.backup_review={true,primary.signature,backup.signature}
+        wall:=backup_clock_now()
+        s.backup_review={valid=true,primary=primary.signature,backup=backup.signature,
+                         wall_deadline=wall+3.3 if rl.IsWindowReady() else 0}
         s.backup_until=s.elapsed+3.3
         save_ui_tell(g,.Backup_Confirm)
     } else {save_ui_tell(g,.Backup_None_Readable)}

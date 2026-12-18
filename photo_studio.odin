@@ -2,7 +2,6 @@ package cozy_farm
 
 import "core:fmt"
 import "core:math"
-import "core:strings"
 import rl "vendor:raylib"
 
 Studio_State :: struct {
@@ -11,7 +10,7 @@ Studio_State :: struct {
     anchor, anchor_next, light: int,
     anchor_label:cstring,
     sky:Studio_Weather,
-    feedback: f32,
+    feedback, weather_elapsed: f32,
 }
 
 STUDIO_LABELS :: [5]cstring{"Live light","Dawn","Noon","Dusk","Night"}
@@ -33,7 +32,7 @@ studio_anchors :: proc(g:^Game)->[4]Photo_Anchor {
 }
 
 studio_begin :: proc(s:^Session) {
-    s.studio=Studio_State{active=true,overlay=true,camera=s.camera,anchor=-1}
+    s.studio=Studio_State{active=true,overlay=true,camera=s.camera,anchor=-1,weather_elapsed=s.elapsed}
     studio_bound(&s.studio.camera,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()))
 }
 
@@ -63,6 +62,7 @@ studio_step :: proc(s:^Session,dt:f32) {
     q.camera.zoom+=rl.GetMouseWheelMove()*0.13+f32(trigger)*dt*0.8
     studio_pan_anchor(q,pan,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()))
     q.feedback=max(0,q.feedback-dt)
+    q.weather_elapsed=studio_weather_tick(q.weather_elapsed,dt,s.reduced_motion)
     if rl.IsKeyPressed(.F2) || pad_press(.RIGHT_FACE_DOWN) {q.shot=true}
 }
 
@@ -81,19 +81,28 @@ studio_pan_anchor :: proc(q:^Studio_State,pan:rl.Vector2,w,h:f32) {
     studio_bound(&q.camera,w,h)
 }
 
-studio_render :: proc(s:^Session) {
-    q:=&s.studio
-    preview:=s.game
+studio_weather_tick :: proc(phase,dt:f32,reduced:bool)->f32 {
+    if reduced || !(dt>0 && dt<=1) {return phase}
+    return min(1e6,phase+dt)
+}
+studio_light_clock :: proc(g:^Game,q:^Studio_State)->f32 {
     clocks:=STUDIO_CLOCKS
+    return clocks[q.light] if q.light>0 && q.light<len(clocks) else g.clock
+}
+
+studio_render :: proc(s:^Session,ready_to_capture:=true) {
+    q:=&s.studio
     lights:=STUDIO_LABELS
-    if q.light!=0 {preview.clock=clocks[q.light]}
+    elapsed:=0 if s.reduced_motion else s.elapsed
+    weather_phase:=0 if s.reduced_motion else q.weather_elapsed
     rl.BeginDrawing()
     rl.ClearBackground({43,58,46,255})
-    render_world(&preview,q.camera,0 if s.reduced_motion else s.elapsed,s.game.clock,true,sky=q.sky)
-    if q.shot {
+    render_world(&s.game,q.camera,elapsed,clean=true,sky=q.sky,
+        light_override=studio_light_clock(&s.game,q),weather_override=weather_phase)
+    if q.shot && ready_to_capture {
         q.shot=false
         save_player_photo(&s.game,true)
-        q.feedback=2.3
+        q.feedback=3.2 if s.game.photo_receipt.outcome==.Saved else 4.2
     }
     if q.overlay {
         label:cstring="Free camera"
@@ -101,11 +110,7 @@ studio_render :: proc(s:^Session) {
         else if q.anchor>=0 && q.anchor<4 {label=studio_anchors(&s.game)[q.anchor].label} // synthetic direct-set captures
         photo_overlay_draw(&s.game,q.camera,label,lights[q.light],q.sky)
     }
-    if q.feedback>0 {
-        w:=rl.GetScreenWidth()
-        rl.DrawRectangleRounded({f32(w-320)*0.5,70,320,30},0.30,9,BAG_DEEP)
-        art_text(strings.clone_to_cstring(s.game.notice,context.temp_allocator),f32(w-295)*0.5,77,16,BAG_CREAM)
-    }
+    if q.feedback>0 {photo_receipt_draw(&s.game,f32(rl.GetScreenWidth()),84)}
     window_pause_draw(s)
     rl.EndDrawing()
     free_all(context.temp_allocator)

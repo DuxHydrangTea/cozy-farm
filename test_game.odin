@@ -248,10 +248,14 @@ report_frame_metrics :: proc(samples:[]f64, elapsed:f64) {
 
 
 qa_write_png :: proc(name:cstring) {
-    data,size:=frame_png()
+    w,h:i32
+    data,size:=frame_png(&w,&h)
     if data==nil || size<=0 {fmt.println("ERROR: PNG capture encoding failed");os.exit(1)}
     defer rl.MemFree(data)
-    fmt.printf("QA_VIEWPORT=%dx%d\n",rl.GetScreenWidth(),rl.GetScreenHeight())
+    if w!=rl.GetScreenWidth() || h!=rl.GetScreenHeight() {
+        fmt.printf("QA_WINDOW_LOGICAL=%dx%d\n",rl.GetScreenWidth(),rl.GetScreenHeight())
+    }
+    fmt.printf("QA_VIEWPORT=%dx%d\n",w,h)
     payload:=cast([^]byte)data
     if err:=os.write_entire_file(string(name),payload[:int(size)]); err!=nil {
         fmt.println("ERROR: unable to write screenshot",string(name),err)

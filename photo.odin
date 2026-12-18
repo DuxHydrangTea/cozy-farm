@@ -9,20 +9,42 @@ import rgl "vendor:raylib/rlgl"
 
 PLAYER_PHOTO_DIRECTORY :: "screenshots"
 
-frame_png :: proc() -> (rawptr, c.int) {
-    if !photo_drawable(rl.GetScreenWidth(),rl.GetScreenHeight(),rl.GetRenderWidth(),rl.GetRenderHeight(),rl.IsWindowMinimized()) {return nil,0}
+PHOTO_PIXEL_BUDGET :: i64(16*1024*1024) // At most 64 MiB of decoded RGBA.
+
+photo_pixels_ok :: proc(w,h:i32)->bool {
+    return w>0 && h>0 && i64(w)*i64(h)<=PHOTO_PIXEL_BUDGET
+}
+
+photo_capture_bounds :: proc(v:Capture_Viewport,minimized:bool)->bool {
+    return !minimized && photo_pixels_ok(v.w,v.h) && photo_pixels_ok(v.rw,v.rh)
+}
+
+Photo_Crop_Plan :: struct {x,y,width,height:i32,valid:bool}
+photo_crop_plan :: proc(v:Capture_Viewport,source_w,source_h:i32)->Photo_Crop_Plan {
+    if !photo_capture_bounds(v,false) || !photo_pixels_ok(source_w,source_h) {return {}}
+    // Raylib reports physical render dimensions at high DPI. Old drivers can
+    // expose extra padding in the readback. Keep only the active bottom-aligned
+    // content; refuse a buffer that cannot contain that rectangle.
+    if source_w<v.rw || source_h<v.rh {return {}}
+    return {0,source_h-v.rh,v.rw,v.rh,true}
+}
+
+frame_png :: proc(actual_w:^i32=nil,actual_h:^i32=nil) -> (rawptr, c.int) {
+    v:=capture_current_viewport()
+    if !photo_capture_bounds(v,rl.IsWindowMinimized()) {return nil,0}
     frame := rl.LoadImageFromScreen()
+    if frame.data == nil {return nil,0}
     defer rl.UnloadImage(frame)
-    width, height := rl.GetScreenWidth(), rl.GetScreenHeight()
-    // Keep the logical scene instead of including unused Windows DPI backbuffer edges.
-    if rl.GetRenderWidth() == width && rl.GetRenderHeight() == height &&
-       (frame.width > width || frame.height > height) &&
-       frame.width >= width && frame.height >= height {
-        rl.ImageCrop(&frame, {0, f32(frame.height-height), f32(width), f32(height)})
+    crop:=photo_crop_plan(v,frame.width,frame.height)
+    if !crop.valid {return nil,0}
+    if crop.width!=frame.width || crop.height!=frame.height {
+        rl.ImageCrop(&frame,{f32(crop.x),f32(crop.y),f32(crop.width),f32(crop.height)})
     }
-    if frame.data == nil || frame.width <= 0 || frame.height <= 0 { return nil, 0 }
+    if frame.data==nil || frame.width!=crop.width || frame.height!=crop.height {return nil,0}
     size: c.int
     data := rl.ExportImageToMemory(frame, ".png", &size)
+    if actual_w!=nil {actual_w^=frame.width}
+    if actual_h!=nil {actual_h^=frame.height}
     return data, size
 }
 
@@ -45,8 +67,7 @@ photo_filename_pattern :: proc(day: int, area: Area, composed := false) -> strin
 // Explicit F2/Studio capture only. No path checks or mkdir happen on entry to Studio.
 save_player_photo :: proc(g: ^Game, composed := false) {
     if status:=photo_preflight_status(PLAYER_PHOTO_DIRECTORY);status!=.OK {
-        if status==.Protected {tell(g,"Screenshots folder is linked or is not a directory.")}
-        else {tell(g,"Could not write to the screenshots folder.")}
+        photo_receipt_failure(g,status)
         return
     }
     // Flush current geometry before swap; the other back buffer can still be black.
@@ -54,17 +75,16 @@ save_player_photo :: proc(g: ^Game, composed := false) {
     data, size := frame_png()
     if data == nil || size <= 0 {
         if data != nil { rl.MemFree(data) }
-        tell(g, "Photo capture failed.")
+        photo_receipt_record(g,.Capture_Failed)
         return
     }
     defer rl.MemFree(data)
     payload := cast([^]byte)data
     path, status := write_photo_to_directory(PLAYER_PHOTO_DIRECTORY, g.day, g.area, composed, payload[:int(size)])
-    if status == .Protected { tell(g, "Screenshots folder is linked or is not a directory."); return }
-    if status != .OK { tell(g, "Could not write to the screenshots folder."); return }
-    fmt.println("Cozy photo saved:", path)
+    if status!=.OK {photo_receipt_failure(g,status);return}
+    fmt.println("Cozy photo saved:",path)
+    photo_receipt_record(g,.Saved,path)
     delete(path)
-    tell(g, "Photo saved to the screenshots folder.")
 }
 
 prepare_photo_directory :: proc(directory: string) -> Save_Status {

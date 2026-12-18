@@ -706,8 +706,8 @@ art_glowing_lamp :: proc(p: rl.Vector2, camera: rl.Camera2D, t, strength: f32) {
     art_dot(c.x,c.y,max(1,2*camera.zoom),rl.Fade(art_cream,strength))
 }
 
-art_lanterns :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32) {
-    strength := clamp((g.clock-435)/45,0,1)
+art_lanterns :: proc(g: ^Game, camera: rl.Camera2D, elapsed,light_clock:f32) {
+    strength := clamp((light_clock-435)/45,0,1)
     if strength <= 0 { return }
     if g.area==.Town {
         for p in STALL_POS {
@@ -726,6 +726,20 @@ art_lanterns :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32) {
     }
 }
 
+Weather_Particle_Seed :: struct {x,y,speed:f32}
+@(private) weather_seed_cache:[18]Weather_Particle_Seed
+@(private) weather_seeds_ready:bool
+weather_seed_generate :: proc(i:int)->Weather_Particle_Seed {
+    return {art_noise(i+1270),art_noise(i+1420),art_noise(i+1600)}
+}
+weather_particle_seeds :: proc()->^[18]Weather_Particle_Seed {
+    if !weather_seeds_ready {
+        for &p,i in weather_seed_cache {p=weather_seed_generate(i)}
+        weather_seeds_ready=true
+    }
+    return &weather_seed_cache
+}
+
 art_forecast_weather :: proc(day: int, elapsed: f32, contrast:=false,preview:=Studio_Weather.Live) {
     sky := studio_weather_resolve(day,preview)
     if sky==.Clear { return }
@@ -733,10 +747,8 @@ art_forecast_weather :: proc(day: int, elapsed: f32, contrast:=false,preview:=St
     rl.DrawRectangle(0,0,width,height,studio_weather_tint(day,preview))
     if sky==.Cloudy { return }
     w, h := f32(width), f32(height)
-    for i in 0..<18 {
-        x := art_noise(i+1270)
-        y := art_noise(i+1420)
-        speed := art_noise(i+1600)
+    for particle,i in weather_particle_seeds()^ {
+        x,y,speed:=particle.x,particle.y,particle.speed
         if sky==.Rain {
             y += elapsed*(0.28+speed*0.19)
             x += elapsed*0.063
@@ -762,7 +774,7 @@ art_forecast_weather :: proc(day: int, elapsed: f32, contrast:=false,preview:=St
     }
 }
 
-render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock:=f32(-1), clean:=false, walk:^Walk_Route=nil,full_view:=false,precision:=false,sky:=Studio_Weather.Live,pointer_hint:^Render_Frame_Pointer=nil,legacy_animals:=false) {
+render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock:=f32(-1), clean:=false, walk:^Walk_Route=nil,full_view:=false,precision:=false,sky:=Studio_Weather.Live,pointer_hint:^Render_Frame_Pointer=nil,legacy_animals:=false,light_override:=f32(-1),weather_override:=f32(-1)) {
     if pointer_hint!=nil {pointer_hint^={}}
     town := g.area == .Town
     theme := 229 if town else 501
@@ -797,14 +809,16 @@ render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock
     art_player_avatar(g,elapsed)
     art_air(WORLD_W,WORLD_H,elapsed,theme,view)
     rl.EndMode2D()
+    light:=light_override if light_override>=0 else g.clock
+    weather_elapsed:=weather_override if weather_override>=0 else elapsed
     if g.high_contrast {
-        scenery_daylight(g.clock,true)
-        art_forecast_weather(g.day,elapsed,true,sky)
+        scenery_daylight(light,true)
+        art_forecast_weather(g.day,weather_elapsed,true,sky)
     } else {
-        art_forecast_weather(g.day,elapsed,false,sky)
-        scenery_daylight(g.clock)
+        art_forecast_weather(g.day,weather_elapsed,false,sky)
+        scenery_daylight(light)
     }
-    art_lanterns(g,camera,elapsed)
+    art_lanterns(g,camera,elapsed,light)
     if !clean && !precision {art_pointer_marker(g,camera,hover,foot,reachable)}
 
 }
@@ -1118,7 +1132,8 @@ art_hud_hint :: proc(g: ^Game, camera: rl.Camera2D, sw, sh: f32,precision:=false
         shown := art_fit_action_hint(scratch[:],hint,false,zone.width-44)
         art_center(shown,sw/2,zone.y+7,17,art_cream)
     }
-    hud_notice_draw(g,sw,sh)
+    if photo_receipt_current(g) {photo_receipt_draw(g,sw,153)}
+    else {hud_notice_draw(g,sw,sh)}
 }
 
 art_hud_ledger :: proc(g: ^Game, sw: f32) {

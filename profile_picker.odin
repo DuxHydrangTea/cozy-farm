@@ -10,7 +10,7 @@ Profile_Picker :: struct {
     field:Profile_Slug_Input,
     input_feedback:Profile_Input_Feedback,
     row:int,
-    typed,accepted,closed,vi_ui:bool,
+    typed,accepted,closed,vi_ui,language_changed:bool,
 }
 
 profile_picker_rect :: proc()->rl.Rectangle {
@@ -27,7 +27,7 @@ profile_picker_play :: proc(r:rl.Rectangle)->rl.Rectangle {
 }
 PICKER_VI_TITLE :: "CHỌN NÔNG TRẠI"
 PICKER_VI_INTRO :: "Chọn trại trước khi chơi. Danh sách chỉ hiển thị tên."
-PICKER_VI_SCOPE :: "Chỉ menu này. Trong game: F4."
+PICKER_VI_SCOPE :: "Lượt này; lưu trong F4."
 PICKER_VI_MAIN :: "Nông trại chính"
 PICKER_VI_ENTER_NAME :: "Nhập tên nông trại"
 PICKER_VI_PROTECTED :: "Thư mục được bảo vệ"
@@ -44,6 +44,12 @@ profile_picker_language_rect :: proc(r:rl.Rectangle)->rl.Rectangle {
 
 profile_picker_toggle_language :: proc(s:^Profile_Picker) {
     s.vi_ui=!s.vi_ui
+    s.language_changed=true
+}
+
+profile_picker_launch_language :: proc(s:^Profile_Picker,requested:Launch_Language)->Launch_Language {
+    if !s.language_changed {return requested}
+    return .Vietnamese if s.vi_ui else .English
 }
 
 profile_picker_status_vi :: proc(c:^Profile_Catalog,typing,valid:bool)->string {
@@ -65,12 +71,12 @@ profile_picker_draw_language :: proc(s:^Profile_Picker,r:rl.Rectangle) {
     b:=profile_picker_language_rect(r)
     rl.DrawRectangleRounded(b,0.31,8,BAG_DEEP)
     if s.vi_ui {
-        art_center("F4: English",b.x+b.width*0.5,b.y+8,15,BAG_CREAM)
+        art_center("F4 / Y: English",b.x+b.width*0.5,b.y+8,15,BAG_CREAM)
         vi_draw(PICKER_VI_SCOPE,i32(r.x)+470,i32(r.y)+76,13,BAG_DEEP)
     } else {
-        label:="F4: Tiếng Việt"
-        vi_draw(label,i32(b.x+(b.width-f32(vi_width(label,14)))*0.5),i32(b.y)+4,14,BAG_CREAM)
-        rl.DrawText("Menu language only. In-game: F4.",i32(r.x)+470,i32(r.y)+82,14,BAG_DEEP)
+        label:="F4/Y: Tiếng Việt"
+        vi_draw(label,i32(b.x+(b.width-f32(vi_width(label,13)))*0.5),i32(b.y)+5,13,BAG_CREAM)
+        rl.DrawText("This launch only; save via F4.",i32(r.x)+470,i32(r.y)+82,14,BAG_DEEP)
     }
 }
 profile_picker_select :: proc(s:^Profile_Picker)->(string,bool) {
@@ -82,7 +88,7 @@ profile_picker_step :: proc(s:^Profile_Picker) {
     r:=profile_picker_rect()
     clicked:=rl.IsMouseButtonPressed(.LEFT)
     point:=rl.GetMousePosition()
-    if rl.IsKeyPressed(.F4) || (clicked && rl.CheckCollisionPointRec(point,profile_picker_language_rect(r))) {
+    if rl.IsKeyPressed(.F4) || pad_press(.RIGHT_FACE_UP) || (clicked && rl.CheckCollisionPointRec(point,profile_picker_language_rect(r))) {
         profile_picker_toggle_language(s)
         return
     }
@@ -189,7 +195,7 @@ test_locale_profile_picker :: proc() {
         {PICKER_VI_INTRO,16,727},
         {PICKER_VI_SCOPE,13,283},
         {"Home/End: đầu/cuối | PgUp/PgDn: trang",13,370},
-        {"F4: Tiếng Việt",14,150},
+        {"F4/Y: Tiếng Việt",13,150},
         {PICKER_VI_MAIN,15,310},
         {PICKER_VI_ENTER_NAME,16,283},
         {PICKER_VI_PROTECTED,16,283},
@@ -200,7 +206,7 @@ test_locale_profile_picker :: proc() {
         {PICKER_VI_INVALID,16,295},
         {PICKER_VI_NAV,15,728},
         {PICKER_VI_BACKUP,15,728},
-        {"F4: English",15,150},
+        {"F4 / Y: English",15,150},
     }
     fit:=true
     for m in measurements { fit_line:=vi_supported(m.line) && vi_width(m.line,m.size)<=m.limit; if !fit_line {fmt.printfln("Picker text %s width=%d limit=%d supported=%v",m.line,vi_width(m.line,m.size),m.limit,vi_supported(m.line))}; fit=fit && fit_line }
@@ -244,19 +250,19 @@ test_locale_profile_picker :: proc() {
         s.row==1 && s.typed && !s.accepted && !s.closed && s.field==old_field && s.catalog==old_catalog,
         "picker language is temporary and never changes the ASCII name, catalog, or selected farm")
 }
-run_profile_picker :: proc(o:Options)->(string,bool) {
+run_profile_picker :: proc(o:Options)->(string,Launch_Language,bool) {
     pad_enabled=!o.no_gamepad
     init_screen(o)
     defer rl.CloseWindow()
-    s:=Profile_Picker{catalog=profile_catalog_read()}
+    s:=Profile_Picker{catalog=profile_catalog_read(),vi_ui=launch_language_vietnamese(o.language,false)}
     for !rl.WindowShouldClose() && !s.closed && !s.accepted {
         profile_picker_step(&s)
         profile_picker_draw(&s)
     }
-    if !s.accepted || s.closed {return "",false}
+    if !s.accepted || s.closed {return "",o.language,false}
     choice,ok:=profile_picker_select(&s)
-    if !ok {return "",false}
-    return strings.clone(choice,context.allocator),true
+    if !ok {return "",o.language,false}
+    return strings.clone(choice,context.allocator),profile_picker_launch_language(&s,o.language),true
 }
 
 profile_picker_fixture :: proc(dir:string)->Profile_Catalog {
@@ -282,9 +288,19 @@ test_profile_picker_ui :: proc(o:Options) {
     for ch in "greenhouse" {_=profile_slug_append(&s.field,i32(ch))}
     p,ok=profile_picker_select(&s)
     test_require(ok && p=="greenhouse" && !s.accepted,"new validated name remains metadata until Play")
+    before_field:=s.field
+    before_catalog:=s.catalog
+    untouched:=profile_picker_launch_language(&s,.Stored)==.Stored
+    pad_mock=true;pad_enabled=true
+    pad_frame={connected=true}
+    pad_frame.pressed[.RIGHT_FACE_UP]=true
+    profile_picker_step(&s)
+    pad_mock=false;pad_frame={}
+    locale_ok:=untouched && s.vi_ui && s.typed && s.field==before_field && s.catalog==before_catalog &&
+        profile_picker_launch_language(&s,.English)==.Vietnamese && !s.accepted
     rl.PlayAutomationEvent({type=QA_KEY_DOWN,params={i32(rl.KeyboardKey.ESCAPE),0,0,0}})
     profile_picker_step(&s)
-    test_require(s.closed && !s.accepted,"Escape exits without opening any farm")
+    test_require(locale_ok && s.closed && !s.accepted,"Escape exits without opening any farm; pad Y changes only this launch's language")
     test_require(profile_entry_status(SAVE_FILE,false)==.Missing &&
        profile_entry_status(SETTINGS_FILE,false)==.Missing,"picker creates no progress or options")
     fmt.println("QA_TEST_PASS")

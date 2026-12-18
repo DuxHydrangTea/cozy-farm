@@ -36,6 +36,7 @@ Save_UI_Notice :: enum {
     Backup_Confirm,
     Backup_None_Readable,
     Backup_Busy,
+    Persistence_Conflict,
 }
 
 save_ui_notice :: proc(kind:Save_UI_Notice,vi:bool)->string {
@@ -71,6 +72,7 @@ save_ui_notice :: proc(kind:Save_UI_Notice,vi:bool)->string {
     case .Backup_Unsafe: return "Không thể khôi phục bản lưu chính an toàn. Các tệp vẫn nguyên vẹn." if vi else "Primary save could not be safely recovered. Files were not changed."
     case .Backup_Confirm: return "Đã kiểm tra bản dự phòng. Nhấn F8 lần nữa để khôi phục." if vi else "Press F8 again to restore the validated backup."
     case .Backup_None_Readable: return "Không có bản dự phòng đọc được. Các tệp vẫn nguyên vẹn." if vi else "No readable backup is available. Files were not changed."
+    case .Persistence_Conflict: return "Hãy bấm từng phím F5, F6, F8 hoặc F9. Chưa thay đổi tệp." if vi else "Press just one of F5, F6, F8 or F9. No files changed."
     case .Backup_Busy: return "Cửa sổ Cozy Farm khác đang ghi. Không đổi dữ liệu. Nhấn F8 để kiểm tra lại." if vi else "Another Cozy Farm is writing. No data changed. Press F8 to recheck the backup."
     }
     return ""

@@ -654,8 +654,10 @@ def round6_case(executable: Path, work: Path, name: str, timeout: float, virtual
     if name == "unknown-cli":
         bad = "--not-an-option"
         output, elapsed = run_logged([str(executable), bad], work, log, timeout, 2, check_runtime_logs=False)
-        if f"Unknown or invalid option: {bad}" not in output or "initialized raylib" in output.lower() or "initializing raylib" in output.lower():
-            raise QAFailure("Expected argument diagnostic before any Raylib window initialization")
+        diagnostic = "Unknown option. Run --help for the supported launch options."
+        if (not output.startswith(diagnostic + "\n") or bad in output or
+            re.search(r"initializ(?:ed|ing) raylib", output, re.I)):
+            raise QAFailure("Expected the unknown-option diagnostic without echoing input or starting Raylib")
         if {p.name for p in work.iterdir()} != {"runtime.log"}:
             raise QAFailure("Unknown option produced files before terminating")
         return {"expected_exit_code": 2, "actual_exit_code": 2, "window_not_initialized": True,
@@ -961,7 +963,8 @@ def profile_case(executable: Path, work: Path, name: str, timeout: float, *, sav
     if name == "invalid-profile-cli":
         bad = "--profile=../outside"
         output, elapsed = run_logged([str(executable), bad], work, log, timeout, 2, check_runtime_logs=False)
-        if (f"Unknown or invalid option: {bad}" not in output or
+        diagnostic = "--profile expects 1-24 characters: a-z, 0-9 or hyphen."
+        if (not output.startswith(diagnostic + "\n") or "../outside" in output or
             re.search(r"initializ(?:ed|ing) raylib", output, re.I) or
             {p.name for p in work.iterdir()} != {log.name}):
             raise QAFailure("Invalid path-like profile did not fail before window initialization and file creation")
