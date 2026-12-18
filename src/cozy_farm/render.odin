@@ -805,7 +805,10 @@ render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock
         if hover.kind==.None && g.panel==.None {
             key:=target_at(g,g.player)
             if pointer_hint!=nil {pointer_hint.key_target=key;pointer_hint.key_fresh=true}
+            farm_batch_footprint_draw(g,key,bulk_held(),view)
             art_focus(g,elapsed,key)
+        } else if reachable {
+            farm_batch_footprint_draw(g,hover,bulk_held(),view)
         }
         walk_route_draw_world(walk,g,elapsed)
         quest_waypoint_world(g,elapsed)
