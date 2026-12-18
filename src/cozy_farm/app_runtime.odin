@@ -4,7 +4,7 @@ import rl "vendor:raylib"
 import "core:fmt"
 
 KEY_SLOTS :: [9]rl.KeyboardKey{.ONE,.TWO,.THREE,.FOUR,.FIVE,.SIX,.SEVEN,.EIGHT,.NINE}
-Session :: struct {game:Game, camera:rl.Camera2D, elapsed:f32, fade:f32, swapped:bool, backup_until:f32, backup_review:Backup_Review, fx:[24]Plot_Fx, fx_head:int, pen_fx:[Beast]Pen_Fx, bag_focus:Item, bag_bind_slot:int, reduced_motion:bool, diagnostics:bool,journey:Journey_Log,overview:bool,photo_requested:bool,pause_index:int,quit_requested:bool,quit_handled:In_Game_Quit,vi_page:int,calendar_index:int,save_health:Save_Health_Summary,save_health_checked:bool,options_index:int,settings_token:Progress_Stamp,settings_state:Save_Status,settings_saved:bool,compost_index:int,pantry_index,pantry_batches:int,pantry_withdraw_review:Pantry_Withdraw_Plan,studio:Studio_State,order_armed,order_breakfast,order_specialty:bool,walk_line:bool,walk_path:Walk_Route,walk_cooldown:f32,walk_pin:Quest_Waypoint,walk_area:Area,walk_origin,walk_goal:rl.Vector2,chest_filter:Storage_Filter,chest_index,chest_qty,chest_exact:int,chest_deposit,chest_source_only:bool,focus_active:bool,focus_index:int,focus_last:Target,care_index:int,practice_enabled:bool,practice_index:int,control_index:int,window_pause:Window_Pause_State,save_review_open:bool,real_frame_dt,real_frame_average:f32,pacer_native,pacer_idle:bool,outlook_item:Item,chest_review:Chest_Review_State,bag_query:Bag_Search_Input,bag_search_index:int,vi_large:bool,vi_chunk:int,journal_yesterday:bool,land_target:int,option_ui:Options_UI_State,field_draft:Field_Draft,capture:Capture_Frame_State,town_errand:Town_Errand,town_welcomed:bool,launch_notice:Launch_Window_Notice,commit_ui:Commit_Modal_State,presented_npcs:Presented_NPCs,save_health_from_profile:bool,field_prep:Field_Prep,rehome:Animal_Rehome_State,chores:Farm_Chores,presented_hud:Presented_HUD,festival_visit:Festival_Visit,practice:Practice_UI,hotbar_scroll:Hotbar_Scroll,tool_audio:Tool_Audio}
+Session :: struct {game:Game, camera:rl.Camera2D, elapsed:f32, fade:f32, swapped:bool, backup_until:f32, backup_review:Backup_Review, fx:[24]Plot_Fx, fx_head:int, pen_fx:[Beast]Pen_Fx, bag_focus:Item, bag_bind_slot:int, reduced_motion:bool, diagnostics:bool,journey:Journey_Log,overview:bool,photo_requested:bool,pause_index:int,quit_requested:bool,quit_handled:In_Game_Quit,vi_page:int,calendar_index:int,save_health:Save_Health_Summary,save_health_checked:bool,options_index:int,settings_token:Progress_Stamp,settings_state:Save_Status,settings_saved:bool,compost_index:int,pantry_index,pantry_batches:int,pantry_withdraw_review:Pantry_Withdraw_Plan,studio:Studio_State,order_armed,order_breakfast,order_specialty:bool,walk_line:bool,walk_path:Walk_Route,walk_cooldown:f32,walk_pin:Quest_Waypoint,walk_area:Area,walk_origin,walk_goal:rl.Vector2,chest_filter:Storage_Filter,chest_index,chest_qty,chest_exact:int,chest_deposit,chest_source_only:bool,focus_active:bool,focus_index:int,focus_last:Target,care_index:int,practice_enabled:bool,practice_index:int,control_index:int,window_pause:Window_Pause_State,save_review_open:bool,real_frame_dt,real_frame_average:f32,pacer_native,pacer_idle:bool,outlook_item:Item,chest_review:Chest_Review_State,bag_query:Bag_Search_Input,bag_search_index:int,vi_large:bool,vi_chunk:int,journal_yesterday:bool,land_target:int,option_ui:Options_UI_State,field_draft:Field_Draft,capture:Capture_Frame_State,town_errand:Town_Errand,town_welcomed:bool,launch_notice:Launch_Window_Notice,commit_ui:Commit_Modal_State,presented_npcs:Presented_NPCs,save_health_from_profile:bool,field_prep:Field_Prep,rehome:Animal_Rehome_State,chores:Farm_Chores,presented_hud:Presented_HUD,festival_visit:Festival_Visit,practice:Practice_UI,hotbar_scroll:Hotbar_Scroll,tool_audio:Tool_Audio,guide_pause_source:Panel}
 
 init_screen :: proc(options:Options,qa:=false)->(notice:Launch_Window_Notice) {
     if qa {rl.SetConfigFlags({.WINDOW_UNDECORATED,.WINDOW_ALWAYS_RUN})}
@@ -176,6 +176,8 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
     defer farm_chores_prune(s)
     previous_panel,was_studio,was_focus:=g.panel,s.studio.active,s.focus_active
     prior_area:=g.area
+    pause_guide_prune(s)
+    defer pause_guide_prune(s)
     defer {
         if g.panel!=.None || g.area!=prior_area || s.studio.active || s.focus_active {s.hotbar_scroll={}}
     }
@@ -334,12 +336,20 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
     if rl.IsKeyPressed(.K) {if g.panel==.Compost {g.panel=.None} else if near_compost(g) {g.panel=.Compost} else {tell(g,"Compost is available beside the farm workshop.")};return}
     if (rl.IsKeyPressed(.G) || (g.panel==.None && pad_hold(.LEFT_TRIGGER_1) && pad_press(.RIGHT_FACE_UP))) && (g.panel==.None || g.panel==.Orders) {g.panel=.None if g.panel==.Orders else .Orders;s.order_armed=false;return}
     if rl.IsKeyPressed(.U) || (g.panel==.None && pad_hold(.LEFT_TRIGGER_1) && pad_press(.RIGHT_TRIGGER_1)) {if g.panel==.Festival {g.panel=.None} else if g.panel==.None {g.panel=.Festival};return}
-    if rl.IsKeyPressed(.V) && (g.panel==.None || g.panel==.Guide_VI) {g.panel=.None if g.panel==.Guide_VI else .Guide_VI;return}
+    if rl.IsKeyPressed(.V) && (g.panel==.None || g.panel==.Guide_VI) {
+        if g.panel==.Guide_VI {if !pause_guide_return(s) {g.panel=.None}}
+        else {g.panel=.Guide_VI}
+        return
+    }
     if rl.IsKeyPressed(.F10) {g.panel=.None if g.panel==.Farm_Profile else .Farm_Profile;return}
     if rl.IsKeyPressed(.J) {g.panel=.None if g.panel==.Pantry else .Pantry;return}
     if rl.IsKeyPressed(.C) && g.panel!=.Map {g.panel=.None if g.panel==.Calendar else .Calendar;return}
     if rl.IsKeyPressed(.F12) {if g.panel==.Save_Health {g.panel=.None} else {show_save_health(s)};return}
-    if rl.IsKeyPressed(.F1) || pad_press(.MIDDLE_RIGHT) {quest_open_help(g);return}
+    if rl.IsKeyPressed(.F1) || pad_press(.MIDDLE_RIGHT) {
+        if g.panel==.Pause {pause_guide_open(s,false)}
+        else {quest_open_help(g)}
+        return
+    }
     if rl.IsKeyPressed(.L) || pad_press(.MIDDLE_LEFT) {g.panel=.None if g.panel==.Ledger else .Ledger;return}
     if practice_available(s) && g.panel==.None && (rl.IsKeyPressed(.P) || (pad_hold(.RIGHT_TRIGGER_1) && pad_press(.RIGHT_FACE_DOWN))) {
         practice_open(s)
@@ -356,13 +366,14 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
     if g.panel==.None && (rl.IsKeyPressed(.B) || (pad_hold(.LEFT_TRIGGER_1) && pad_press(.RIGHT_FACE_RIGHT))) {chest_open(s);return}
     if (g.panel==.None) && (rl.IsKeyPressed(.N) || (pad_hold(.LEFT_TRIGGER_1) && pad_press(.RIGHT_FACE_LEFT))) {route_toggle(s);return}
     if rl.IsKeyPressed(.M) || pad_press(.RIGHT_FACE_LEFT) {
-        if g.panel==.Map {g.panel=.None}
+        if g.panel==.Map {if !pause_guide_return(s) {g.panel=.None}}
         else {quest_open_map(g)}
         return
     }
     if g.panel==.Pause {pause_update(s,viewport_changed || fullscreen || zoom_toggle);return}
     if g.panel!=.None {
         if ui_back() {
+            if pause_guide_return(s) {return}
             was:=g.panel
             g.panel=.None;s.order_armed=false;s.chest_review={};shop_reset()
             practice_neighbor_finish(s,was)
@@ -371,7 +382,13 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
         if g.panel==.Map || g.panel==.NPC {
             before:=log_probe(g)
             was:=g.panel
+            from_pause:=pause_guide_active(s)
+            original_route,original_pin:=g.guide.roadmap_pin,g.guide.pin
             npc_panel_update(g)
+            if from_pause {
+                if g.panel==.None {_=pause_guide_return(s)}
+                else if original_route!=g.guide.roadmap_pin || original_pin!=g.guide.pin {s.guide_pause_source=.None}
+            }
             log_change(s,before,.Quest)
             practice_neighbor_finish(s,was)
         }
