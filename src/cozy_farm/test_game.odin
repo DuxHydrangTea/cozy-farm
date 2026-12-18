@@ -50,6 +50,7 @@ test_game :: proc() {
     test_art_plot_visible()
     test_farm_crop_sprite()
     test_farm_crop_object_melon()
+    test_farm_crop_object_pumpkin()
     test_farm_chicken_sprite()
     test_scenery_town_view()
     test_focus_farm_action()

@@ -8,6 +8,7 @@ Farm_Crop_Object_Art :: struct {sheet:Farm_Crop_Object_Sheet, source_y:f32, feet
 farm_crop_object_art :: proc(crop:Crop)->Farm_Crop_Object_Art {
     #partial switch crop {
     case .Melon: return {.Main,32,{8,28}}
+    case .Pumpkin: return {.Main,160,{8,30}}
     }
     return {}
 }
@@ -29,4 +30,18 @@ test_farm_crop_object_melon :: proc() {
         max(art.feet.x,16-art.feet.x)*BERRY_CROP_SCALE<=ART_PLOT_VIEW_SIDE &&
         !farm_crop_asset_ready(.Melon) && !farm_crop_sprite_draw(.Melon,1,true,0,0),
         "Farm R4 melon stays within the original plot culling and has a headless fallback")
+}
+test_farm_crop_object_pumpkin :: proc() {
+    art:=farm_crop_object_art(.Pumpkin)
+    test_require(art.sheet==.Main && farm_crop_object_rect(art,0,false)=={32,160,16,32} &&
+        farm_crop_object_rect(art,0.25,false)=={48,160,16,32} &&
+        farm_crop_object_rect(art,0.65,false)=={64,160,16,32} &&
+        farm_crop_object_rect(art,1,true)=={80,160,16,32},
+        "Farm R4 pumpkin uses the correct orange squash row and four planted stages")
+    top:=(art.feet.y-12)*BERRY_CROP_SCALE-BERRY_CROP_SOIL_Y
+    bottom:=BERRY_CROP_SOIL_Y+(31-art.feet.y)*BERRY_CROP_SCALE
+    test_require(top<=ART_PLOT_VIEW_TOP && bottom<=ART_PLOT_VIEW_BOTTOM &&
+        max(art.feet.x,16-art.feet.x)*BERRY_CROP_SCALE<=ART_PLOT_VIEW_SIDE &&
+        !farm_crop_asset_ready(.Pumpkin) && !farm_crop_sprite_draw(.Pumpkin,1,true,0,0),
+        "Farm R4 pumpkin remains in the same plot and falls back independently of the lower crop sheet")
 }

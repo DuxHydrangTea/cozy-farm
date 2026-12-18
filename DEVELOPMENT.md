@@ -43,7 +43,7 @@ north), followed by the corresponding six-frame walk rows. West mirrors
 east. Optional art does not change movement, collision or saves. The original
 geometry remains the fallback wherever a required sheet is missing, invalid,
 or cannot be loaded. Strawberries use four anchored 16 x 32 growth frames in
-the local `assets/Crops/Crops_2.png`. Wheat and melon use distinct growth rows in
+the local `assets/Crops/Crops_2.png`. Wheat, melon and pumpkin use distinct growth rows in
 `assets/Crops/Crops.png`. Leave these sheets separately optional, like the
 other art. Use `--qa-crop-assets` with a Farm capture to verify the private
 sprite, while the standard QA run keeps the geometry fallback.
