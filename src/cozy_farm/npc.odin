@@ -17,6 +17,7 @@ Quest_Guide :: struct {
     keyboard, show_help, show_roadmap, show_profile_help, show_photo_help: bool,
     roadmap_pin: Quest_Milestone_Route,
     stroll:Town_Stroll,
+    show_neighbor_story:bool,
 }
 
 quest_waypoint_label :: proc(pin: Quest_Waypoint) -> cstring {
@@ -595,6 +596,7 @@ quest_default_slot :: proc(g:^Game,npc:int)->int {
 npc_open :: proc(g: ^Game, index: int) {
     if g.area == .Town && index >= 0 && index < len(QUEST_NPCS) {
         g.npc_selected, g.panel = index, .NPC
+        g.guide.show_neighbor_story=false
         g.guide.quest_slot = quest_default_slot(g,index)
         g.guide.keyboard = true
     }
@@ -831,18 +833,24 @@ npc_panel_update :: proc(g: ^Game) {
         return
     }
     quest_conversation_input(g,r,ui_up() || ui_down() || rl.IsKeyPressed(.TAB),ui_accept(),
-        frame_mouse_pressed(.LEFT),rl.GetMousePosition())
+        frame_mouse_pressed(.LEFT),rl.GetMousePosition(),rl.IsKeyPressed(.H) || pad_press(.LEFT_TRIGGER_1))
 }
 quest_close_panel :: proc(g:^Game) {
+    g.guide.show_neighbor_story=false
     g.panel,g.npc_selected,g.guide.show_help,g.guide.show_roadmap,g.guide.show_profile_help,g.guide.show_photo_help = .None,-1,false,false,false,false
 }
-quest_conversation_input :: proc(g:^Game,r:rl.Rectangle,cycle,confirm,click:bool,mouse:rl.Vector2) {
+quest_conversation_input :: proc(g:^Game,r:rl.Rectangle,cycle,confirm,click:bool,mouse:rl.Vector2,toggle_story:=false) {
     if click && rl.CheckCollisionPointRec(mouse,quest_close_rect(r)) {
         quest_close_panel(g)
         return
     }
     npc:=g.npc_selected
     if npc<0 || npc>=len(g.quests.records) do return
+    if toggle_story || (click && rl.CheckCollisionPointRec(mouse,neighbor_story_rect(r))) {
+        neighbor_story_toggle(g)
+        return
+    }
+    if g.guide.show_neighbor_story {return}
     if cycle {
         g.guide.quest_slot=1-clamp(g.guide.quest_slot,0,1)
         g.guide.keyboard=true
@@ -885,6 +893,8 @@ quest_draw_conversation :: proc(g: ^Game, r: rl.Rectangle, neighbor_lesson:=fals
     locale_ui_text(g.vi_ui,person.role,NPC_CONVERSATION_ROLES_VI[i],i32(r.x)+82,i32(r.y)+59,16,Q_MUTED)
     greeting:=neighbor_greeting(i,g.clock)
     locale_ui_text(g.vi_ui,greeting.en,greeting.vi,i32(r.x)+24,i32(r.y)+88,18,Q_INK)
+    neighbor_story_button(g,r)
+    if g.guide.show_neighbor_story {neighbor_story_draw(g,r,i);return}
     for q, slot in g.quests.records[i] {
         y := r.y+120+f32(slot)*94
         is_ready:=quest_delivery_status(g,q)==.Ready
