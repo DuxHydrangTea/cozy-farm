@@ -149,16 +149,18 @@ art_label :: proc(label: cstring, x, y: f32, contrast:=false) {
     art_center(label, x, y+4, 15, art_cream)
 }
 
-art_gate :: proc(x, y: f32, label: cstring, direction: f32, contrast:=false, vi_farm_sign:=false) {
+art_gate :: proc(x, y: f32, label: cstring, direction: f32, contrast:=false, vi_farm_sign:=false,view:Draw_View={}) {
     banner := art_clay if direction>0 else art_leaf
     art_shadow(x,y,43)
     art_round(x-52,y-8,104,37,0.55,art_dark_path)
     art_round(x-49,y-6,98,33,0.55,art_path)
-    for row in 0..<3 {
-        xoff := 6*f32(row%2)
-        for col in 0..<6 {
-            px := x-43+f32(col)*15+xoff
-            art_round(px,y-3+f32(row)*9,12,6,0.26,rl.Fade(art_cream,0.36))
+    if !(direction>0 && !contrast && terrain_gate_pavement_draw({x,y},view)) {
+        for row in 0..<3 {
+            xoff := 6*f32(row%2)
+            for col in 0..<6 {
+                px := x-43+f32(col)*15+xoff
+                art_round(px,y-3+f32(row)*9,12,6,0.26,rl.Fade(art_cream,0.36))
+            }
         }
     }
     for side in -1..=1 {
@@ -490,7 +492,7 @@ art_farm_scene :: proc(g: ^Game, t: f32, view:Draw_View={},clean:=false) {
     scenery_workshop(PROCESS_POS)
     farm_world_sign(.Workshop,PROCESS_POS.x,PROCESS_POS.y-117,g.vi_ui,g.high_contrast)
     art_apiary(APIARY_POS,t,g.level>=beast_unlock(.Bee),g.high_contrast,g.vi_ui,clean)
-    art_gate(GATE_FARM.x,GATE_FARM.y,"TO TOWN",1,g.high_contrast,g.vi_ui)
+    art_gate(GATE_FARM.x,GATE_FARM.y,"TO TOWN",1,g.high_contrast,g.vi_ui,view)
 }
 
 art_town_avenue :: proc(view:Draw_View={}) {
