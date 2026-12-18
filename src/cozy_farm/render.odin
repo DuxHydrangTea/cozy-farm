@@ -785,6 +785,9 @@ render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock
     rl.BeginMode2D(camera)
     grass_drawn:=terrain_ground_grass_draw(g.area,season(g.day),view)
     art_lawn_view(i32(WORLD_W),i32(WORLD_H),theme,elapsed,view,!grass_drawn)
+    light:=light_override if light_override>=0 else g.clock
+    resolved_sky:=studio_weather_resolve(g.day,sky)
+    world_cloud_shadows_draw(g.area,resolved_sky,light,elapsed,g.high_contrast,view)
     art_edges_view(town,season(g.day),view)
     if town {
         art_town_scene(g,elapsed,view)
@@ -814,9 +817,7 @@ render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock
         quest_waypoint_world(g,elapsed)
         if chore_marker.target.kind!=.None {farm_chores_world_draw(chore_marker,g)}
     }
-    light:=light_override if light_override>=0 else g.clock
     weather_elapsed:=weather_override if weather_override>=0 else elapsed
-    resolved_sky:=studio_weather_resolve(g.day,sky)
     rain_impact_draw(resolved_sky,weather_elapsed,town,g.high_contrast,view)
     pond_firefly_draw(g.area,g.day,light,resolved_sky,elapsed,g.high_contrast,view)
     art_player_avatar(g,elapsed)
