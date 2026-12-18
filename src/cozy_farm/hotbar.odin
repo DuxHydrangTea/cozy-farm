@@ -1,6 +1,58 @@
 package cozy_farm_runtime
 
+import "core:testing"
+
 HOTBAR_HANDS_INDEX :: 0
+
+Hotbar_Scroll :: struct {remainder:f32}
+
+// Positive wheel selects to the left. Touchpads may send part of a notch.
+hotbar_scroll_plan :: proc(scroll:^Hotbar_Scroll,slot,direct:int,wheel:f32,back,next:bool)->(selection:int,selected:bool) {
+    selection=clamp(slot,0,len(TOOL_ITEMS)-1)
+    if direct>=0 && direct<len(TOOL_ITEMS) {
+        scroll^={}
+        return direct,true
+    }
+    if back || next {
+        scroll^={}
+        if back && next {return selection,false}
+        offset:=int(next)-int(back)
+        return (selection+offset+len(TOOL_ITEMS))%len(TOOL_ITEMS),true
+    }
+    if !(wheel>=-1000 && wheel<=1000) {scroll^={};return selection,false}
+    total:=scroll.remainder+wheel
+    rounded:=total+(0.00001 if total>=0 else -0.00001)
+    notches:=int(rounded)
+    scroll.remainder=total-f32(notches)
+    if abs(scroll.remainder)<0.00001 {scroll.remainder=0}
+    if notches==0 {return selection,false}
+    return (selection-(notches%len(TOOL_ITEMS))+len(TOOL_ITEMS))%len(TOOL_ITEMS),true
+}
+
+// root-odin-test: hotbar_scroll_notches_test
+hotbar_scroll_notches_test :: proc(t:^testing.T) {
+    scroll:Hotbar_Scroll
+    slot,action:=hotbar_scroll_plan(&scroll,0,-1,3,false,false)
+    testing.expect(t,slot==6 && action,"three wheel notches cross three tool slots, with wraparound")
+    slot,action=hotbar_scroll_plan(&scroll,8,-1,-1,false,false)
+    testing.expect(t,slot==0 && action,"backwards notch wraps from last to first")
+    for i in 0..<9 {
+        slot,action=hotbar_scroll_plan(&scroll,4,-1,0.1,false,false)
+        testing.expect(t,slot==4 && !action,"fractional touchpad movement does not activate a tool early")
+    }
+    slot,action=hotbar_scroll_plan(&scroll,4,-1,0.1,false,false)
+    testing.expect(t,slot==3 && action && scroll.remainder==0,"ten fractions add to a single notch")
+    _,_=hotbar_scroll_plan(&scroll,4,-1,0.3,false,false)
+    slot,action=hotbar_scroll_plan(&scroll,4,-1,-0.3,false,false)
+    testing.expect(t,slot==4 && !action && scroll.remainder==0,"opposite travel cancels")
+    _,_=hotbar_scroll_plan(&scroll,4,-1,0.2,false,false)
+    slot,action=hotbar_scroll_plan(&scroll,4,0,3,false,true)
+    testing.expect(t,slot==0 && action && scroll.remainder==0,"direct keyboard selection wins")
+    slot,action=hotbar_scroll_plan(&scroll,0,-1,0,true,false)
+    testing.expect(t,slot==8 && action,"left bumper retains one-slot wrap")
+    slot,action=hotbar_scroll_plan(&scroll,8,-1,0,false,true)
+    testing.expect(t,slot==0 && action,"right bumper retains one-slot wrap")
+}
 
 // Loadouts describe tools, not inventory. Empty or locked seeds may be equipped to plan ahead.
 hotbar_eligible :: proc(item: Item) -> bool {

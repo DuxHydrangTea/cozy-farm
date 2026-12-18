@@ -29,6 +29,7 @@ window_pause_guard :: proc(s:^Session,enabled,focused,resume:bool)->bool {
     if !was_blocked && s.window_pause.blocked {
         // Destructive confirmations and pending capture are never carried across an app switch.
         backup_disarm(s)
+        s.hotbar_scroll={}
         s.order_armed=false
         commit_cancel_intent(s)
         s.practice.pointer=0;s.practice.offer_pointer=0;s.practice.preview=false

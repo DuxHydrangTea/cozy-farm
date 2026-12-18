@@ -4,7 +4,7 @@ import rl "vendor:raylib"
 import "core:fmt"
 
 KEY_SLOTS :: [9]rl.KeyboardKey{.ONE,.TWO,.THREE,.FOUR,.FIVE,.SIX,.SEVEN,.EIGHT,.NINE}
-Session :: struct {game:Game, camera:rl.Camera2D, elapsed:f32, fade:f32, swapped:bool, backup_until:f32, backup_review:Backup_Review, fx:[24]Plot_Fx, fx_head:int, bag_focus:Item, bag_bind_slot:int, reduced_motion:bool, diagnostics:bool,journey:Journey_Log,overview:bool,photo_requested:bool,pause_index:int,quit_requested:bool,quit_handled:In_Game_Quit,vi_page:int,calendar_index:int,save_health:Save_Health_Summary,save_health_checked:bool,options_index:int,settings_token:Progress_Stamp,settings_state:Save_Status,settings_saved:bool,compost_index:int,pantry_index,pantry_batches:int,studio:Studio_State,order_armed,order_breakfast:bool,walk_line:bool,walk_path:Walk_Route,walk_cooldown:f32,walk_pin:Quest_Waypoint,walk_area:Area,walk_origin,walk_goal:rl.Vector2,chest_filter:Storage_Filter,chest_index,chest_qty,chest_exact:int,chest_deposit,chest_source_only:bool,focus_active:bool,focus_index:int,focus_last:Target,care_index:int,practice_enabled:bool,practice_index:int,control_index:int,window_pause:Window_Pause_State,save_review_open:bool,real_frame_dt,real_frame_average:f32,pacer_native,pacer_idle:bool,outlook_item:Item,chest_review:Chest_Review_State,bag_query:Bag_Search_Input,bag_search_index:int,vi_large:bool,vi_chunk:int,journal_yesterday:bool,land_target:int,option_ui:Options_UI_State,field_draft:Field_Draft,capture:Capture_Frame_State,town_errand:Town_Errand,launch_notice:Launch_Window_Notice,commit_ui:Commit_Modal_State,presented_npcs:Presented_NPCs,save_health_from_profile:bool,field_prep:Field_Prep,rehome:Animal_Rehome_State,chores:Farm_Chores,presented_hud:Presented_HUD,festival_visit:Festival_Visit,practice:Practice_UI}
+Session :: struct {game:Game, camera:rl.Camera2D, elapsed:f32, fade:f32, swapped:bool, backup_until:f32, backup_review:Backup_Review, fx:[24]Plot_Fx, fx_head:int, bag_focus:Item, bag_bind_slot:int, reduced_motion:bool, diagnostics:bool,journey:Journey_Log,overview:bool,photo_requested:bool,pause_index:int,quit_requested:bool,quit_handled:In_Game_Quit,vi_page:int,calendar_index:int,save_health:Save_Health_Summary,save_health_checked:bool,options_index:int,settings_token:Progress_Stamp,settings_state:Save_Status,settings_saved:bool,compost_index:int,pantry_index,pantry_batches:int,studio:Studio_State,order_armed,order_breakfast:bool,walk_line:bool,walk_path:Walk_Route,walk_cooldown:f32,walk_pin:Quest_Waypoint,walk_area:Area,walk_origin,walk_goal:rl.Vector2,chest_filter:Storage_Filter,chest_index,chest_qty,chest_exact:int,chest_deposit,chest_source_only:bool,focus_active:bool,focus_index:int,focus_last:Target,care_index:int,practice_enabled:bool,practice_index:int,control_index:int,window_pause:Window_Pause_State,save_review_open:bool,real_frame_dt,real_frame_average:f32,pacer_native,pacer_idle:bool,outlook_item:Item,chest_review:Chest_Review_State,bag_query:Bag_Search_Input,bag_search_index:int,vi_large:bool,vi_chunk:int,journal_yesterday:bool,land_target:int,option_ui:Options_UI_State,field_draft:Field_Draft,capture:Capture_Frame_State,town_errand:Town_Errand,launch_notice:Launch_Window_Notice,commit_ui:Commit_Modal_State,presented_npcs:Presented_NPCs,save_health_from_profile:bool,field_prep:Field_Prep,rehome:Animal_Rehome_State,chores:Farm_Chores,presented_hud:Presented_HUD,festival_visit:Festival_Visit,practice:Practice_UI,hotbar_scroll:Hotbar_Scroll}
 
 init_screen :: proc(options:Options,qa:=false)->(notice:Launch_Window_Notice) {
     if qa {rl.SetConfigFlags({.WINDOW_UNDECORATED,.WINDOW_ALWAYS_RUN})}
@@ -171,6 +171,10 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
     save_feedback_preview_reconcile(s)
     defer farm_chores_prune(s)
     previous_panel,was_studio,was_focus:=g.panel,s.studio.active,s.focus_active
+    prior_area:=g.area
+    defer {
+        if g.panel!=.None || g.area!=prior_area || s.studio.active || s.focus_active {s.hotbar_scroll={}}
+    }
     pending_photo,photo_area,photo_player,photo_overview:=s.photo_requested,g.area,g.player,s.overview
     fresh_photo:=false
     defer {
@@ -405,14 +409,16 @@ step :: proc(s:^Session,dt:f32,viewport_changed:=false,ui_dt:=f32(-1)) {
     world_step(g,dt)
     town_stroll_tick(g)
     route_refresh(s,dt)
-    update_hotbar(g)
+    update_hotbar(s)
     if try_interaction(s,geometry_changed,confirmation) {begin_area_transition(s)}
 }
-update_hotbar :: proc(g:^Game) {
-    for k,i in KEY_SLOTS {if rl.IsKeyPressed(k) {g.slot=i;g.tool_pin=.None}}
-    wheel:=rl.GetMouseWheelMove()
-    if wheel>0 || pad_press(.LEFT_TRIGGER_1) {g.slot=(g.slot+8)%9;g.tool_pin=.None}
-    else if wheel<0 || pad_press(.RIGHT_TRIGGER_1) {g.slot=(g.slot+1)%9;g.tool_pin=.None}
+update_hotbar :: proc(s:^Session) {
+    g:=&s.game
+    direct:=-1
+    for k,i in KEY_SLOTS {if rl.IsKeyPressed(k) {direct=i}}
+    slot,selected:=hotbar_scroll_plan(&s.hotbar_scroll,g.slot,direct,rl.GetMouseWheelMove(),
+        pad_press(.LEFT_TRIGGER_1),pad_press(.RIGHT_TRIGGER_1))
+    if selected {g.slot=slot;g.tool_pin=.None}
 }
 try_interaction :: proc(s:^Session,geometry_changed:=false,confirmation:=Farm_Pointer_Intent{}) -> bool {
     g:=&s.game
