@@ -38,7 +38,7 @@ test_hud_neighbor_prompt :: proc() {
         vi_supported(localized) && vi_width(localized,15)<i32(hud_action_strip(960,600).width)-24,
         "out-of-range hover names the neighbor without offering an action")
     g.player=npc_position(&g,1)+rl.Vector2{0,Q_RADIUS+0.25}
-    test_require(npc_nearest(&g)!=1 && string(hud_target_action(&g,{.Stall,0},true,false,.Keyboard))=="E  Open stall",
+    test_require(npc_nearest(&g)!=1 && string(hud_target_action(&g,{.Stall,0},true,false,.Keyboard))=="E  Open Seed Shop",
         "the strict live talk boundary and ordinary stall hint are unchanged")
     en,vi=hud_neighbor_prompt(&g,{.NPC,-1},true,.Pointer)
     test_require(en==nil && vi=="","invalid NPC indices cannot produce a name")

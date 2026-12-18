@@ -83,6 +83,9 @@ hud_frame_notice_parity_test :: proc(t:^testing.T) {game.hud_frame_notice_parity
 hud_live_action_state_test :: proc(t:^testing.T) {game.hud_live_action_state_test(t)}
 
 @(test)
+hud_named_stall_actions_test :: proc(t:^testing.T) {game.hud_named_stall_actions_test(t)}
+
+@(test)
 hud_notice_utf8_model_test :: proc(t:^testing.T) {game.hud_notice_utf8_model_test(t)}
 
 @(test)
