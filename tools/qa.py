@@ -74,13 +74,16 @@ DAYBOOK_IMAGES = ("qa-daybook.png", "qa-daybook-vi.png", "qa-daybook-filter-vi.p
                   "qa-daybook-quests-vi.png", "qa-daily-guide-chest-order.png",
                   "qa-daybook-controller-vi.png")
 DUSK_IMAGES = ("qa-dusk-review.png", "qa-dusk-festival-vi.png", "qa-dusk-blocked-vi.png",
-               "qa-dusk-final-day-vi.png", "qa-dusk-final-day-en.png")
+               "qa-dusk-final-day-vi.png", "qa-dusk-final-day-en.png",
+               "qa-dusk-optional-courier-en.png", "qa-dusk-optional-courier-vi.png")
 PAUSE_IMAGES = ("qa-pause.png",)
 OVERNIGHT_PANEL_IMAGES = ("qa-calendar.png", "qa-save-health.png", "qa-calendar-planning-vi.png",
                           "qa-calendar-spring-vi.png", "qa-farm-batch-space.png",
                           "qa-calendar-final-day-vi.png")
 COMFORT_PANEL_IMAGES = ("qa-options.png", "qa-compost.png", "qa-compost-vi.png", "qa-compost-vi-made.png")
-ARTISAN_PANEL_IMAGES = ("qa-artisan-pantry.png", "qa-artisan-workshop.png", "qa-artisan-pantry-short.png")
+ARTISAN_PANEL_IMAGES = ("qa-artisan-pantry.png", "qa-artisan-workshop.png", "qa-artisan-pantry-short.png",
+                        "qa-pantry-shared-fertilizer-vi.png", "qa-pantry-shared-livestock-en.png",
+                        "qa-pantry-shared-plots-vi.png", "qa-pantry-final-day-vi.png")
 HOTBAR_PANEL_IMAGES = ("qa-custom-hotbar.png", "qa-hotbar-controller-target.png")
 PROFILE_IMAGES = ("qa-profile-world.png", "qa-profile-overview.png")
 VI_GUIDE_IMAGES = ("qa-vi-ngay-dau.png", "qa-vi-cho.png", "qa-vi-luu.png")
@@ -126,7 +129,9 @@ SECONDARY_LOCALE_IMAGES = ("qa-vi-chest.png", "qa-vi-care.png", "qa-vi-controls.
                            "qa-vi-save-compare.png", "qa-vi-outlook.png")
 OUTLOOK_IMAGES = ("qa-outlook-harvest.png", "qa-outlook-season.png", "qa-outlook-livestock.png",
                   "qa-outlook-three-dates.png", "qa-outlook-final-day-vi.png",
-                  "qa-outlook-actual-wallet-vi.png", "qa-outlook-actual-wallet.png")
+                  "qa-outlook-actual-wallet-vi.png", "qa-outlook-actual-wallet.png",
+                  "qa-outlook-attainable-wallet-en.png", "qa-outlook-attainable-wallet-vi.png",
+                  "qa-outlook-attainable-wallet-empty-space-vi.png")
 SAVE_REVIEW_IMAGES = ("qa-review-compare.png", "qa-review-missing.png", "qa-review-demo.png",
                       "qa-review-profile-controller-vi.png", "qa-health-profile-controller-vi.png",
                       "qa-profile-controller-vi.png")
@@ -3516,8 +3521,8 @@ def apply_rounds(args: argparse.Namespace) -> int:
 
 FOCUSED_SAVE_HEADLESS = ("save-backup", "save-export", "save-settings", "save-lease",
                         "save-recovery", "save-path-guards", "profile-paths")
-FOCUSED_HEADLESS = ("gameplay", "practice-safety", "render-parity", "validators") + FOCUSED_SAVE_HEADLESS
-FOCUSED_NATIVE = ("practice-ui", "practice-scenes", "profile-isolation", "save-recovery-ui", "playtest-smoke", "end-to-end")
+FOCUSED_HEADLESS = ("gameplay", "practice-safety", "render-parity", "validators", "localized-launch") + FOCUSED_SAVE_HEADLESS
+FOCUSED_NATIVE = ("practice-ui", "practice-scenes", "profile-isolation", "save-recovery-ui", "playtest-smoke", "end-to-end", "combined-workflows")
 
 
 def focused_gameplay(executable: Path, work: Path, timeout: float) -> dict:
@@ -3821,6 +3826,12 @@ def run_focused(run: Path, args: argparse.Namespace) -> int:
             case = lambda work: playtest_bundle(executable, work, args.timeout, args.playtest_budget or SMOKE_DEFAULT_SECONDS)
         elif name == "end-to-end":
             from qa_end_to_end import run_bundle
+            case = lambda work: run_bundle(sys.modules[__name__], executable, work, args.timeout)
+        elif name == "localized-launch":
+            from qa_end_to_end import clean_room_case
+            case = lambda work: clean_room_case(sys.modules[__name__], executable, work, args.timeout)
+        elif name == "combined-workflows":
+            from qa_cross_features import run_bundle
             case = lambda work: run_bundle(sys.modules[__name__], executable, work, args.timeout)
         elif name in FOCUSED_SAVE_HEADLESS or name in ("save-recovery-ui", "profile-isolation"):
             case = lambda work: focused_save_case(executable, work, name, args.timeout)

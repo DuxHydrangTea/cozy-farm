@@ -135,7 +135,9 @@ market_outlook_draw :: proc(s:^Session) {
     g:=&s.game
     v:=market_outlook(g,s.outlook_item)
     r:=market_outlook_rect();x,y:=i32(r.x),i32(r.y)
-    timing,lot:=market_lot_copy(market_lot_preview(g,&v),g.vi_ui)
+    preview:=market_lot_preview(g,&v)
+    timing,lot:=market_lot_copy(preview,g.vi_ui)
+    wallet:=market_wallet_copy(preview,g.vi_ui)
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{22,30,23,170})
     rl.DrawRectangleRounded(r,0.052,10,BAG_CREAM)
     if g.vi_ui {
@@ -155,8 +157,9 @@ market_outlook_draw :: proc(s:^Session) {
         market_outlook_plot({r.x+26,r.y+120,747,139},&v,g.high_contrast,true)
         field_draft_text(true,lot,lot,f32(x+29),f32(y+269),742,15,BAG_INK)
         first,second:=market_outlook_caption_vi(&v)
-        vi_draw(first,x+29,y+294,16,BAG_INK)
-        vi_draw(second,x+29,y+325,15,BAG_DEEP)
+        if wallet!="" {field_draft_text(true,wallet,wallet,f32(x+29),f32(y+291),742,14,BAG_INK)}
+        vi_draw(first,x+29,y+(310 if wallet!="" else 294),16,BAG_INK)
+        vi_draw(second,x+29,y+(333 if wallet!="" else 325),15,BAG_DEEP)
         hint:=market_outlook_crop_hint_vi(g,v.item)
         if hint!="" {vi_draw(hint,x+29,y+351,14,BAG_DEEP)}
         vi_draw(MARKET_OUTLOOK_VI_CONTROLS,x+28,y+386,15,BAG_INK)
@@ -167,8 +170,9 @@ market_outlook_draw :: proc(s:^Session) {
     market_outlook_plot({r.x+26,r.y+120,747,139},&v,g.high_contrast)
     field_draft_text(false,lot,lot,f32(x+29),f32(y+273),742,15,BAG_INK)
     first,second:=market_outlook_caption(&v)
-    rl.DrawText(first,x+29,y+304,17,BAG_INK)
-    rl.DrawText(second,x+29,y+335,16,BAG_DEEP)
+    if wallet!="" {field_draft_text(false,wallet,wallet,f32(x+29),f32(y+294),742,14,BAG_INK)}
+    rl.DrawText(first,x+29,y+(316 if wallet!="" else 304),17,BAG_INK)
+    rl.DrawText(second,x+29,y+(338 if wallet!="" else 335),16,BAG_DEEP)
     hint:=market_outlook_crop_hint(g,v.item)
     if hint!=nil {rl.DrawText(hint,x+29,y+360,15,BAG_DEEP)}
     rl.DrawText("Arrows / D-pad / wheel / clicks: item  |  Tab / RB or Esc/B: back to Market",x+28,y+395,16,BAG_INK)
@@ -222,4 +226,11 @@ capture_market_outlook :: proc(o:Options) {
     qa_render_panel(&s,"qa-outlook-actual-wallet-vi.png")
     s.game.vi_ui=false
     qa_render_panel(&s,"qa-outlook-actual-wallet.png")
+    s.game.day=1;s.outlook_item=.Wheat;s.game.inv[.Wheat]=3
+    s.game.coins=TRADE_COIN_LIMIT-market_quote(.Wheat,1)*2
+    qa_render_panel(&s,"qa-outlook-attainable-wallet-en.png")
+    s.game.vi_ui=true;s.game.high_contrast=true
+    qa_render_panel(&s,"qa-outlook-attainable-wallet-vi.png")
+    s.game.coins=TRADE_COIN_LIMIT
+    qa_render_panel(&s,"qa-outlook-attainable-wallet-empty-space-vi.png")
 }

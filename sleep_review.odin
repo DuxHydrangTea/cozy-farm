@@ -8,10 +8,19 @@ bedtime_festival_tomorrow :: proc(day:int)->bool {
     return next>0 && next%DAYS_PER_SEASON==0
 }
 
+// The optional Courier is not an accepted NPC delivery. Only an unclaimed
+// offer already stocked and able to pay deserves an extra bedtime review.
+bedtime_courier :: proc(g:^Game)->Order_Offer {
+    if g==nil || playable_day_after(g.day,1)<0 {return {}}
+    offer:=order_offer(g)
+    return offer if offer.status==.Ready else {}
+}
+
 sleep_review_needed :: proc(g:^Game) -> bool {
     report:=farm_dusk_report(g)
     due,_:=quest_due_today(g)
-    return due>0 || report.plots_ready>0 || report.animals_ready>0 || bedtime_festival_tomorrow(g.day)
+    return due>0 || report.plots_ready>0 || report.animals_ready>0 ||
+        bedtime_festival_tomorrow(g.day) || bedtime_courier(g).status==.Ready
 }
 start_sleep :: proc(g:^Game) {
     if !night(g.clock) {tell(g,"Come back after dusk to sleep.");return}
@@ -62,7 +71,7 @@ sleep_review_update :: proc(s:^Session,geometry_changed:bool) {
     else if tapped==2 {finish_sleep(g)}
 }
 Bedtime_Copy :: struct {
-    title, next_day, crop_ready, crop_next, animal_ready, animal_next, overnight, delivery, delivery_next, festival, stay, rest:string,
+    title, next_day, crop_ready, crop_next, animal_ready, animal_next, overnight, delivery, delivery_next, courier, festival, stay, rest:string,
     delivery_due, final_day: bool,
 }
 
@@ -124,6 +133,11 @@ bedtime_copy :: proc(g:^Game)->(copy:Bedtime_Copy) {
         if bedtime_festival_tomorrow(g.day) {copy.festival="Tomorrow: seasonal festival at the Town fountain."}
         copy.stay="Keep playing   Esc / B";copy.rest="Sleep   E / Enter / A"
     }
+    optional:=bedtime_courier(g)
+    if optional.status==.Ready {
+        copy.courier=fmt.tprintf("Đơn chợ tùy chọn: đủ hàng, %d xu. Sang ngày sẽ đổi đơn.",optional.reward) if vi else
+            fmt.tprintf("Optional Courier ready: %dc. The request changes at dawn.",optional.reward)
+    }
     if copy.final_day {
         if vi {
             copy.rest="Không thể ngủ tiếp"
@@ -171,7 +185,10 @@ sleep_review_draw :: proc(g:^Game,held:=0) {
     if copy.delivery_due {rl.DrawCircle(x+34,y+251,5,palette.ink if g.high_contrast else rl.Color{196,87,75,255})}
     bedtime_draw_text(vi,copy.delivery,x+(48 if copy.delivery_due else 28),y+240,15,palette.ink)
     bedtime_draw_text(vi,copy.delivery_next,x+28,y+267,14,palette.muted)
-    bedtime_draw_text(vi,copy.festival,x+28,y+303,14,palette.muted)
+    if copy.courier!="" {
+        field_draft_text(vi,copy.courier,copy.courier,f32(x+28),f32(y+286),r.width-56,14,palette.muted)
+    }
+    bedtime_draw_text(vi,copy.festival,x+28,y+311,14,palette.muted)
     stay,rest:=sleep_buttons(r)
     hovered:=modal_pair_hit(stay,rest,rl.GetMousePosition())
     commit_button(stay,vi,g.high_contrast,true,hovered==1,held==1,copy.stay,false)
@@ -239,6 +256,12 @@ capture_dusk_review :: proc(o:Options) {
     qa_render_panel(&s,"qa-dusk-final-day-vi.png")
     s.game.vi_ui=false
     qa_render_panel(&s,"qa-dusk-final-day-en.png")
+
+    g=bedtime_courier_fixture();g.panel=.Sleep_Check
+    s={game=g,camera=fit_camera(g.player,g.player,1),elapsed=2.2}
+    qa_render_panel(&s,"qa-dusk-optional-courier-en.png")
+    s.game.vi_ui=true;s.game.high_contrast=true
+    qa_render_panel(&s,"qa-dusk-optional-courier-vi.png")
 }
 test_dusk_sleep :: proc(o:Options) {
     init_screen(o,true)
@@ -312,6 +335,7 @@ test_dusk_sleep :: proc(o:Options) {
     qa_press_key(&s,.ESCAPE)
     test_require(s.game.panel==.None && s.game.day==LAST_PLAYABLE_DAY &&
         profile_entry_status(SAVE_FILE,false)==.Missing,"The last review closes without creating a synthetic save")
+    test_bedtime_courier_native()
     fmt.println("QA_TEST_PASS")
 }
 

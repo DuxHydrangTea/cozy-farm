@@ -7,8 +7,9 @@ import "core:testing"
 Pantry_Collection_Room :: enum {Enough,Fertilizer,Product,Both}
 
 pantry_collection_room :: proc(m:Pantry_Ingredient)->Pantry_Collection_Room {
-    fertilizer:=m.fertilizer_space<m.ready
-    product:=m.product_space<m.ready
+    target:=m.collect_needed
+    fertilizer:=m.fertilizer_space<target
+    product:=m.product_space<target
     if fertilizer && product {return .Both}
     if fertilizer {return .Fertilizer}
     if product {return .Product}
@@ -17,35 +18,53 @@ pantry_collection_room :: proc(m:Pantry_Ingredient)->Pantry_Collection_Room {
 
 Pantry_Ingredient_Copy :: struct {need,chest,source,progress,eta:cstring}
 
-pantry_ingredient_copy :: proc(m:Pantry_Ingredient)->(copy:Pantry_Ingredient_Copy) {
-    copy.need=fmt.ctprintf("Bag %d/%d | Short %d",m.held,m.needed,m.missing)
+pantry_ingredient_copy :: proc(m:Pantry_Ingredient,vi:=false,pad:=false)->(copy:Pantry_Ingredient_Copy) {
+    copy.need=fmt.ctprintf("Túi %d/%d | Thiếu %d",m.held,m.needed,m.missing) if vi else
+        fmt.ctprintf("Bag %d/%d | Short %d",m.held,m.needed,m.missing)
     if m.chest_cover>0 {
-        copy.chest=fmt.ctprintf("Take %d from chest | Then need %d",m.chest_cover,m.remaining_after_chest)
+        copy.chest=fmt.ctprintf("Lấy %d từ rương | Còn thiếu %d",m.chest_cover,m.remaining_after_chest) if vi else
+            fmt.ctprintf("Take %d from chest | Then need %d",m.chest_cover,m.remaining_after_chest)
     }
     if m.missing>0 && m.remaining_after_chest==0 && m.chest_cover>0 {
-        copy.source="Chest covers this need"
+        copy.source="Rương đủ phần còn thiếu" if vi else "Chest covers this need"
         return
     }
-    copy.source=pantry_source_label(m)
-    if m.source==.Collect && m.ready>0 {
-        room:=pantry_collection_room(m)
-        if m.collectible<m.ready {
-            switch room {
-            case .Fertilizer: copy.source="Free fertilizer bag space"
-            case .Product: copy.source="Free product bag space"
-            case .Both: copy.source="Free product and fertilizer space"
+    copy.source=pantry_source_vi(m) if vi else pantry_source_label(m)
+    if m.source==.Collect && m.collect_needed>0 {
+        target:=m.collect_needed
+        fit:=min(target,m.collectible)
+        key:="A" if pad else "E"
+        if fit<target {
+            switch pantry_collection_room(m) {
+            case .Fertilizer: copy.source="Chừa chỗ chứa phân" if vi else "Free fertilizer bag space"
+            case .Product: copy.source="Chừa chỗ cho sản phẩm" if vi else "Free product bag space"
+            case .Both: copy.source="Chừa chỗ cho cả hai" if vi else "Free product and fertilizer space"
             case .Enough:
             }
-            copy.progress=fmt.ctprintf("Collectible %d/%d | Use E singly",m.collectible,m.ready) if m.collectible>0 else
-                fmt.ctprintf("Collectible 0/%d",m.ready)
+            if fit>0 {
+                copy.progress=fmt.ctprintf("Thu %d/%d | %s: từng món",fit,target,key) if vi else
+                    fmt.ctprintf("Collectible %d/%d | Use %s singly",fit,target,key)
+            } else {
+                copy.progress=fmt.ctprintf("Thu được 0/%d",target) if vi else fmt.ctprintf("Collectible 0/%d",target)
+            }
+        } else if target<m.ready {
+            copy.progress=fmt.ctprintf("%s: chỉ cần %d/%d",key,target,m.ready) if vi else
+                fmt.ctprintf("%s singly: need %d/%d",key,target,m.ready)
         } else {
-            copy.progress=fmt.ctprintf("Collectible %d/%d",m.collectible,m.ready)
+            copy.progress=fmt.ctprintf("Thu được %d/%d",fit,target) if vi else fmt.ctprintf("Collectible %d/%d",fit,target)
         }
     } else if m.source!=.Bag && (m.crop!=.None || m.beast!=.None) {
-        copy.progress=fmt.ctprintf("Ready %d | Growing/working %d",m.ready,m.working)
+        if m.source==.Too_Late && m.working>0 {
+            copy.progress=fmt.ctprintf("%d không kịp",m.working-m.working_reachable) if vi else
+                fmt.ctprintf("%d cannot finish",m.working-m.working_reachable)
+        } else {
+            copy.progress=fmt.ctprintf("Sẵn %d | Đang làm %d",m.ready,m.working_reachable) if vi else
+                fmt.ctprintf("Ready %d | Growing/working %d",m.ready,m.working_reachable)
+        }
     }
     if m.next_day>=0 {
-        copy.eta=fmt.ctprintf("Next: day %d +%ds",m.next_day,m.next_clock_seconds)
+        copy.eta=fmt.ctprintf("Ngày %d +%ds",m.next_day,m.next_clock_seconds) if vi else
+            fmt.ctprintf("Next: day %d +%ds",m.next_day,m.next_clock_seconds)
     }
     return
 }

@@ -51,26 +51,77 @@ pantry_source_label :: proc(m:Pantry_Ingredient)->cstring {
     case .Buy_Animal: return "Livestock at Shop Town"
     case .Unlock: return fmt.ctprintf("Unlock at farm level %d",m.unlock_level)
     case .Unknown: return "Find in workshop or trade"
+    case .Sow_With_Fertilizer: return "Sow with fertilizer"
+    case .Find_Feed: return "Find suitable feed"
+    case .Animal_Coins: return fmt.ctprintf("Livestock: %dc short",m.animal_coin_gap)
+    case .Animal_Space: return "No livestock space"
+    case .Too_Late: return "Too late for this source"
     }
     return ""
 }
-pantry_draw_ingredient :: proc(x,y:i32,m:Pantry_Ingredient) {
+
+pantry_source_vi :: proc(m:Pantry_Ingredient)->cstring {
+    switch m.source {
+    case .Bag: return "Trong túi"
+    case .Harvest: return "Thu cây đã chín"
+    case .Growing: return "Cây đang lớn"
+    case .Sow: return "Gieo hạt"
+    case .Wait_Season: return fmt.ctprintf("Còn %d ngày tới vụ",m.days_until_season)
+    case .Buy_Seed: return "Mua hạt ở thị trấn"
+    case .Free_Plot: return "Chừa ô ruộng trống"
+    case .Recovery_Seed: return "Hạt giống cứu trợ"
+    case .Collect: return "Thu ở khu nuôi"
+    case .Producing: return "Đã ăn, đang làm"
+    case .Feed: return "Cho vật nuôi ăn"
+    case .Buy_Animal: return "Mua vật nuôi ở thị trấn"
+    case .Unlock: return fmt.ctprintf("Mở ở cấp %d",m.unlock_level)
+    case .Unknown: return "Tìm ở xưởng hoặc chợ"
+    case .Sow_With_Fertilizer: return "Gieo và bón phân"
+    case .Find_Feed: return "Tìm thức ăn phù hợp"
+    case .Animal_Coins: return fmt.ctprintf("Mua vật nuôi: thiếu %d xu",m.animal_coin_gap)
+    case .Animal_Space: return "Hết chỗ nuôi"
+    case .Too_Late: return "Quá muộn cho nguồn này"
+    }
+    return ""
+}
+
+pantry_vi_status :: proc(status:Pantry_Status)->string {
+    switch status {
+    case .Ready: return "Có thể làm ở xưởng"
+    case .Short: return "Thiếu nguyên liệu"
+    case .Locked: return "Cần nâng cấp"
+    case .Output_Full: return "Túi đã đầy món này"
+    case .Unknown_Recipe,.Invalid_Count: return "Chưa dùng được"
+    }
+    return ""
+}
+
+pantry_draw_ingredient :: proc(x,y:i32,m:Pantry_Ingredient,vi,pad:bool) {
     if m.item==.None {return}
-    copy:=pantry_ingredient_copy(m)
-    trade_fit_text(item_name(m.item),f32(x),f32(y),156,16,BAG_INK)
-    trade_fit_text(copy.need,f32(x+168),f32(y),233,14,BAG_INK)
-    trade_fit_text(copy.chest,f32(x+168),f32(y+15),233,12,BAG_DEEP)
-    trade_fit_text(copy.source,f32(x+415),f32(y),196,14,BAG_INK)
-    trade_fit_text(copy.progress,f32(x+415),f32(y+15),196,12,BAG_DEEP)
-    trade_fit_text(copy.eta,f32(x+624),f32(y),148,12,BAG_INK)
+    copy:=pantry_ingredient_copy(m,vi,pad)
+    label:=chest_vi_item(m.item) if vi else string(item_name(m.item))
+    field_draft_text(vi,label,label,f32(x),f32(y),157,15,BAG_DEEP)
+    parts:=[5]cstring{copy.need,copy.chest,copy.source,copy.progress,copy.eta}
+    px:=[5]f32{168,168,415,415,624}
+    py:=[5]f32{0,15,0,15,0}
+    widths:=[5]f32{233,233,196,196,148}
+    for line,i in parts {
+        if line==nil {continue}
+        txt:=string(line)
+        ink:=BAG_DEEP if i==1 || i==3 || i==4 else BAG_INK
+        size:=i32(14 if i==0 || i==2 else 12)
+        field_draft_text(vi,txt,txt,f32(x)+px[i],f32(y)+py[i],widths[i],size,ink)
+    }
 }
 pantry_panel_draw :: proc(s:^Session) {
     r:=pantry_panel_rect();x,y:=i32(r.x),i32(r.y)
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{22,30,23,164})
     rl.DrawRectangleRounded(r,0.08,12,BAG_CREAM)
-    rl.DrawText("ARTISAN PANTRY",x+25,y+22,29,BAG_INK)
+    vi:=s.game.vi_ui
+    field_draft_text(vi,"ARTISAN PANTRY","KHO CÔNG THỨC",f32(x+25),f32(y+22),570,29,BAG_INK)
     panel_pin_draw(s,r)
-    rl.DrawText("Plan ingredients here; make finished goods at the farm workshop.",x+25,y+61,17,BAG_INK)
+    field_draft_text(vi,"Read only. Craft at the workshop with items in your bag.",
+        "Chỉ xem. Dùng đồ trong túi để làm món ở xưởng.",f32(x+25),f32(y+61),768,15,BAG_INK)
     pad:=pad_hint_ready()
     batches:=pantry_preview_count(s)
     selected:=clamp(s.pantry_index,0,len(TRADE_RECIPES)-1)
@@ -82,22 +133,25 @@ pantry_panel_draw :: proc(s:^Session) {
         if pick {plan=forecast}
         rl.DrawRectangleRounded(row,0.27,7,BAG_DEEP if pick else BAG_SOFT)
         _=art_artisan_icon(recipe.output,row.x+20,row.y+12,ink)
-        rl.DrawText(item_name(recipe.output),i32(row.x)+42,i32(row.y)+4,16,ink)
-        rl.DrawText(fmt.ctprintf("Level %d",forecast.unlock_level),i32(row.x)+269,i32(row.y)+5,14,ink)
-        rl.DrawText(pantry_status_label(forecast.status),i32(row.x)+390,i32(row.y)+4,15,ink)
+        field_draft_text(vi,string(item_name(recipe.output)),chest_vi_item(recipe.output),row.x+42,row.y+5,214,16,ink)
+        field_draft_text(vi,fmt.tprintf("Level %d",forecast.unlock_level),fmt.tprintf("Cấp %d",forecast.unlock_level),row.x+269,row.y+5,113,14,ink)
+        field_draft_text(vi,string(pantry_status_label(forecast.status)),pantry_vi_status(forecast.status),row.x+390,row.y+5,172,14,ink)
         binding:="RT+A" if pad else "Shift+Enter"
-        trade_fit_text(fmt.ctprintf("Total %d | %s %d",forecast.max_batches,binding,forecast.workshop_batch),
-            row.x+568,row.y+5,204,14,ink)
+        field_draft_text(vi,fmt.tprintf("Total %d | %s %d",forecast.max_batches,binding,forecast.workshop_batch),
+            fmt.tprintf("Tổng %d | %s %d",forecast.max_batches,binding,forecast.workshop_batch),row.x+568,row.y+5,204,14,ink)
     }
-    rl.DrawText("Ingredient check",x+27,y+259,18,BAG_DEEP)
+    field_draft_text(vi,"Ingredient check","Kiểm tra nguyên liệu",f32(x+27),f32(y+259),207,18,BAG_DEEP)
     minus,plus:=pantry_quantity_rect(r,-1),pantry_quantity_rect(r,1)
     rl.DrawRectangleRounded(minus,0.25,6,BAG_SOFT)
     rl.DrawRectangleRounded(plus,0.25,6,BAG_SOFT)
     rl.DrawText("-",i32(minus.x)+11,i32(minus.y)+4,17,BAG_INK)
     rl.DrawText("+",i32(plus.x)+9,i32(plus.y)+4,17,BAG_INK)
-    trade_fit_text(fmt.ctprintf("Plan %d",batches),f32(x+290),f32(y+261),86,14,BAG_INK)
-    for m,i in plan.ingredients {pantry_draw_ingredient(x+28,y+296+37*i32(i),m)}
-    rl.DrawText("Planning only. Totals use your bag. Forecasts show the next unit.",x+26,y+410,14,BAG_INK)
+    field_draft_text(vi,fmt.tprintf("Plan %d",batches),fmt.tprintf("Mẻ %d",batches),f32(x+290),f32(y+261),86,14,BAG_INK)
+    for m,i in plan.ingredients {pantry_draw_ingredient(x+28,y+296+37*i32(i),m,vi,pad)}
+    shared,shopping:=pantry_capacity_copy(plan.capacity,vi)
+    if shared=="" {shared="Forecast dates show the next available unit.";if vi {shared="Mốc dự báo dành cho phần tiếp theo."}}
+    field_draft_text(vi,shared,shared,f32(x+26),f32(y+406),r.width-52,14,BAG_INK)
+    if shopping!="" {field_draft_text(vi,shopping,shopping,f32(x+26),f32(y+425),r.width-52,14,BAG_INK)}
     field_draft_text(s.game.vi_ui,
         "D-pad up/down: recipe | left/right: batches | RT + left/right: 5 | B: close" if pad else
             "Up/down: recipe | left/right: batches | Shift + left/right: 5 | J/Esc: close",
@@ -120,6 +174,26 @@ capture_artisan_panels :: proc(o:Options) {
     qa_render_panel(&s,"qa-artisan-pantry-short.png")
     s.game.panel=.Processor
     qa_render_panel(&s,"qa-artisan-workshop.png")
+
+    g=new_game();g.level=2;g.day=9;g.vi_ui=true;g.demo_mode=true;g.high_contrast=true
+    g.inv={};g.stash={};g.inv[.Fertilizer]=INV_LIMIT-1
+    g.animals[0]={kind=.Cow,progress=1};g.animals[1]={kind=.Chicken,progress=1}
+    g.panel=.Pantry;g.player=PROCESS_POS
+    s={game=g,camera=fit_camera(g.player,g.player,1),pantry_index=1,pantry_batches=1}
+    qa_render_panel(&s,"qa-pantry-shared-fertilizer-vi.png")
+    s.game.animals={};s.game.coins=animal_price(.Cow);s.game.vi_ui=false
+    qa_render_panel(&s,"qa-pantry-shared-livestock-en.png")
+
+    s.game.level=3;s.game.vi_ui=true
+    s.game.inv[.Egg]=1;s.game.inv[.Wheat_Seed]=1;s.game.inv[.Sunflower_Seed]=1
+    s.pantry_index=4
+    for i in 0..<plot_capacity(s.game.level)-1 {s.game.plots[i]={crop=.Berry,growth=0.25}}
+    qa_render_panel(&s,"qa-pantry-shared-plots-vi.png")
+
+    g=new_game();g.day=LAST_PLAYABLE_DAY;g.clock=DUSK;g.demo_mode=true;g.vi_ui=true;g.player=PROCESS_POS
+    g.animals[0]={kind=.Chicken,feed=1};g.panel=.Pantry
+    s={game=g,camera=fit_camera(g.player,g.player,1),pantry_index=0,pantry_batches=1}
+    qa_render_panel(&s,"qa-pantry-final-day-vi.png")
 }
 test_artisan_pantry_ui :: proc(o:Options) {
     init_screen(o,true)

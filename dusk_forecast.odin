@@ -93,6 +93,7 @@ test_farm_dusk_report :: proc() {
     test_dusk_collection_room()
     test_dusk_quest_paid_ration()
     test_bedtime_copy()
+    test_bedtime_optional_courier()
 }
 
 test_dusk_collection_room :: proc() {

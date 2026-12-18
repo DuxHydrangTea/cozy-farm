@@ -214,12 +214,18 @@ farm_plot :: proc(g: ^Game, index: int, item: Item, batch := false) {
             tell(g, "This crop is already fertilized.")
         } else if spend(g, .Fertilizer, 1) {
             p.fertilized = true
-            tell(g, "Fertilized. This crop will grow faster.")
+            if g.day==LAST_PLAYABLE_DAY && crop_work_left(g,p^)>max(0,DUSK-g.clock) {
+                tell(g,"Đã bón phân, nhưng không còn đủ nắng để cây chín." if g.vi_ui else
+                    "Fertilized, but there is not enough daylight left to ripen.")
+            } else {tell(g, "Fertilized. This crop will grow faster.")}
         } else {
             tell(g, "Collect fertilizer from your animals.")
         }
     } else if night(g.clock) {
-        tell(g, "This crop will start growing again at dawn.")
+        if g.day==LAST_PLAYABLE_DAY {
+            tell(g,"Ngày cuối: cây không còn thời gian lớn thêm." if g.vi_ui else
+                "Last day: this crop has no more daylight to grow.")
+        } else {tell(g, "This crop will start growing again at dawn.")}
     } else {
         tell(g, "Still growing. Fertilizer can help.")
     }

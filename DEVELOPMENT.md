@@ -1284,3 +1284,18 @@ physical playtesting or release eligibility and does not stage a release.
 Trade accepts a changed batch size only after its offer is painted; hold Shift/RT, then confirm. A quest slot change, active-farm selection movement, or a parcel that ripens on the click frame cannot silently confirm the newly selected action. Manual Save and Export consume the action frame so the written revision matches the resources on screen. Desktop Resume and the transient HUD notice use presented geometry, not a newly resized or expired overlay.
 
 Studio still defers a fresh F2 through the F11 viewport change, but a later explicit change to the lens, anchor, light, weather, or mode drops the old request. A pan that clamps to the same position does not discard the restored borderless bookmark. End-to-end evidence now marks real post-action states, including Farm morning on day three; this remains a generated-fixture diagnostic, not release or hands-on certification.
+
+### Combined save, planning and animal workflow checks
+
+Build a fixture executable with Save Feedback, Field Prep, delivery co-fit, Farm
+Chores and safe Rehoming in the same source, then run
+`python tools/qa.py --focused combined-workflows --focused-graphics --exe <test-executable>`.
+Keep the active game closed or use a dedicated test desktop. The cases create
+their own named synthetic profiles, verify an independent re-open, and report
+which focus events were simulated. This diagnostic needs the listed features in the build; passing is not a
+release gate or a hands-on playtest.
+
+Check the strict current bilingual launch contract alone with
+`python tools/qa.py --focused localized-launch --exe <test-executable>`. It
+works without graphics or a staged release and uses a throwaway two-file bundle
+in the QA workspace. Historical package verification remains unchanged.

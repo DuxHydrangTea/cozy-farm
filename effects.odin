@@ -29,6 +29,16 @@ fx_step :: proc(s:^Session,dt:f32) {
         f.life=max(0,f.life-dt)
     }
 }
+fx_caption :: proc(kind:Fx_Kind)->(cstring,string) {
+    switch kind {
+    case .None: return nil,""
+    case .Planted: return "Planted","Đã gieo"
+    case .Harvested: return "Harvest","Đã thu"
+    case .Fertilized: return "Fertilized","Đã bón phân"
+    }
+    return nil,""
+}
+
 fx_draw :: proc(s:^Session) {
     if s.game.area!=.Farm {return}
     for f in s.fx {
@@ -36,13 +46,14 @@ fx_draw :: proc(s:^Session) {
         origin:=rl.GetWorldToScreen2D(f.position,s.camera)
         t:=0.55 if s.reduced_motion else 1-f.life/1.1
         color:=rl.Color{123,160,91,u8(255*min(1,f.life*3))}
-        label:cstring="Planted"
+        en,vi:=fx_caption(f.kind)
         switch f.kind {
         case .None,.Planted:
-        case .Harvested: color.r=232;color.g=163;color.b=61;label="Harvest"
-        case .Fertilized: color.r=224;color.g=209;color.b=126;label="Fertilized"
+        case .Harvested: color.r=232;color.g=163;color.b=61
+        case .Fertilized: color.r=224;color.g=209;color.b=126
         }
-        w:=rl.MeasureText(label,16)
+        size:=i32(15) if s.game.vi_ui else 16
+        w:=vi_width(vi,size) if s.game.vi_ui else rl.MeasureText(en,size)
         if !fx_projected_visible(origin,f32(rl.GetScreenWidth()),f32(rl.GetScreenHeight()),f32(w)/2) {continue}
         for i in 0..<(0 if s.reduced_motion else 7) {
             angle:=f32(i)*0.8976
@@ -50,8 +61,12 @@ fx_draw :: proc(s:^Session) {
             dy:=math.sin(angle)*(8+24*t)
             rl.DrawCircle(i32(origin.x+dx),i32(origin.y+dy-15*t),max(1,4-3*t),color)
         }
-        rl.DrawRectangleRounded({origin.x-f32(w)/2-7,origin.y-28-34*t,f32(w)+14,24},0.45,8,{43,58,46,color.a})
-        rl.DrawText(label,i32(origin.x)-w/2,i32(origin.y-24-34*t),16,{244,235,211,color.a})
+        paper,ink:=rl.Color{43,58,46,color.a},rl.Color{244,235,211,color.a}
+        if s.game.high_contrast {paper,ink=SCENERY_HC_INK,SCENERY_HC_WHITE}
+        y:=origin.y-28-34*t
+        rl.DrawRectangleRounded({origin.x-f32(w)/2-7,y,f32(w)+14,24},0.45,8,paper)
+        if s.game.vi_ui {vi_draw(vi,i32(origin.x)-w/2,i32(y+1),size,ink)}
+        else {rl.DrawText(en,i32(origin.x)-w/2,i32(y+4),size,ink)}
     }
 }
 

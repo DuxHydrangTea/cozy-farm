@@ -145,7 +145,7 @@ art_label :: proc(label: cstring, x, y: f32, contrast:=false) {
     art_center(label, x, y+4, 15, art_cream)
 }
 
-art_gate :: proc(x, y: f32, label: cstring, direction: f32, contrast:=false) {
+art_gate :: proc(x, y: f32, label: cstring, direction: f32, contrast:=false, vi_farm_sign:=false) {
     banner := art_clay if direction>0 else art_leaf
     art_shadow(x,y,43)
     art_round(x-52,y-8,104,37,0.55,art_dark_path)
@@ -169,7 +169,8 @@ art_gate :: proc(x, y: f32, label: cstring, direction: f32, contrast:=false) {
     }
     art_round(x-44,y-52,88,12,0.33,art_umber)
     art_round(x-42,y-53,84,4,0.51,art_gold)
-    art_label(label,x,y-80,contrast)
+    if vi_farm_sign {farm_world_sign(.Town_Gate,x,y-80,true,contrast)}
+    else {art_label(label,x,y-80,contrast)}
     art_round(x-16,y+2,32,17,0.64,art_deep)
     art_line(x-9,y+10,x+9,y+10,2,art_cream)
     art_line(x+4*direction,y+5,x+9*direction,y+10,2,art_cream)
@@ -222,7 +223,7 @@ art_pond :: proc(x, y, t: f32) {
     art_dot(x+40,y-11,2,art_cream)
 }
 
-art_plot :: proc(x, y, size, growth: f32, planted, ready, fertilizer: bool, leaf, fruit: rl.Color, crop: Crop, contrast:=false) {
+art_plot :: proc(x, y, size, growth: f32, planted, ready, fertilizer: bool, leaf, fruit: rl.Color, crop: Crop, contrast:=false, blocked:=false) {
     art_round(x-size/2,y-size/2+3,size,size,0.18,art_umber)
     art_round(x-size/2,y-size/2,size,size,0.22,{163,113,77,255})
     for row in -1..=1 {
@@ -233,8 +234,9 @@ art_plot :: proc(x, y, size, growth: f32, planted, ready, fertilizer: bool, leaf
         else {art_dot(x+size/2-6,y+size/2-6,2.5,art_gold)}
     }
     if !planted { return }
-    if ready && contrast {scenery_hc_ready(x+size/2-8,y-size/2+8,true)}
-    if ready && !contrast {
+    if ready && blocked {farm_world_badge(.Bag_Blocked,x+size/2-8,y-size/2+8,7,contrast)}
+    else if ready && contrast {scenery_hc_ready(x+size/2-8,y-size/2+8,true)}
+    else if ready {
         dx, dy := x+size/2-8, y-size/2+8
         art_dot(dx,dy,4.6,art_deep)
         art_line(dx-2.4,dy,dx+2.4,dy,1.6,art_cream)
@@ -401,13 +403,13 @@ art_locked :: proc(x, y: f32) {
     art_line(x+2,y-6,x+2,y-1,1.3,art_gold)
 }
 
-art_pen :: proc(x, y: f32, kind: Beast, unlocked: bool, t: f32, contrast:=false) {
-    label: cstring
+art_pen :: proc(x, y: f32, kind: Beast, unlocked: bool, t: f32, contrast:=false,vi:=false,clean:=false) {
+    sign:Farm_World_Sign
     switch kind {
-    case .Chicken: label = "HENHOUSE"
-    case .Duck: label = "DUCK POND"
-    case .Cow: label = "DAIRY BARN"
-    case .Sheep: label = "SHEEP FOLD"
+    case .Chicken: sign=.Hens
+    case .Duck: sign=.Ducks
+    case .Cow: sign=.Cows
+    case .Sheep: sign=.Sheep
     case .None, .Bee: return
     }
     ground := rl.Color{177, 184, 113, 255}
@@ -427,13 +429,14 @@ art_pen :: proc(x, y: f32, kind: Beast, unlocked: bool, t: f32, contrast:=false)
         art_mill(x,y,tint,nil)
     }
     scenery_pen_mark(x,y,kind)
-    art_label(label,x,y+88,contrast)
+    farm_world_sign(sign,x,y+88,vi,contrast)
     if !unlocked {
-        art_locked(x+65,y+4)
+        if clean {art_locked(x+65,y+4)}
+        else {farm_world_unlock_badge(x+61,y+4,kind,vi,contrast)}
     }
 }
 
-art_farm_plots :: proc(g: ^Game,view:Draw_View={}) {
+art_farm_plots :: proc(g: ^Game,view:Draw_View={},clean:=false) {
     cap := plot_capacity(g.level)
     art_round(331, 418, 602, 270, 0.13, rl.Fade(art_leaf, 0.68))
     for i in 0..<len(g.plots) {
@@ -443,22 +446,24 @@ art_farm_plots :: proc(g: ^Game,view:Draw_View={}) {
             art_round(p.x-24,p.y-23,48,46,0.25,rl.Fade(art_grass,0.58))
             art_tuft(p.x-7,p.y+5,rl.Fade(art_leaf,0.85))
             art_tuft(p.x+11,p.y-6,rl.Fade(art_leaf,0.78))
+            if !clean {farm_world_badge(.Locked,p.x,p.y,6,g.high_contrast)}
             continue
         }
         cell := g.plots[i]
         colors := [8]rl.Color{art_cream, art_gold, art_clay, {101,142,67,255}, {214,125,52,255}, art_cream, art_gold, {129,77,90,255}}
         ready := cell.growth >= 1
-        art_plot(p.x,p.y,49,cell.growth,cell.crop != .None,ready,cell.fertilized,art_leaf,colors[clamp(int(cell.crop),0,len(colors)-1)],cell.crop,g.high_contrast)
+        blocked:=!clean && farm_world_plot_cue(g,i)==.Bag_Blocked
+        art_plot(p.x,p.y,49,cell.growth,cell.crop != .None,ready,cell.fertilized,art_leaf,colors[clamp(int(cell.crop),0,len(colors)-1)],cell.crop,g.high_contrast,blocked)
     }
     art_fence(328,423,328,687)
     art_fence(932,423,932,492)
     art_fence(932,548,932,687)
     art_fence(329,686,591,686)
     art_fence(674,686,932,686)
-    art_label("CROP FIELD",624,392,g.high_contrast)
+    farm_world_sign(.Field,624,392,g.vi_ui,g.high_contrast)
 }
 
-art_apiary :: proc(p: rl.Vector2, t: f32, unlocked: bool, contrast:=false) {
+art_apiary :: proc(p: rl.Vector2, t: f32, unlocked: bool, contrast:=false,vi:=false,clean:=false) {
     art_shadow(p.x,p.y,25)
     art_rect(p.x-11,p.y-30,4,27,art_umber)
     art_rect(p.x+7,p.y-30,4,27,art_umber)
@@ -467,54 +472,44 @@ art_apiary :: proc(p: rl.Vector2, t: f32, unlocked: bool, contrast:=false) {
     art_line(p.x-17,p.y-25,p.x+17,p.y-25,2,art_umber)
     art_round(p.x-23,p.y-49,46,9,0.4,art_umber)
     art_round(p.x-5,p.y-21,10,3,0.57,art_deep)
-    if !unlocked { art_locked(p.x+27,p.y-31) }
+    if !unlocked {
+        if clean {art_locked(p.x+27,p.y-31)}
+        else {farm_world_unlock_badge(p.x+26,p.y-31,.Bee,vi,contrast)}
+    }
     if unlocked {
         angle := t*1.1
         // A subtle solar glint distinguishes the reachable workbench from locked scenery.
         if math.sin(angle)>0.6 { art_dot(p.x-15,p.y-43,2.5,art_cream) }
     }
-    art_label("APIARY",p.x,p.y+5,contrast)
+    farm_world_sign(.Apiary,p.x,p.y+5,vi,contrast)
 }
 
 art_ready_pens :: proc(g: ^Game) {
-    totals: [Beast]int
-    for a in g.animals {
-        if a.kind != .None && a.progress>=1 { totals[a.kind]+=1 }
-    }
-    for raw in 1..=int(Beast.Bee) {
-        kind := Beast(raw)
-        if totals[kind]==0 { continue }
-        p := pen_pos(kind)
-        x, y := p.x+57, p.y+88
-        if kind==.Bee { y=p.y+5 }
-        count := [2]u8{byte('0')+byte(min(9,totals[kind])),0}
-        if g.high_contrast {
-            scenery_hc_card(x+4,y,33,24,0.36)
-            art_line(x+10,y+12,x+16,y+12,1.8,SCENERY_HC_WHITE)
-            art_line(x+13,y+9,x+13,y+15,1.8,SCENERY_HC_WHITE)
-            art_center(cstring(&count[0]),x+26,y+5,15,SCENERY_HC_WHITE)
-        } else {
-            art_round(x,y,21,22,0.75,art_gold)
-            art_center(cstring(&count[0]),x+10.5,y+3,15,art_ink)
-        }
+    pens:=farm_world_pen_readiness(g)
+    for kind in Beast {
+        if kind==.None || pens[kind].total==0 {continue}
+        p:=pen_pos(kind)
+        y:=p.y+(5 if kind==.Bee else 88)
+        farm_world_pen_badge(p.x+60,y,pens[kind],g.high_contrast)
     }
 }
 
-art_farm_scene :: proc(g: ^Game, t: f32, view:Draw_View={}) {
+art_farm_scene :: proc(g: ^Game, t: f32, view:Draw_View={},clean:=false) {
     art_farm_paths(view)
-    art_farm_plots(g,view)
+    art_farm_plots(g,view,clean)
     for raw in 1..=4 {
         beast := Beast(raw)
         p := pen_pos(beast)
-        art_pen(p.x,p.y,beast,g.level>=raw-1,t,g.high_contrast)
+        art_pen(p.x,p.y,beast,g.level>=beast_unlock(beast),t,g.high_contrast,g.vi_ui,clean)
     }
-    art_mill(BED_POS.x,BED_POS.y,art_clay,"FARMHOUSE",g.high_contrast)
+    art_mill(BED_POS.x,BED_POS.y,art_clay,nil)
+    farm_world_sign(.Farmhouse,BED_POS.x,BED_POS.y+5,g.vi_ui,g.high_contrast)
     scenery_farmhouse(BED_POS)
     art_mill(PROCESS_POS.x,PROCESS_POS.y,art_umber,nil)
     scenery_workshop(PROCESS_POS)
-    art_label("WORKSHOP",PROCESS_POS.x,PROCESS_POS.y-117,g.high_contrast)
-    art_apiary(APIARY_POS,t,g.level>=beast_unlock(.Bee),g.high_contrast)
-    art_gate(GATE_FARM.x,GATE_FARM.y,"TO TOWN",1,g.high_contrast)
+    farm_world_sign(.Workshop,PROCESS_POS.x,PROCESS_POS.y-117,g.vi_ui,g.high_contrast)
+    art_apiary(APIARY_POS,t,g.level>=beast_unlock(.Bee),g.high_contrast,g.vi_ui,clean)
+    art_gate(GATE_FARM.x,GATE_FARM.y,"TO TOWN",1,g.high_contrast,g.vi_ui)
 }
 
 art_town_avenue :: proc(view:Draw_View={}) {
@@ -591,7 +586,7 @@ art_animal_visible :: proc(p:rl.Vector2,view:Draw_View)->bool {
 art_animal_hungry :: proc(a:Animal,clock:f32)->bool {
     return a.kind!=.None && a.progress<1 && !animal_ration_pending(a) && !night(clock)
 }
-art_farm_animals :: proc(g: ^Game, t: f32,legacy_animals:=false,view:Draw_View={}) {
+art_farm_animals :: proc(g: ^Game, t: f32,legacy_animals:=false,view:Draw_View={},clean:=false) {
     sheltered := animal_shelter_amount(g)>=0.94
     visible_ready: [Beast]bool
     places: [20]rl.Vector2
@@ -602,8 +597,10 @@ art_farm_animals :: proc(g: ^Game, t: f32,legacy_animals:=false,view:Draw_View={
             if a.progress>=1 && !visible_ready[a.kind] {
                 p := pen_pos(a.kind)
                 if !draw_view_hits(view,p.x+20,p.y-46,p.x+32,p.y-34) {continue}
-                art_dot(p.x+26,p.y-40,5.5,art_deep)
-                art_dot(p.x+26,p.y-40,3.6,art_gold)
+                if clean {
+                    art_dot(p.x+26,p.y-40,5.5,art_deep)
+                    art_dot(p.x+26,p.y-40,3.6,art_gold)
+                } else {farm_world_badge(.Ready,p.x+26,p.y-40,5.5,g.high_contrast)}
                 visible_ready[a.kind]=true
             }
             continue
@@ -617,15 +614,21 @@ art_farm_animals :: proc(g: ^Game, t: f32,legacy_animals:=false,view:Draw_View={
             p=places[i]
         }
         if !art_animal_visible(p,view) {continue}
+        cue:=farm_world_animal_cue(a,g.clock)
         if a.kind == .Bee {
             art_dot(p.x,p.y,4,art_gold)
             art_line(p.x,p.y-3,p.x,p.y+3,1.5,art_ink)
             art_dot(p.x+2,p.y-3,2,rl.Fade(art_cream,0.8))
-            if a.progress >= 1 { art_dot(p.x,p.y-11,2.3,art_gold) }
+            if clean {
+                if a.progress>=1 {art_dot(p.x,p.y-11,2.3,art_gold)}
+            } else {farm_world_badge(cue,p.x,p.y-11,5.5,g.high_contrast)}
         } else {
-            art_animal(p.x,p.y,t*4+f32(i),int(a.kind)-1,a.progress>=1)
-            if art_animal_hungry(a,g.clock) {
-                art_dot(p.x+10,p.y-23,2.3,art_clay)
+            art_animal(p.x,p.y,t*4+f32(i),int(a.kind)-1,clean && a.progress>=1)
+            if clean {
+                if art_animal_hungry(a,g.clock) {art_dot(p.x+10,p.y-23,2.3,art_clay)}
+            } else {
+                if cue==.Ready {farm_world_badge(cue,p.x,p.y-28,5.5,g.high_contrast)}
+                else if cue==.Hungry {farm_world_badge(cue,p.x+10,p.y-23,5.5,g.high_contrast)}
             }
         }
     }
@@ -801,9 +804,9 @@ render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock
         fair_clock:=g.clock if festival_clock<0 else festival_clock
         if festival_day(g) && fair_clock>=FESTIVAL_OPEN && fair_clock<FESTIVAL_CLOSE {festival_draw_decor(g,elapsed,view)}
     } else {
-        art_farm_scene(g,elapsed,view)
+        art_farm_scene(g,elapsed,view,clean)
         farm_chest_draw_world(g,elapsed,clean)
-        art_farm_animals(g,elapsed,legacy_animals,view)
+        art_farm_animals(g,elapsed,legacy_animals,view,clean)
         if !clean {art_ready_pens(g)}
     }
     hover:Target
@@ -834,6 +837,7 @@ render_world :: proc(g: ^Game, camera: rl.Camera2D, elapsed: f32, festival_clock
         scenery_daylight(light)
     }
     art_lanterns(g,camera,elapsed,light)
+    if !clean {farm_world_player_identity(g,camera)}
     if !clean && !precision {art_pointer_marker(g,camera,hover,foot,reachable)}
 
 }
@@ -1156,6 +1160,17 @@ art_hud_ledger :: proc(g: ^Game, sw: f32) {
     summary := farm_ledger(g)
     x := (sw-342)/2
     art_info_card(x,16,342,47,g.high_contrast)
+    if g.vi_ui {
+        crops,animals:=farm_world_ledger_vi(summary)
+        title,ink:=art_gold,art_cream
+        if g.high_contrast {title,ink=SCENERY_HC_WHITE,SCENERY_HC_WHITE}
+        vi_draw("Ô ĐẤT",i32(x)+12,19,12,title)
+        vi_draw("VẬT NUÔI",i32(x)+12,39,12,title)
+        size:=farm_world_ledger_text_size(crops,animals)
+        vi_draw(crops,i32(x)+98,19,size,ink)
+        vi_draw(animals,i32(x)+98,39,size,ink)
+        return
+    }
     art_text("PLOTS",x+12,24,14,art_gold)
     art_text("ANIMALS",x+12,43,14,art_gold)
     crops: [64]u8

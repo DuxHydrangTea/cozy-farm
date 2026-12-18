@@ -4,12 +4,14 @@ Pantry_Status :: enum { Unknown_Recipe, Invalid_Count, Locked, Output_Full, Shor
 Pantry_Source :: enum {
     Unknown, Bag, Harvest, Growing, Sow, Wait_Season, Buy_Seed, Free_Plot,
     Recovery_Seed, Collect, Producing, Feed, Buy_Animal, Unlock,
+    Sow_With_Fertilizer, Find_Feed, Animal_Coins, Animal_Space, Too_Late,
 }
 
 Pantry_Ingredient :: struct {
     item: Item,
     needed, held, missing, in_chest, chest_cover, remaining_after_chest, ready, working: int,
     collectible, product_space, fertilizer_space: int,
+    working_reachable, collect_needed, new_plots, animal_cost, animal_coin_gap: int,
     days_until_season, unlock_level: int,
     // First extra unit still to mature; currently ready units are counted separately.
     next_day, next_clock_seconds: int,
@@ -23,6 +25,7 @@ Pantry_Plan :: struct {
     count, unlock_level, max_batches, output_room, workshop_batch: int,
     status: Pantry_Status,
     ingredients: [3]Pantry_Ingredient,
+    capacity:Pantry_Capacity,
 }
 
 pantry_recipe :: proc(output: Item) -> (recipe: Trade_Recipe, found: bool) {
@@ -47,6 +50,7 @@ pantry_beast :: proc(item: Item) -> Beast {
 pantry_due :: proc(g: ^Game, r: ^Pantry_Ingredient, remaining: f32) {
     day, clock := planting_maturity(g.day,g.clock,remaining)
     if day<0 do return
+    r.working_reachable+=1
     if r.next_day<0 || day<r.next_day || (day==r.next_day && clock<r.next_clock_seconds) {
         r.next_day, r.next_clock_seconds = day,clock
     }
@@ -66,23 +70,40 @@ pantry_crop_source :: proc(g: ^Game, r: ^Pantry_Ingredient, crop: Crop, s: Plant
             pantry_due(g,r,crop_work_left(g,plot))
         }
     }
+    sowing_now:=can_plant_crop(crop,g.day,g.level)
+    plain_day,plain_second:=planting_maturity(g.day,g.clock,crop_work_left(g,{crop=crop}))
+    amended_day,amended_second:=planting_maturity(g.day,g.clock,crop_work_left(g,{crop=crop,fertilized=true}))
+    can_amend:=g.inv[.Fertilizer]>0 && amended_day>0
+    if sowing_now && (plain_day>0 || can_amend) {
+        r.new_plots=max(0,r.remaining_after_chest-r.ready-r.working_reachable)
+    }
     if r.ready>0 {
         r.source = .Harvest
         return
     }
-    if r.working>0 {
+    if r.working_reachable>0 {
         r.source = .Growing
+        return
+    }
+    // Only classify an acquisition as impossible when there is no reachable
+    // current or new plot harvest. A fertilizer-only finish remains possible.
+    if s.status!=.Locked && (s.status==.No_Future_Season ||
+        (sowing_now && plain_day<0 && !can_amend)) {
+        r.source=.Too_Late
         return
     }
     r.next_day, r.next_clock_seconds = s.harvest_day,s.harvest_clock_seconds
     switch s.status {
     case .Locked: r.source=.Unlock
     case .Out_Of_Season: r.source=.Wait_Season
-    case .No_Future_Season: r.source=.Unknown
+    case .No_Future_Season: r.source=.Too_Late
     case .No_Seed: r.source=.Buy_Seed
     case .No_Plot: r.source=.Free_Plot
     case .Recovery_Seed: r.source=.Recovery_Seed
-    case .Plant_Now: r.source=.Sow
+    case .Plant_Now:
+        r.source=.Sow
+        if plain_day>0 {r.next_day,r.next_clock_seconds=plain_day,plain_second}
+        else if can_amend {r.source=.Sow_With_Fertilizer;r.next_day,r.next_clock_seconds=amended_day,amended_second}
     }
 }
 
@@ -104,18 +125,29 @@ pantry_beast_source :: proc(g: ^Game, r: ^Pantry_Ingredient, beast: Beast) {
         }
     }
     if r.ready>0 {
-        r.product_space=max(0,INV_LIMIT-g.inv[r.item])
+        // The same forecast already proposes taking the available recipe
+        // ingredients from the chest. Do not spend that stack space twice.
+        r.product_space=max(0,INV_LIMIT-g.inv[r.item]-r.chest_cover)
         r.fertilizer_space=max(0,INV_LIMIT-g.inv[.Fertilizer])
+        r.collect_needed=min(r.ready,r.remaining_after_chest)
         r.collectible=min(r.ready,min(r.product_space,r.fertilizer_space))
         r.source=.Collect
-    } else if r.working>0 {
+    } else if r.working_reachable>0 {
         r.source=.Producing
-    } else if owned {
-        r.source=.Feed
     } else if g.level<r.unlock_level {
         r.source=.Unlock
     } else {
-        r.source=.Buy_Animal
+        fresh_day,_:=planting_maturity(g.day,g.clock,beast_feed_seconds(beast))
+        if fresh_day<0 {r.source=.Too_Late;return}
+        if owned {
+            r.source=.Find_Feed if animal_food(g,beast,.None)==.None else .Feed
+            return
+        }
+        r.animal_cost=animal_price(beast)
+        r.animal_coin_gap=max(0,r.animal_cost-g.coins)
+        if !animal_can_add(g,beast) {r.source=.Animal_Space}
+        else if r.animal_coin_gap>0 {r.source=.Animal_Coins}
+        else {r.source=.Buy_Animal}
     }
 }
 
@@ -144,7 +176,7 @@ pantry_ingredient :: proc(g: ^Game, mat: Trade_Material, count: int, calendar: ^
 pantry_plan :: proc(g: ^Game, output: Item, count := 1) -> (p: Pantry_Plan) {
     p.output, p.count = output,count
     recipe, found := pantry_recipe(output)
-    if !found do return
+    if !found || g==nil do return
     p.unlock_level = recipe.level
     limits := trade_craft_limits(g,recipe)
     p.output_room = limits.room
@@ -162,6 +194,7 @@ pantry_plan :: proc(g: ^Game, output: Item, count := 1) -> (p: Pantry_Plan) {
         p.ingredients[i] = pantry_ingredient(g,m,count,&calendar)
         if p.ingredients[i].missing>0 do short = true
     }
+    p.capacity=pantry_capacity(g,&p.ingredients,calendar.empty_plots)
     if g.level<recipe.level {
         p.status = .Locked
     } else if count>p.output_room {
@@ -180,7 +213,7 @@ test_pantry :: proc() {
     test_require(p.status==.Short && p.max_batches==0 && p.ingredients[0].needed==4 &&
         p.ingredients[0].missing==4 && p.ingredients[0].source==.Sow &&
         p.ingredients[0].next_day==1 && p.ingredients[0].next_clock_seconds==84 &&
-        p.ingredients[1].needed==2 && p.ingredients[1].source==.Buy_Animal,
+        p.ingredients[1].needed==2 && p.ingredients[1].source==.Animal_Coins,
         "pantry uses actual bread recipe and live starter seed supply")
     g.clock=474
     g.plots[0]={crop=.Wheat,growth=0.5,fertilized=true}
@@ -194,7 +227,7 @@ test_pantry :: proc() {
         "pantry separates today's ripeness from next-dawn paid and fertilized ETA")
     g.animals[0]={kind=.Chicken,progress=0.5}
     p = pantry_plan(&g,.Bread)
-    test_require(p.ingredients[1].source==.Feed && p.ingredients[1].next_day==-1,
+    test_require(p.ingredients[1].source==.Find_Feed && p.ingredients[1].next_day==-1,
         "pantry never forecasts unfed livestock as guaranteed")
     g.animals[0]={kind=.Chicken,progress=1}
     p = pantry_plan(&g,.Bread)
@@ -213,6 +246,7 @@ test_pantry :: proc() {
         g.inv[.Bread]==INV_LIMIT-2 && g.inv[.Egg]==5 && g.inv[.Wheat]==10,
         "pantry quote and maxima are read-only")
     test_pantry_chest()
+    test_pantry_capacity()
     test_require(pantry_plan(&g,.Bread,0).status==.Invalid_Count &&
         pantry_plan(&g,.Bread,1<<30).status==.Invalid_Count && pantry_plan(&g,.Wheat).status==.Unknown_Recipe,
         "pantry rejects unrecognized or invalid orders")

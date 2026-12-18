@@ -6,6 +6,7 @@ Market_Lot_Preview :: struct {
     valid,flat:bool,
     count,quantity,today_value,best_value,gain,wait_days:int,
     today_sellable,today_sellable_coins,best_sellable,best_sellable_coins:int,
+    wallet_day,wallet_wait,wallet_units,wallet_payout:int,
     today_over,best_over:bool,
 }
 
@@ -27,6 +28,16 @@ market_lot_preview :: proc(g:^Game,v:^Market_Outlook_View)->(p:Market_Lot_Previe
     p.today_over=p.today_value>room;p.best_over=p.best_value>room
     p.today_sellable=min(v.bag,room/today.unit);p.today_sellable_coins=p.today_sellable*today.unit
     p.best_sellable=min(v.bag,room/best.unit);p.best_sellable_coins=p.best_sellable*best.unit
+    p.wallet_day=today.day;p.wallet_units=p.today_sellable;p.wallet_payout=p.today_sellable_coins
+    for row in v.days[1:v.count] {
+        if row.unit<1 {continue}
+        units:=min(v.bag,room/row.unit)
+        payout:=row.unit*units
+        if payout>p.wallet_payout {
+            p.wallet_day,p.wallet_units,p.wallet_payout=row.day,units,payout
+        }
+    }
+    p.wallet_wait=max(0,p.wallet_day-today.day)
     return
 }
 
@@ -39,8 +50,10 @@ market_lot_copy :: proc(p:Market_Lot_Preview,vi:bool)->(timing,lot:string) {
         else if p.wait_days==0 {timing=fmt.tprintf("Giá %d ngày | Hôm nay đã có giá cao nhất.",p.count)}
         lot=fmt.tprintf("Lô %d: hôm nay %d xu; chờ giá cao nhất: +%d xu.",p.quantity,p.today_value,p.gain)
         if p.count==1 {lot=fmt.tprintf("Lô %d: hôm nay %d xu.",p.quantity,p.today_value)}
-        if p.today_over {lot=fmt.tprintf("Cả lô nay/đỉnh %d/%d xu | Túi xu hôm nay: %d món, %d xu.",p.today_value,p.best_value,p.today_sellable,p.today_sellable_coins)}
-        else if p.best_over {lot=fmt.tprintf("Cả lô nay/đỉnh %d/%d xu | Giá đỉnh, túi không đổi: %d món, %d xu.",p.today_value,p.best_value,p.best_sellable,p.best_sellable_coins)}
+        if p.today_over || p.best_over {
+            lot=fmt.tprintf("Cả lô: nay %d xu, giá đỉnh %d xu | Túi xu nay: %d món, %d xu.",
+                p.today_value,p.best_value,p.today_sellable,p.today_sellable_coins)
+        }
     } else {
         dates:="Seven dates" if p.count==7 else fmt.tprintf("%d dates",p.count)
         timing=fmt.tprintf("%s | Best price in %d days.",dates,p.wait_days)
@@ -50,10 +63,26 @@ market_lot_copy :: proc(p:Market_Lot_Preview,vi:bool)->(timing,lot:string) {
         else if p.wait_days==0 {timing=fmt.tprintf("%s | Today already has the best price.",dates)}
         lot=fmt.tprintf("Bag lot x%d: %dc today; waiting gains %dc.",p.quantity,p.today_value,p.gain)
         if p.count==1 {lot=fmt.tprintf("Bag lot x%d: %dc today.",p.quantity,p.today_value)}
-        if p.today_over {lot=fmt.tprintf("Gross now/best %d/%dc | Today's pouch fits %d for %dc.",p.today_value,p.best_value,p.today_sellable,p.today_sellable_coins)}
-        else if p.best_over {lot=fmt.tprintf("Gross now/best %d/%dc | Best fits %d for %dc at same pouch.",p.today_value,p.best_value,p.best_sellable,p.best_sellable_coins)}
+        if p.today_over || p.best_over {
+            lot=fmt.tprintf("Gross now/peak %d/%dc | Today's pouch fits %d for %dc.",
+                p.today_value,p.best_value,p.today_sellable,p.today_sellable_coins)
+        }
     }
     return
+}
+
+market_wallet_copy :: proc(p:Market_Lot_Preview,vi:bool)->string {
+    if !p.valid || (!p.today_over && !p.best_over) || p.quantity<=0 {return ""}
+    if p.wallet_payout==0 {
+        return "Giữ nguyên túi xu: không bán được món nào trong kỳ dự báo." if vi else
+            "Same pouch: no sale fits on the forecast dates."
+    }
+    if vi {
+        date:="hôm nay" if p.wallet_wait==0 else fmt.tprintf("ngày %d",p.wallet_day)
+        return fmt.tprintf("Giữ túi xu và hàng: thu nhiều nhất %s, %d món = %d xu.",date,p.wallet_units,p.wallet_payout)
+    }
+    date:="today" if p.wallet_wait==0 else fmt.tprintf("day %d",p.wallet_day)
+    return fmt.tprintf("Same pouch and stock: best payout %s, %d for %dc.",date,p.wallet_units,p.wallet_payout)
 }
 
 test_market_lot :: proc() {
@@ -75,4 +104,5 @@ test_market_lot :: proc() {
     test_require(market_lot_best_quote(10,10) && !market_lot_best_quote(9,10) && !market_lot_best_quote(0,0) &&
         flat.flat && flat.gain==0 && flat.wait_days==0 && empty.today_value==0 && !empty.best_over &&
         !market_lot_preview(nil,&v).valid,"Market lot supports equal-price weeks and empty bags")
+    test_market_wallet_capacity()
 }
