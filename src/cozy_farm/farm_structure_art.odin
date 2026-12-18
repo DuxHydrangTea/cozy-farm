@@ -1,0 +1,84 @@
+package cozy_farm_runtime
+
+import "core:fmt"
+import "core:os"
+import "core:testing"
+import rl "vendor:raylib"
+
+Farm_Structure_Art :: enum {House}
+Farm_Structure_Sprite :: struct {
+    path:cstring,
+    width,height:i32,
+    source:rl.Rectangle,
+    foot:rl.Vector2,
+    scale,y_offset:f32,
+}
+
+@(rodata) FARM_STRUCTURE_ART := [Farm_Structure_Art]Farm_Structure_Sprite{
+    .House={"assets/Buildings/Buildings/Houses/Wood/House_1_Wood_Base_Red.png",96,128,
+        {13,1,70,114},{35,113},1.1,-8},
+}
+@(private) farm_structure_atlases:[Farm_Structure_Art]Character_Atlas
+
+farm_structure_assets_open :: proc()->int {
+    count:=0
+    for meta,kind in FARM_STRUCTURE_ART {
+        if character_atlas_open(&farm_structure_atlases[kind],meta.path,meta.width,meta.height) {count+=1}
+    }
+    return count
+}
+
+farm_structure_assets_qa_open :: proc(requested:bool) {
+    if !requested {return}
+    count:=farm_structure_assets_open()
+    fmt.println(fmt.tprintf("QA_FARM_STRUCTURE_ASSETS=%d/%d",count,len(FARM_STRUCTURE_ART)))
+    if count!=len(FARM_STRUCTURE_ART) {os.exit(1)}
+}
+
+farm_structure_assets_close :: proc() {
+    for &atlas in farm_structure_atlases {character_atlas_close(&atlas)}
+}
+
+farm_structure_bounds :: proc(kind:Farm_Structure_Art,p:rl.Vector2)->rl.Rectangle {
+    s:=FARM_STRUCTURE_ART[kind]
+    return {p.x-s.foot.x*s.scale,p.y+s.y_offset-s.foot.y*s.scale,
+            s.source.width*s.scale,s.source.height*s.scale}
+}
+
+farm_structure_draw :: proc(kind:Farm_Structure_Art,p:rl.Vector2,contrast:bool,view:Draw_View)->bool {
+    atlas:=&farm_structure_atlases[kind]
+    if contrast || atlas.texture.id==0 {return false}
+    s:=FARM_STRUCTURE_ART[kind]
+    r:=farm_structure_bounds(kind,p)
+    if !draw_view_hits(view,r.x,r.y,r.x+r.width,r.y+r.height) {return true}
+    return character_atlas_draw(atlas,s.source,p+{0,s.y_offset},s.scale,anchor=s.foot)
+}
+
+farm_structure_frame_valid :: proc(s:Farm_Structure_Sprite)->bool {
+    r:=s.source
+    return r.x>=0 && r.y>=0 && r.width>0 && r.height>0 && s.scale>0 &&
+        r.x+r.width<=f32(s.width) && r.y+r.height<=f32(s.height) &&
+        s.foot.x>=0 && s.foot.x<=r.width && s.foot.y>=0 && s.foot.y<=r.height
+}
+
+// root-odin-test: farm_structure_art_headless_test
+farm_structure_art_headless_test :: proc(t:^testing.T) {
+    for meta in FARM_STRUCTURE_ART {testing.expect(t,farm_structure_frame_valid(meta))}
+    p:=BED_POS
+    r:=farm_structure_bounds(.House,p)
+    testing.expect(t,r.x>=p.x-40 && r.x+r.width<=p.x+40 &&
+        abs(r.y+r.height-(p.y-8+1.1))<0.001)
+    testing.expect(t,!farm_structure_draw(.House,p,true,{}) &&
+        !farm_structure_draw(.House,p,false,{}))
+    g:=new_game()
+    g.demo_mode=true
+    g.player=p+{0,35}
+    testing.expect(t,target_at(&g,g.player).kind==.Bed)
+    testing.expect(t,world_blocks(.Farm,g.player,p+{0,-29}) && !world_blocks(.Farm,g.player,p+{0,12}))
+    g.clock=DUSK-1
+    _=interact(&g,{kind=.Bed})
+    testing.expect(t,g.panel==.None && g.day==1)
+    g.clock=DUSK
+    _=interact(&g,{kind=.Bed})
+    testing.expect(t,g.panel==.Sleep_Check || g.day==2)
+}

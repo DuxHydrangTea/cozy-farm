@@ -44,6 +44,9 @@ farm_plot_grid_headless_test :: proc(t:^testing.T) {game.farm_plot_grid_headless
 farm_plot_soil_headless_test :: proc(t:^testing.T) {game.farm_plot_soil_headless_test(t)}
 
 @(test)
+farm_structure_art_headless_test :: proc(t:^testing.T) {game.farm_structure_art_headless_test(t)}
+
+@(test)
 farm_world_cue_model_test :: proc(t:^testing.T) {game.farm_world_cue_model_test(t)}
 
 @(test)
