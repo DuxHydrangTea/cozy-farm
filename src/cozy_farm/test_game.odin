@@ -39,6 +39,7 @@ test_game :: proc() {
     test_locale_trade()
     test_locale_farm()
     test_animal_care()
+    test_farm_pen_fx()
     test_care_feed_stock()
     test_care_favorite_feed()
     test_care_guide()
