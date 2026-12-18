@@ -53,19 +53,22 @@ run_game :: proc(options:Options,started:^bool=nil) -> Save_Status {
         trees:=scenery_tree_assets_open()
         _=terrain_ground_assets_open()
         _=farm_crop_assets_open()
+        crops:=int(farm_crop_asset_ready(.Wheat))+int(farm_crop_asset_ready(.Berry))
         chicken:=farm_chicken_assets_open()
-        _=farm_livestock_assets_open()
+        livestock:=farm_livestock_assets_open()
         rain_impact_assets_open()
         seasonal_flowers_assets_open()
         town_bench_assets_open()
-        _=farm_structure_assets_open()
-        _=item_icon_assets_open()
-        _=town_stall_assets_open()
-        _=town_fountain_object_assets_open()
-        _=town_planter_assets_open()
-        _=town_sign_assets_open()
-        _=town_lantern_assets_open()
+        structures:=farm_structure_assets_open()
+        icons:=item_icon_assets_open()
+        stalls:=town_stall_assets_open()
+        fountain:=town_fountain_object_assets_open()
+        planters:=town_planter_assets_open()
+        signs:=town_sign_assets_open()
+        lanterns:=town_lantern_assets_open()
         object_art=local_object_art_snapshot(trees,chicken,town_bench_atlas.texture.id!=0)
+        local_object_art_extend(&object_art,structures,crops,int(icons),
+            int(stalls)+int(fountain)+int(planters)+int(signs)+int(lanterns),livestock)
     }
     defer farm_structure_assets_close()
     defer item_icon_assets_close()
@@ -655,17 +658,23 @@ draw_diagnostics :: proc(s:^Session) {
     if s.real_frame_average>0 {fps=i32(0.5+1/max(s.real_frame_average,0.001));ms=s.real_frame_dt*1000}
     label:=fmt.ctprintf("FPS %d  |  frame %.1f ms  |  %s",fps,ms,frame_pacer_diagnostic_label(s.pacer_native))
     w:=rl.MeasureText(label,15)
-    scratch:[96]u8
-    object_art:=local_object_art_label(scratch[:],s.local_object_art,s.game.vi_ui)
+    scratch:[OBJECT_ART_ROWS][160]u8
+    rows:=local_object_art_rows(&scratch,s.local_object_art,s.game.vi_ui,s.game.high_contrast)
     height:=f32(27)
-    if object_art!="" {
-        w=max(w,local_object_art_status_width(object_art,s.game.vi_ui))
-        height=47
+    for row in rows {
+        if row=="" {continue}
+        w=max(w,local_object_art_status_width(row,s.game.vi_ui))
+        height+=20
     }
     x,y:=rl.GetScreenWidth()-w-40,i32(150)
-    rl.DrawRectangleRounded({f32(x),f32(y),f32(w+24),height},0.4,8,{43,58,46,230})
+    rl.DrawRectangleRounded({f32(x),f32(y),f32(w+24),height},0.4 if height<=47 else 0.25,8,{43,58,46,230})
     rl.DrawText(label,x+12,y+5,15,{244,235,211,255})
-    if object_art!="" {local_object_art_status_draw(object_art,s.game.vi_ui,x+12,y+25)}
+    yy:=y+25
+    for row in rows {
+        if row=="" {continue}
+        local_object_art_status_draw(row,s.game.vi_ui,x+12,yy)
+        yy+=20
+    }
 }
 
 
