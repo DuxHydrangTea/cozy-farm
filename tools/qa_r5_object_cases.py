@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
+import struct
 import tempfile
+import zlib
 
 import qa
 from qa_object_art_fixture import GUARD, GUARD_VALUE, Probe, TOP, contains_color, prepare_candidate, read_raster
@@ -89,16 +92,125 @@ def prove_chest_view(exe: Path, work: Path, timeout: float) -> dict:
             "partial_shadow_and_offscreen_verified":True,"contrast_uses_fallback":True}
 
 
+RGBA = tuple[int,int,int,int]
+Bounds = tuple[int,int,int,int]
+
+
+def rgba_sheet(size: tuple[int,int], marks: list[tuple[Bounds,RGBA]]) -> bytes:
+    """Generate test art from rectangles only, with no source art or copied bytes."""
+    w,h = size
+    if min(w,h)<1 or max(w,h)>1024:
+        raise ValueError("synthetic sheet dimensions are outside the fixture budget")
+    stride=w*4+1
+    raster=bytearray(h*stride)
+    for (left,top,right,bottom),color in marks:
+        if not (0<=left<right<=w and 0<=top<bottom<=h):
+            raise ValueError("synthetic marker escapes declared sheet")
+        line=bytes(color)*(right-left)
+        for y in range(top,bottom):
+            at=y*stride+1+left*4
+            raster[at:at+len(line)]=line
+
+    def chunk(tag:bytes,data:bytes)->bytes:
+        body=tag+data
+        return struct.pack(">I",len(data))+body+struct.pack(">I",zlib.crc32(body))
+
+    ihdr=struct.pack(">IIBBBBB",w,h,8,6,0,0,0)
+    return qa.PNG_SIGNATURE+chunk(b"IHDR",ihdr)+chunk(b"IDAT",zlib.compress(raster))+chunk(b"IEND",b"")
+
+
+def image_region(raster: bytes, rect: Bounds) -> bytes:
+    left,top,right,bottom=rect
+    w,h=VIEW
+    if len(raster)!=w*h*4 or not (0<=left<right<=w and 0<=top<bottom<=h):
+        raise qa.QAFailure("invalid isolated pixel proof bounds")
+    return b"".join(raster[4*(y*w+left):4*(y*w+right)] for y in range(top,bottom))
+
+
+@dataclass(frozen=True)
+class Structure_Probe:
+    path: str
+    size: tuple[int,int]
+    top_ink: RGBA
+    foot_ink: RGBA
+    authored_top: Bounds
+    authored_foot: Bounds
+    anchor: tuple[int,int]
+
+
+STRUCTURES = {
+    "farmhouse": Structure_Probe("assets/Buildings/Buildings/Houses/Wood/House_1_Wood_Base_Red.png",
+        (96,128),(243,26,188,255),(21,210,228,255),(43,24,53,35),(44,109,52,114),(160,314)),
+    "workshop": Structure_Probe("assets/Buildings/Buildings/Unique_Buildings/Blacksmith_House/Blacksmith_House_Red.png",
+        (160,128),(207,17,240,255),(21,221,165,255),(72,20,91,34),(74,115,88,121),(480,314)),
+    "chest": Structure_Probe(CHEST_PATH,(96,16),(250,31,177,255),(66,210,232,255),
+        (5,3,11,8),(6,12,10,15),(800,329)),
+}
+STRUCTURE_OUTPUTS={"qa-farm-objects-normal.png","qa-farm-objects-high-contrast.png"}
+STRUCTURE_STATES={
+    "missing":frozenset(), "corrupt":frozenset(), "wrong_size":frozenset(),
+    "all_valid":frozenset(STRUCTURES), "one_workshop":frozenset({"workshop"}),
+}
+
+
+def structure_sheets(name: str) -> dict[str,bytes]:
+    if name=="missing":
+        return {}
+    sheets={}
+    for site, probe in STRUCTURES.items():
+        if site in STRUCTURE_STATES[name]:
+            sheets[probe.path]=rgba_sheet(probe.size,[(probe.authored_top,probe.top_ink),(probe.authored_foot,probe.foot_ink)])
+        elif name=="corrupt":
+            sheets[probe.path]=qa.PNG_SIGNATURE+b"truncated fixture"
+        else:
+            sheets[probe.path]=rgba_sheet((3,4),[( (0,0,1,1),probe.top_ink)])
+    return sheets
+
+
+def check_structure_marks(image: bytes, present: frozenset[str]) -> None:
+    for site,probe in STRUCTURES.items():
+        ax,ay=probe.anchor
+        crown=image_region(image,(ax-24,ay-125,ax+25,ay-7))
+        anchor=image_region(image,(ax-8,ay-9,ax+9,ay+2))
+        top=contains_color(crown,probe.top_ink)
+        foot=contains_color(anchor,probe.foot_ink)
+        if top!=(site in present) or foot!=(site in present):
+            raise qa.QAFailure(f"{site} did not paint expected structure art at its original anchor")
+
+
+def prove_farm_structures(exe: Path,work: Path,timeout: float)->dict:
+    local,digest=prepare_reviewed_candidate(exe,work,{p.path for p in STRUCTURES.values()})
+    before,contrast_before=None,None
+    for name, present in STRUCTURE_STATES.items():
+        case=work/name
+        out=native_case(local,case,"--test-farm-objects-hidden",STRUCTURE_OUTPUTS,structure_sheets(name),timeout)
+        need_once(out,f"QA_FARM_OBJECTS_LOAD={len(present)}")
+        need_once(out,"QA_FARM_OBJECTS_PASS")
+        showing=read_raster(case/"qa-farm-objects-normal.png",VIEW)
+        contrast=read_raster(case/"qa-farm-objects-high-contrast.png",VIEW)
+        check_structure_marks(showing,present)
+        check_structure_marks(contrast,frozenset())
+        if before is None:
+            before,contrast_before=showing,contrast
+        elif (showing==before)!=(not present) or contrast!=contrast_before:
+            raise qa.QAFailure(f"{name} changed required geometry or intentional contrast fallback")
+    qa.verify_executable_digest(local,digest)
+    return {"synthetic_only":True,"buildings":["farmhouse","workshop"],"furnishings":["chest"],
+            "cases":list(STRUCTURE_STATES),"anchored_native_pixels":True,"contrast_uses_fallback":True}
+
+
 def main() -> int:
     import json
 
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--case",choices=("chest-view","farm-structures"),default="chest-view")
     parser.add_argument("--exe",required=True,type=Path,help="Locally compiled game candidate")
     parser.add_argument("--timeout",type=float,default=90)
     args=parser.parse_args()
     try:
         with tempfile.TemporaryDirectory(prefix="cozy-r5-chest-view-") as folder:
-            print(json.dumps(prove_chest_view(args.exe.resolve(strict=True),Path(folder)/"cases",args.timeout),
+            selected={"chest-view":prove_chest_view,"farm-structures":prove_farm_structures}[args.case]
+            print(json.dumps(selected(args.exe.resolve(strict=True),Path(folder)/"cases",args.timeout),
                              sort_keys=True))
     except (OSError, ValueError, qa.QAFailure) as exc:
         parser.exit(1,f"Object case failed: {exc}\n")
