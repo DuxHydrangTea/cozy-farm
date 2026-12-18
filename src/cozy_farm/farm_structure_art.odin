@@ -5,7 +5,7 @@ import "core:os"
 import "core:testing"
 import rl "vendor:raylib"
 
-Farm_Structure_Art :: enum {House,Workshop,Chest,Coop}
+Farm_Structure_Art :: enum {House,Workshop,Chest,Coop,Barn}
 Farm_Structure_Sprite :: struct {
     path:cstring,
     width,height:i32,
@@ -23,6 +23,8 @@ Farm_Structure_Sprite :: struct {
         {0,0,16,16},{8,15},2,7},
     .Coop={"assets/Buildings/Buildings/Unique_Buildings/Coop/Coop_Base_Red.png",240,128,
         {173,9,54,106},{27,106},0.86,-8},
+    .Barn={"assets/Buildings/Buildings/Unique_Buildings/Barn/Barn_Base_Blue.png",128,144,
+        {13,14,102,117},{51,117},0.78,-8},
 }
 @(private) farm_structure_atlases:[Farm_Structure_Art]Character_Atlas
 
@@ -73,6 +75,7 @@ farm_structure_art_headless_test :: proc(t:^testing.T) {
     test_farm_workshop_sprite_access(t)
     test_farm_chest_sprite_access(t)
     test_farm_coop_sprite_access(t)
+    test_farm_barn_sprite_access(t)
     p:=BED_POS
     r:=farm_structure_bounds(.House,p)
     testing.expect(t,r.x>=p.x-40 && r.x+r.width<=p.x+40 &&
@@ -128,6 +131,7 @@ test_farm_chest_sprite_access :: proc(t:^testing.T) {
 
 farm_pen_structure_draw :: proc(kind:Beast,p:rl.Vector2,contrast:bool,view:Draw_View)->bool {
     if kind==.Chicken {return farm_structure_draw(.Coop,p,contrast,view)}
+    if kind==.Cow {return farm_structure_draw(.Barn,p,contrast,view)}
     return false
 }
 
@@ -151,4 +155,24 @@ test_farm_coop_sprite_access :: proc(t:^testing.T) {
     g.inv[.Wheat]=1
     farm_animals(&g,.Chicken,.Wheat)
     testing.expect(t,g.inv[.Wheat]==0 && g.animals[0].feed>0)
+}
+
+test_farm_barn_sprite_access :: proc(t:^testing.T) {
+    p:=pen_pos(.Cow)
+    r:=farm_structure_bounds(.Barn,p)
+    testing.expect(t,FARM_STRUCTURE_ART[.Barn].source=={13,14,102,117} &&
+        r.x>=p.x-40 && r.x+r.width<=p.x+40 && abs(r.y+r.height-p.y+8)<0.001)
+    g:=new_game()
+    g.demo_mode=true
+    g.level=beast_unlock(.Cow)-1
+    g.player=p+{0,66}
+    testing.expect(t,target_at(&g,g.player)=={.Pen,int(Beast.Cow)} &&
+        !farm_pen_structure_draw(.Cow,p,true,{}) && walk_route_find(.Farm,FARM_START,p).found)
+    farm_animals(&g,.Cow,.None)
+    testing.expect(t,g.inv[.Milk]==0 && beast_count(&g,.Cow)==0)
+    g.level=beast_unlock(.Cow)
+    g.animals[0]={kind=.Cow,progress=1}
+    testing.expect(t,farm_world_pen_readiness(&g)[.Cow].cue==.Ready)
+    farm_animals(&g,.Cow,.None)
+    testing.expect(t,g.inv[.Milk]==1 && g.animals[0].progress==0 && g.player==p+{0,66})
 }
