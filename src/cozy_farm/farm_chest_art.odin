@@ -39,11 +39,13 @@ farm_chest_icon :: proc(x,y,size:f32,contrast:=false) {
     farm_chest_body(x,y,size,contrast)
 }
 
-farm_chest_draw_world :: proc(g:^Game,elapsed:f32,clean:=false) {
+farm_chest_draw_world :: proc(g:^Game,elapsed:f32,clean:=false,view:Draw_View={}) {
     if g==nil || g.area!=.Farm {return}
     p:=FARM_CHEST_POS
     art_shadow(p.x,p.y+7,24)
-    farm_chest_icon(p.x,p.y-2,34,g.high_contrast)
+    if !farm_structure_draw(.Chest,p,g.high_contrast,view) {
+        farm_chest_icon(p.x,p.y-2,34,g.high_contrast)
+    }
     // A faint warm reflection only in the interactive scene. Never needed
     // for recognition; clean captures and still frames retain the wood chest.
     if clean || g.high_contrast || !(elapsed>0 && elapsed<1000000) {return}
