@@ -1,6 +1,7 @@
 package cozy_farm_runtime
 import rl "vendor:raylib"
 import "core:math"
+import "core:testing"
 
 PAD_DEADZONE :: f32(0.20)
 Controller_Frame :: struct {
@@ -37,13 +38,50 @@ controller_mask_handoff :: proc(frame:^Controller_Frame,mask:^Pad_Handoff,change
     if mask.axis {frame.stick={}}
 }
 
-desktop_input_edge :: proc()->bool {
-    delta:=rl.GetMouseDelta()
-    if delta.x!=0 || delta.y!=0 || rl.GetMouseWheelMove()!=0 ||
-       rl.IsMouseButtonPressed(.LEFT) || rl.IsMouseButtonPressed(.RIGHT) || rl.IsMouseButtonPressed(.MIDDLE) {return true}
-    // Do not consume either Raylib input queue: text-entry panels own them.
-    for k in rl.KeyboardKey {if k!=.KEY_NULL && rl.IsKeyPressed(k) {return true}}
+Desktop_Hint_Motion :: struct {travel:rl.Vector2, started:f64, active:bool}
+@(private) desk_hint_motion:Desktop_Hint_Motion
+
+desktop_hint_motion :: proc(motion:^Desktop_Hint_Motion,delta:rl.Vector2,now:f64,hard_edge:bool)->bool {
+    if hard_edge {motion^={};return true}
+    if !(now>=0 && now<1e12) || !(abs(delta.x)<1e6 && abs(delta.y)<1e6) {motion^={};return false}
+    if !motion.active || now<motion.started || now-motion.started>0.120 {
+        motion^={started=now,active=delta!={}}
+    }
+    if !motion.active {return false}
+    motion.travel+=delta
+    // Treat net displacement as intent so alternating one-pixel noise cancels out.
+    if distance_sq(motion.travel,{})>=16 {motion^={};return true}
     return false
+}
+
+desktop_input_edge :: proc()->bool {
+    hard_edge:=rl.GetMouseWheelMove()!=0 || rl.IsMouseButtonPressed(.LEFT) ||
+        rl.IsMouseButtonPressed(.RIGHT) || rl.IsMouseButtonPressed(.MIDDLE)
+    // Do not consume either Raylib input queue: text-entry panels own them.
+    if !hard_edge {
+        for k in rl.KeyboardKey {if k!=.KEY_NULL && rl.IsKeyPressed(k) {hard_edge=true;break}}
+    }
+    return desktop_hint_motion(&desk_hint_motion,rl.GetMouseDelta(),rl.GetTime(),hard_edge)
+}
+
+// root-odin-test: controller_mouse_hint_test
+controller_mouse_hint_test :: proc(t:^testing.T) {
+    motion:Desktop_Hint_Motion
+    shown_pad:=Controller_Frame{connected=true}
+    shown_pad.pressed[.RIGHT_FACE_DOWN]=true
+    for i in 0..<9 {
+        x:=f32(1) if i%2==0 else -1
+        desktop:=desktop_hint_motion(&motion,{x,0},f64(i)*0.012,false)
+        testing.expect(t,!desktop && controller_hint_mode(true,{},shown_pad,desktop),
+            "alternating sub-threshold mouse noise does not steal fresh controller hints")
+    }
+    motion={}
+    testing.expect(t,!desktop_hint_motion(&motion,{2,0},1,false) &&
+        desktop_hint_motion(&motion,{2,0},1.04,false),"intentional mouse movement switches hints")
+    testing.expect(t,!desktop_hint_motion(&motion,{2,0},2,false) &&
+        !desktop_hint_motion(&motion,{2,0},2.2,false),"old movement expires")
+    testing.expect(t,desktop_hint_motion(&motion,{},2.21,true) && !motion.active &&
+        !controller_hint_mode(true,shown_pad,shown_pad,true),"keyboard, click and wheel still switch immediately")
 }
 controller_hint_mode :: proc(prior:bool,old,now:Controller_Frame,desktop:bool)->bool {
     if !now.connected || desktop {return false}
@@ -57,7 +95,7 @@ pad_hint_ready :: proc()->bool {return pad_ready() && pad_last_hint}
 controller_begin :: proc() {
     if !pad_mock {
         pad_frame={}
-        if !pad_enabled {pad_slot=-1;pad_last_hint=false;pad_previous={};return}
+        if !pad_enabled {pad_slot=-1;pad_last_hint=false;pad_previous={};desk_hint_motion={};return}
         seats:[4]bool
         if pad_slot>=0 && pad_slot<4 && rl.IsGamepadAvailable(pad_slot) {seats[pad_slot]=true}
         else {for i in 0..<4 {if rl.IsGamepadAvailable(i32(i)) {seats[i]=true;break}}}
@@ -74,9 +112,9 @@ controller_begin :: proc() {
             }
             controller_mask_handoff(&pad_frame,&pad_handoff,changed)
         }
-        if changed {pad_previous={};pad_last_hint=false}
+        if changed {pad_previous={};pad_last_hint=false;desk_hint_motion={}}
     }
-    if !pad_ready() {pad_last_hint=false;pad_previous={};return}
+    if !pad_ready() {pad_last_hint=false;pad_previous={};desk_hint_motion={};return}
     wants_pad:=controller_hint_mode(pad_last_hint,pad_previous,pad_frame,false)
     pad_last_hint=wants_pad && !(rl.IsWindowReady() && desktop_input_edge())
     pad_previous=pad_frame
