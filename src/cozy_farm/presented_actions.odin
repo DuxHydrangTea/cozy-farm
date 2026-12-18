@@ -52,7 +52,9 @@ farm_pointer_intent :: proc(g:^Game,t:Target)->(plan:Farm_Pointer_Intent) {
         plan.target=t
         plan.plot=farm_plot_action(g.plots[t.index],item)
         if plan.plot==.Plant || plan.plot==.Fertilize {plan.item=item}
-        if bulk_held() && plan.plot!=.None {plan.tiles,plan.tile_count=nearby_plots(g,t.index,item,plan.plot)}
+        if bulk_held() && plan.plot!=.None {
+            _,plan.tiles,plan.tile_count=farm_batch_targets(g,t.index,item)
+        }
     case .Pen:
         if t.index<=0 || t.index>int(Beast.Bee) {return}
         plan.target=t

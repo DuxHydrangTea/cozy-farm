@@ -109,6 +109,7 @@ test_game :: proc() {
     test_require(g.area==.Farm,"farm return")
     test_cycle_resources()
     test_farm_companion_plant()
+    test_farm_harvest_filter()
     test_quests()
     trade_tests()
     test_full_progression()
