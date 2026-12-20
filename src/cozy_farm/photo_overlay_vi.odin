@@ -5,14 +5,28 @@ import "core:testing"
 import rl "vendor:raylib"
 
 PHOTO_VI_TITLE :: "PHÒNG ẢNH"
-PHOTO_VI_MOVE :: "WASD/cần: lia   Cuộn/-/=/LT/RT: zoom   Tab/RB: cảnh   Home: về gốc"
-PHOTO_VI_ACTIONS :: "T/LB: sáng  Y/X: trời  H/R3: khung  F2/A: chụp  F11: tràn màn  O/Esc/B: đóng"
+photo_vi_controls :: proc(pad:bool)->(move,actions:string) {
+    if pad {
+        return "Cần trái: lia   LT/RT: thu/phóng   RB: đổi cảnh",
+            "LB: ánh sáng   X: bầu trời   R3: khung   A: chụp   B: đóng"
+    }
+    return "WASD/mũi tên: lia   Cuộn/-/=: zoom   Tab: cảnh   Home: về gốc",
+        "T: sáng   Y: trời   H: khung   F2: chụp   F11: tràn màn   O/Esc: đóng"
+}
 
 photo_overlay_vi_subject :: proc(label:cstring)->string {
     if label!=nil {
         switch string(label) {
         case "Farmhouse": return "Nhà nông trại"
         case "Crop field": return "Ruộng"
+        case "Ripe crops": return "Nông sản đã chín"
+        case "Planted field": return "Ruộng đã trồng"
+        case "Cow pasture": return "Đồng cỏ bò"
+        case "Sheep pen": return "Chuồng cừu"
+        case "Apiary": return "Trại ong"
+        case "Festival guests": return "Khách lễ hội"
+        case "Mira": return "Mira"
+        case "Theo": return "Theo"
         case "Henhouse": return "Chuồng gà"
         case "Duck pond": return "Ao vịt"
         case "Workshop": return "Xưởng"
@@ -77,17 +91,22 @@ photo_overlay_draw_vi :: proc(g:^Game,l:Photo_Overlay_Layout,camera:rl.Camera2D,
     if light_size>0 {vi_draw(lights,i32(r.x+r.width)-14-vi_width(lights,light_size),i32(r.y)+32,light_size,ink)}
     photo_overlay_plate(l.footer,g.high_contrast)
     inside:=rl.Rectangle{l.footer.x+10,l.footer.y,l.footer.width-20,l.footer.height}
-    photo_overlay_vi_center(PHOTO_VI_MOVE,inside,l.footer.y+2,14,ink)
-    photo_overlay_vi_center(PHOTO_VI_ACTIONS,inside,l.footer.y+24,14,ink)
+    move,actions:=photo_vi_controls(pad_hint_ready())
+    photo_overlay_vi_center(move,inside,l.footer.y+2,14,ink)
+    photo_overlay_vi_center(actions,inside,l.footer.y+24,14,ink)
 }
 
 // root-odin-test: photo_overlay_locale_weather_fit_test
 photo_overlay_locale_weather_fit_test :: proc(t:^testing.T) {
     view:=photo_overlay_layout(960,600)
     slot:=photo_overlay_sky_slot(view.header,f32(vi_width(PHOTO_VI_TITLE,20)),f32(vi_width("Zoom 2.80x",14)))
-    safe:=vi_supported(PHOTO_VI_TITLE) &&
-        vi_supported(PHOTO_VI_MOVE) && photo_overlay_vi_size(PHOTO_VI_MOVE,view.footer.width-20,14)>=13 &&
-        vi_supported(PHOTO_VI_ACTIONS) && photo_overlay_vi_size(PHOTO_VI_ACTIONS,view.footer.width-20,14)>=13
+    safe:=vi_supported(PHOTO_VI_TITLE)
+    modes:=[2]bool{false,true}
+    for pad in modes {
+        move,actions:=photo_vi_controls(pad)
+        safe=safe && vi_supported(move) && photo_overlay_vi_size(move,view.footer.width-20,14)>=13 &&
+            vi_supported(actions) && photo_overlay_vi_size(actions,view.footer.width-20,14)>=13
+    }
     for day in 1..=(4*DAYS_PER_SEASON) {
         for mode in Studio_Weather {
             sky:=photo_overlay_vi_weather(day,mode)

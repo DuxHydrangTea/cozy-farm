@@ -13,7 +13,11 @@ vi_farm_brief :: proc(g: ^Game) -> [2]string {
     return {line,vi_farm_priority(g,ledger)}
 }
 
-vi_farm_priority :: proc(g: ^Game, ledger: Farm_Ledger) -> string {
+vi_farm_priority :: proc(g:^Game,ledger:Farm_Ledger)->string {
+    return vi_farm_priority_for(g,ledger,pad_hint_ready())
+}
+
+vi_farm_priority_for :: proc(g:^Game,ledger:Farm_Ledger,pad:bool)->string {
     survey:=quest_daily_survey(g)
     if survey.first_plot>=0 {
         name:=vi_farm_crop(g.plots[survey.first_plot].crop)
@@ -21,27 +25,46 @@ vi_farm_priority :: proc(g: ^Game, ledger: Farm_Ledger) -> string {
             fmt.tprintf("Đến ô %d để thu hoạch %s; túi còn chỗ.",survey.first_plot+1,name)
     }
     if survey.first_beast!=.None {
-        return fmt.tprintf("Lấy sản phẩm ở %s; túi còn chỗ.",vi_farm_pen(survey.first_beast))
+        return fmt.tprintf("Về trại lấy sản phẩm ở %s.",vi_farm_pen(survey.first_beast)) if g.area==.Town else
+            fmt.tprintf("Lấy sản phẩm ở %s; túi còn chỗ.",vi_farm_pen(survey.first_beast))
     }
     if ledger.plots_ready>0 || ledger.animals_ready>0 {
         if survey.blocked[.Fertilizer] {return "Túi đầy phân bón; chừa chỗ trước khi thu sản phẩm."}
         return "Có đồ đã sẵn; chừa chỗ trong túi trước khi thu."
     }
+    if night(g.clock) && g.day==LAST_PLAYABLE_DAY {
+        if g.demo_mode {return "Bạn vẫn có thể đi dạo. Chơi thử không lưu tiến trình."}
+        if g.save_locked {return "Hết nắng ngày cuối. Hồ sơ này đang khóa lưu."}
+        return "Hết nắng ngày cuối. Bạn vẫn có thể lưu thủ công."
+    }
     beast, count := vi_feed_ready(g)
     if count>0 {
-        return fmt.tprintf("Tới %s, bấm 1 rồi E; thức ăn đủ cho %d con.",vi_farm_pen(beast),count)
+        pen:=vi_farm_pen(beast)
+        if g.area==.Town {return fmt.tprintf("Về trại tới %s; thức ăn đủ cho %d con.",pen,count)}
+        return fmt.tprintf("Tay không, bấm A ở %s; thức ăn đủ cho %d con.",pen,count) if pad else
+            fmt.tprintf("Tay không, nhấn E ở %s; thức ăn đủ cho %d con.",pen,count)
     }
-    if night(g.clock) do return "Hết thời gian ban ngày. Bạn vẫn có thể lưu thủ công." if g.day==LAST_PLAYABLE_DAY else
-        "Về nhà ngủ để cây tiếp tục lớn vào sáng mai."
-    if ledger.plots_empty<=0 do return "Chờ thu hoạch để có ô trống cho vụ tiếp theo."
+    if night(g.clock) do return "Về nhà ngủ để cây tiếp tục lớn vào sáng mai."
+    if ledger.plots_empty<=0 {
+        return "Ngày cuối: theo dõi cây có thể chín trước tối." if g.day==LAST_PLAYABLE_DAY else
+            "Chờ thu hoạch để có ô trống cho vụ tiếp theo."
+    }
 
     calendar := planting_calendar(g)
     crop := vi_farm_next_crop(&calendar)
     if crop!=.None {
+        if g.area==.Town {return fmt.tprintf("Về trại gieo %s; túi còn %d hạt.",vi_farm_crop(crop),calendar.rows[crop].seed_stock)}
+        if calendar.rows[crop].harvest_day<0 {
+            return fmt.tprintf("Gieo và bón ngay để %s kịp chín.",vi_farm_crop(crop))
+        }
         return fmt.tprintf("Gieo %s: còn %d hạt trong túi.",vi_farm_crop(crop),calendar.rows[crop].seed_stock)
     }
-    if stored:=farm_chest_plantable_seed(g); stored!=.None {
-        return fmt.tprintf("Lấy hạt %s ở rương cạnh nhà.",vi_farm_crop(seed_crop(stored)))
+    if stored:=vi_begin_chest_seed(g); stored!=.None {
+        return fmt.tprintf("Về trại lấy %d hạt %s ở rương.",g.stash[stored],vi_farm_crop(seed_crop(stored))) if g.area==.Town else
+            ("LB+B: mở rương cạnh nhà để lấy hạt." if pad else "B: mở rương cạnh nhà để lấy hạt.")
+    }
+    if g.day==LAST_PLAYABLE_DAY && !vi_begin_can_finish_seed(g,.Wheat) {
+        return "Ngày cuối: không đủ nắng cho vụ lúa mì mới."
     }
     if calendar.seed_recovery_available do return "Chọn hạt lúa mì trong Túi để gieo hạt cứu hộ."
     if g.coins>=seed_price(.Wheat_Seed) do return "Mua hạt lúa mì ở quầy hạt giống; gieo quanh năm."
@@ -50,16 +73,14 @@ vi_farm_priority :: proc(g: ^Game, ledger: Farm_Ledger) -> string {
 }
 
 vi_farm_next_crop :: proc(calendar: ^Planting_Calendar) -> (best: Crop) {
+    best_day,best_time:=max(int),max(int)
     for row,crop in calendar.rows {
         if crop==.None || row.status!=.Plant_Now do continue
-        if best==.None {
-            best = crop
-            continue
-        }
-        previous := calendar.rows[best]
-        if row.harvest_day<previous.harvest_day ||
-           (row.harvest_day==previous.harvest_day && row.harvest_clock_seconds<previous.harvest_clock_seconds) {
-            best = crop
+        day,seconds:=row.harvest_day,row.harvest_clock_seconds
+        if day<0 {day,seconds=row.fertilized_harvest_day,row.fertilized_harvest_clock_seconds}
+        if day<0 {continue}
+        if day<best_day || (day==best_day && seconds<best_time) {
+            best,best_day,best_time=crop,day,seconds
         }
     }
     return

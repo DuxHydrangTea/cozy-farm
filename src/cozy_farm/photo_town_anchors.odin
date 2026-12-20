@@ -6,11 +6,23 @@ import rl "vendor:raylib"
 TOWN_PHOTO_STALL_OFFSET :: rl.Vector2{0,-40}
 
 photo_town_anchors :: proc(g:^Game) -> [4]Photo_Anchor {
-    _=g
+    plaza:=Photo_Anchor{FOUNTAIN_POS,"Fountain Plaza"}
+    neighbor:=Photo_Anchor{STALL_POS[0]+TOWN_PHOTO_STALL_OFFSET,"Seed Shop"}
+    if g!=nil && g.area==.Town {
+        if festival_active(g) {
+            // Frame the two actual fair participants rather than the bulletin's interaction point.
+            plaza={(npc_position(g,0)+npc_position(g,1))*0.5,"Festival guests"}
+        }
+        if _,valid:=favor_track_record(g);valid {
+            index:=g.guide.favor.npc
+            people:=QUEST_NPCS
+            neighbor={npc_position(g,index),people[index].name}
+        }
+    }
     return {
-        {FOUNTAIN_POS,"Fountain Plaza"},
+        plaza,
         {STALL_POS[3]+TOWN_PHOTO_STALL_OFFSET,"Harvest Market"},
-        {STALL_POS[0]+TOWN_PHOTO_STALL_OFFSET,"Seed Shop"},
+        neighbor,
         {STALL_POS[4]+TOWN_PHOTO_STALL_OFFSET,"Recipe Stall"},
     }
 }

@@ -21,12 +21,10 @@ photo_field_center :: proc(level: int) -> rl.Vector2 {
 }
 
 photo_farm_anchors :: proc(g: ^Game) -> [4]Photo_Anchor {
-    enclosure := Photo_Anchor{pen_pos(.Chicken),"Henhouse"}
-    if g.level>=beast_unlock(.Duck) do enclosure={pen_pos(.Duck),"Duck pond"}
     return {
         {BED_POS,"Farmhouse"},
-        {photo_field_center(g.level),"Crop field"},
-        enclosure,
+        photo_field_subject(g),
+        photo_pen_subject(g),
         {PROCESS_POS,"Workshop"},
     }
 }

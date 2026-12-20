@@ -1,6 +1,7 @@
 package cozy_farm_runtime
 
 import "core:os"
+import "core:fmt"
 import "core:strings"
 import "core:testing"
 import rl "vendor:raylib"
@@ -8,7 +9,11 @@ import rl "vendor:raylib"
 HUD_PHOTO_RECEIPT_TOP :: f32(153)
 
 Photo_Outcome :: enum {None, Saved, Capture_Failed, Folder_Protected, Write_Failed}
-Photo_Receipt :: struct {outcome:Photo_Outcome, basename:[84]u8, count:int}
+Photo_Receipt :: struct {
+    outcome:Photo_Outcome, basename:[84]u8, count:int,
+    prior:[84]u8, prior_count:int,
+    context_known,studio:bool, day:int, area:Area,
+}
 
 photo_receipt_notice :: proc(outcome:Photo_Outcome,vi:bool)->string {
     switch outcome {
@@ -32,7 +37,14 @@ photo_receipt_advice :: proc(outcome:Photo_Outcome,vi:bool)->string {
 }
 
 photo_receipt_record :: proc(g:^Game,outcome:Photo_Outcome,path: string="") {
+    if g==nil {return}
+    old:=&g.photo_receipt
     receipt:=Photo_Receipt{outcome=outcome}
+    if outcome!=.Saved && outcome!=.None {
+        if old.outcome==.Saved && old.count>0 && old.count<=len(old.basename) {
+            receipt.prior,receipt.prior_count=old.basename,old.count
+        } else {receipt.prior,receipt.prior_count=old.prior,old.prior_count}
+    }
     if outcome==.Saved {
         name:=os.base(path)
         safe:=len(name)<=len(receipt.basename) && strings.has_prefix(name,"cozy-photo-day") && strings.has_suffix(name,".png")
@@ -40,7 +52,19 @@ photo_receipt_record :: proc(g:^Game,outcome:Photo_Outcome,path: string="") {
             if !(('a'<=c && c<='z') || ('A'<=c && c<='Z') || ('0'<=c && c<='9') ||
                 c=='-' || c=='_' || c=='.') {safe=false;break}
         }
-        if safe {receipt.count=copy(receipt.basename[:],transmute([]u8)name)}
+        if safe {
+            receipt.count=copy(receipt.basename[:],transmute([]u8)name)
+            // Trust the capture mode and area only for this game's generated prefix.
+            kind:="farm" if g.area==.Farm else "town"
+            prefix:=fmt.tprintf("cozy-photo-day%06d-%s-",g.day,kind)
+            if playable_day(g.day) && strings.has_prefix(name,prefix) {
+                tail:=name[len(prefix):len(name)-4]
+                receipt.studio=strings.has_prefix(tail,"studio-")
+                if receipt.studio {tail=tail[len("studio-"):]}
+                receipt.context_known=len(tail)>0
+                receipt.day,receipt.area=g.day,g.area
+            }
+        }
     }
     g.photo_receipt=receipt
     tell(g,photo_receipt_notice(outcome,g.vi_ui))
@@ -55,13 +79,30 @@ photo_receipt_current :: proc(g:^Game)->bool {
         g.notice==photo_receipt_notice(g.photo_receipt.outcome,g.vi_ui)
 }
 
+photo_context_heading :: proc(r:^Photo_Receipt,vi:bool)->string {
+    if r.outcome!=.Saved || !r.context_known {return photo_receipt_notice(r.outcome,vi)}
+    if vi {
+        area:="Nông trại" if r.area==.Farm else "Thị trấn"
+        mode:="Ảnh Studio" if r.studio else "Ảnh thường"
+        return fmt.tprintf("%s đã lưu trong screenshots | %s, ngày %d",mode,area,r.day)
+    }
+    area:="Farm" if r.area==.Farm else "Town"
+    mode:="Studio photo" if r.studio else "Quick photo"
+    return fmt.tprintf("%s saved in screenshots | %s, Day %d",mode,area,r.day)
+}
+
 photo_receipt_rows :: proc(receipt:^Photo_Receipt,vi:bool,width:i32)->Vi_Guide_Rows {
-    status:=photo_receipt_notice(receipt.outcome,vi)
+    status:=photo_context_heading(receipt,vi)
     detail:=photo_receipt_advice(receipt.outcome,vi)
     if receipt.outcome==.Saved && receipt.count>0 && receipt.count<=len(receipt.basename) {
         detail=string(receipt.basename[:receipt.count])
     }
-    return vi_guide_flatten({status,detail,"","","",""},width,16)
+    previous_title,previous_name:="",""
+    if receipt.outcome!=.Saved && receipt.prior_count>0 && receipt.prior_count<=len(receipt.prior) {
+        previous_title="Ảnh đã lưu trước đó:" if vi else "Previously saved photo:"
+        previous_name=string(receipt.prior[:receipt.prior_count])
+    }
+    return vi_guide_flatten({status,detail,previous_title,previous_name,"",""},width,16)
 }
 
 photo_receipt_layout :: proc(g:^Game,sw,top:f32)->(r:rl.Rectangle,rows:Vi_Guide_Rows,count:int) {

@@ -47,15 +47,22 @@ animal_rehome_preview :: proc(g:^Game,species:Beast,slot:int)->(token:Rehome_Int
     return
 }
 
-animal_rehome_confirm :: proc(g:^Game,token:^Rehome_Intent)->Rehome_Status {
-    if token==nil || !token.armed {return .Invalid}
-    consent:=token^
-    token^={} // Clearing before validation prevents confirming the same preview twice.
+// Keep the painted review and the committing action on the same validation.
+animal_rehome_review_status :: proc(g:^Game,consent:Rehome_Intent)->Rehome_Status {
+    if !consent.armed {return .Invalid}
     if g==nil || consent.slot<0 || consent.slot>=len(g.animals) ||
         g.animal_roster_revision!=consent.identity || g.animals[consent.slot].kind!=consent.species {return .Stale}
     status:=animal_rehome_status(g,consent.species,consent.slot)
     if status!=.Eligible {return status}
-    if g.animals[consent.slot]!=consent.observed {return .Stale}
+    return .Eligible if g.animals[consent.slot]==consent.observed else .Stale
+}
+
+animal_rehome_confirm :: proc(g:^Game,token:^Rehome_Intent)->Rehome_Status {
+    if token==nil || !token.armed {return .Invalid}
+    consent:=token^
+    token^={} // Clearing before validation prevents confirming the same preview twice.
+    status:=animal_rehome_review_status(g,consent)
+    if status!=.Eligible {return status}
     g.animals[consent.slot]={}
     g.animal_roster_revision+=1
     return .Done

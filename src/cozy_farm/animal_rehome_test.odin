@@ -11,11 +11,57 @@ full_pre_bee_farm :: proc()->(g:Game) {
 }
 
 test_r15_progression :: proc() {
+    test_rehome_browse_models()
     test_rehome_guards()
     test_rehome_full_to_honey()
     test_r15_end_goal_sources()
     test_r15_roadmap_sources()
     test_r15_vi_pickups()
+}
+
+test_rehome_browse_models :: proc() {
+    g:=full_pre_bee_farm()
+    test_require(care_rehome_species_step(&g,.Sheep,1)==.Chicken &&
+        care_rehome_species_step(&g,.Chicken,-1)==.Sheep &&
+        care_rehome_species_step(&g,.Bee,1)==.Chicken,
+        "roster arrows wrap unlocked species and can leave an explicitly viewed locked pen")
+    g.level=0
+    test_require(care_rehome_species_step(&g,.Chicken,1)==.Chicken &&
+        care_rehome_species_step(&g,.Bee,-1)==.Chicken,
+        "a starter enclosure offers no invented next species")
+    g.level=4
+    g.animals[0].progress=1
+    g.animals[1].feed=beast_feed_seconds(.Chicken)
+    g.animals[2].progress=0.25
+    rooster:=animal_rehome_roster(&g,.Chicken)
+    before:=g
+    test_require(care_rehome_next_eligible(&g,.Chicken,0,rooster)==3 &&
+        care_rehome_next_eligible(&g,.Chicken,3,rooster)==4 &&
+        care_rehome_next_eligible(&g,.Chicken,4,rooster)==3 && g==before,
+        "idle browser skips ready, paid and partial products and wraps without state changes")
+    g.area=.Town
+    test_require(care_rehome_next_eligible(&g,.Chicken,0,rooster)==-1,
+        "the idle shortcut never suggests rehoming from a different area")
+    g=before
+    m:=Animal_Rehome_State{open=true,species=.Chicken,focus=3}
+    m.consent,_=animal_rehome_preview(&g,.Chicken,3)
+    test_require(care_rehome_review_state(&g,&m,rooster)==.Eligible,
+        "valid review names the same visible slot and species as confirmation")
+    m.focus=4
+    test_require(care_rehome_review_state(&g,&m,rooster)==.Stale,
+        "a different visible row can never keep the previous animal's confirmation")
+    m.focus=3
+    g.animal_roster_revision+=1
+    test_require(care_rehome_review_state(&g,&m,rooster)==.Stale,
+        "a modified roster suppresses the stale destructive button")
+    no,nov:=care_rehome_action_copy(false,true,false)
+    now,nowv:=care_rehome_action_copy(true,false,true)
+    r:=care_rehome_bounds(960,600)
+    jump,next,prev,close:=care_rehome_find_button(r),care_rehome_pen_button(r,true),care_rehome_pen_button(r,false),read_panel_close_rect(r)
+    test_require(no=="Check why (Enter)" && now=="Confirm rehome (A)" &&
+        care_vi_text_fits(nov,15,280) && care_vi_text_fits(nowv,15,350) &&
+        jump.x+jump.width<prev.x && prev.x+prev.width<next.x && next.x+next.width<close.x,
+        "review shows single-device prompts and disjoint pen navigation, idle and close targets")
 }
 
 test_rehome_guards :: proc() {
@@ -241,6 +287,7 @@ test_rehome_native :: proc() {
         profile_entry_status(SAVE_FILE,false)==.Missing,
         "An intentional second click transfers only the selected idle animal, without payout or save")
     test_rehome_pad(&s)
+    test_rehome_browse_native()
 }
 
 test_rehome_pad :: proc(s:^Session) {
@@ -265,6 +312,83 @@ test_rehome_pad :: proc(s:^Session) {
     test_require(!s.rehome.consent.armed && s.game.animals==before &&
         profile_entry_status(SAVE_FILE,false)==.Missing,
         "Controller cancel wins over simultaneous Confirm and produces no files")
+}
+
+test_rehome_browse_native :: proc() {
+    g:=full_pre_bee_farm();g.demo_mode=true;g.level=4;g.panel=.Animal_Care
+    g.animals[0].progress=1;g.animals[1].feed=beast_feed_seconds(.Chicken)
+    s:=Session{game=g,camera=fit_camera(g.player,g.player,1)}
+    qa_press_key(&s,.H)
+    qa_press_key(&s,.HOME)
+    test_require(s.rehome.focus==2 && !s.rehome.consent.armed && s.game.animals==g.animals,
+        "Home focuses the next idle animal while leaving the paid and ready ones alone")
+    r:=care_rehome_rect()
+    jump:=care_rehome_find_button(r)
+    qa_click_screen(&s,{jump.x+20,jump.y+14})
+    test_require(s.rehome.focus==3 && !s.rehome.consent.armed &&
+        s.game.inv==g.inv && s.game.animals==g.animals,"pointer idle jump replaces selection without consent")
+    qa_press_key(&s,.ENTER)
+    test_require(s.rehome.consent.armed,"manual confirmation remains a separate preview after jumping")
+    rl.PlayAutomationEvent({type=QA_KEY_DOWN,params={i32(rl.KeyboardKey.RIGHT),0,0,0}})
+    rl.PlayAutomationEvent({type=QA_KEY_DOWN,params={i32(rl.KeyboardKey.ENTER),0,0,0}})
+    qa_tick(&s,0.017)
+    rl.PlayAutomationEvent({type=QA_KEY_UP,params={i32(rl.KeyboardKey.RIGHT),0,0,0}})
+    rl.PlayAutomationEvent({type=QA_KEY_UP,params={i32(rl.KeyboardKey.ENTER),0,0,0}})
+    qa_tick(&s,0.017)
+    test_require(s.rehome.species==.Duck && s.care_index==1 && s.rehome.focus==0 &&
+        !s.rehome.consent.armed && s.game.animals==g.animals,
+        "changing pens beats simultaneous Enter and returns focus to the matching Care row")
+    qa_press_key(&s,.ENTER)
+    test_require(s.rehome.feedback==.Not_Near && !s.rehome.consent.armed && s.game.animals==g.animals,
+        "checking the blocker may inspect a remote animal without arming rehome")
+    close:=read_panel_close_rect(r)
+    qa_click_screen(&s,{close.x+8,close.y+8})
+    test_require(!s.rehome.open && s.game.panel==.Animal_Care && s.care_index==1,
+        "closing the roster restores Care on the last browsed species")
+    qa_press_key(&s,.H)
+    prev:=care_rehome_pen_button(r,false)
+    qa_click_screen(&s,{prev.x+12,prev.y+14})
+    test_require(s.rehome.species==.Chicken && s.care_index==0,"the previous-pen pointer control moves one pen")
+    qa_press_key(&s,.HOME)
+    qa_press_key(&s,.ENTER)
+    s.game.animal_roster_revision+=1
+    qa_press_key(&s,.ENTER)
+    test_require(!s.rehome.consent.armed && s.rehome.feedback==.Stale && s.game.animals==g.animals,
+        "the first click after an invalidated review cannot switch into another or rehome")
+    qa_press_key(&s,.ENTER)
+    test_require(s.rehome.consent.armed,"fresh Enter after reporting stale can preview again")
+    rl.PlayAutomationEvent({type=QA_KEY_DOWN,params={i32(rl.KeyboardKey.ENTER),0,0,0}})
+    qa_click_screen(&s,{close.x+8,close.y+8})
+    rl.PlayAutomationEvent({type=QA_KEY_UP,params={i32(rl.KeyboardKey.ENTER),0,0,0}})
+    qa_tick(&s,0.017)
+    test_require(!s.rehome.open && s.game.panel==.Animal_Care && s.game.animals==g.animals &&
+        s.game.coins==g.coins && profile_entry_status(SAVE_FILE,false)==.Missing,
+        "top-right X exits an armed roster in one click even alongside Enter")
+    old_mock,old_pad,old_frame,old_hint:=pad_mock,pad_enabled,pad_frame,pad_last_hint
+    defer {pad_mock,pad_enabled,pad_frame,pad_last_hint=old_mock,old_pad,old_frame,old_hint}
+    qa_press_key(&s,.H)
+    pad_mock=true;pad_enabled=true
+    pad_frame={connected=true};pad_frame.pressed[.LEFT_TRIGGER_1]=true
+    qa_tick(&s,0.017)
+    test_require(s.rehome.focus==2 && !s.rehome.consent.armed,"virtual LB finds the same idle row as Home")
+    pad_frame={connected=true}
+    qa_tick(&s,0.017)
+    qa_press_key(&s,.ENTER)
+    test_require(s.rehome.consent.armed,"an idle chicken's preview is armed before the simultaneous controller test")
+    pad_frame={connected=true};pad_frame.pressed[.LEFT_FACE_RIGHT]=true;pad_frame.pressed[.RIGHT_FACE_DOWN]=true
+    pad_frame.down[.RIGHT_FACE_DOWN]=true
+    qa_tick(&s,0.017)
+    test_require(s.rehome.species==.Duck && !s.rehome.consent.armed && s.game.animals==g.animals,
+        "virtual D-pad species change overrides simultaneous controller A")
+    pad_frame.pressed[.LEFT_FACE_RIGHT]=false
+    qa_tick(&s,0.017)
+    test_require(s.rehome.wait_release && !s.rehome.consent.armed &&
+        s.rehome.feedback==.Invalid && s.game.animals==g.animals,
+        "holding controller A across a pen change cannot become a fresh review")
+    pad_frame={connected=true}
+    qa_tick(&s,0.017)
+    test_require(!s.rehome.wait_release && !s.rehome.consent.armed,
+        "all confirm inputs can release before another preview")
 }
 
 capture_rehome_panels :: proc(s:^Session) {
