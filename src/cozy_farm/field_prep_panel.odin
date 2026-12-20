@@ -32,6 +32,7 @@ field_prep_button :: proc(g:^Game,r:rl.Rectangle,en,vi:string,active:=true) {
     field_draft_text(g.vi_ui,en,vi,r.x+9,r.y+8,r.width-18,14,paper if active else ink)
 }
 field_prep_show :: proc(s:^Session) {
+    field_prep_pickup_cancel(s)
     s.field_prep.back=s.game.panel
     s.game.panel=.Field_Prep
 }
@@ -94,11 +95,20 @@ field_prep_input :: proc(s:^Session) {
         close=rl.CheckCollisionPointRec(pt,field_prep_exit_rect(r))
         forget=rl.CheckCollisionPointRec(pt,field_prep_forget_rect(r))
     }
+    if field_prep_pickup_armed(s) {
+        if close || (click && rl.CheckCollisionPointRec(pt,field_prep_pickup_cancel_rect(r))) {
+            field_prep_pickup_cancel(s)
+            return
+        }
+        _=field_prep_pickup_input(s,r,pt,click,true)
+        return
+    }
     if close || forget {
         s.game.panel=s.field_prep.back
         if forget {s.field_prep={}}
         return
     }
+    if field_prep_pickup_input(s,r,pt,click,false) {return}
     p:=&s.field_prep;g:=&s.game
     if p.day<g.day {
         copy:=rl.IsKeyPressed(.R) || pad_press(.RIGHT_FACE_DOWN)
@@ -188,6 +198,12 @@ field_prep_draw :: proc(s:^Session) {
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{23,30,22,172})
     art_round(r.x-1,r.y-1,r.width+2,r.height+2,0.043,ink)
     art_round(r.x,r.y,r.width,r.height,0.043,paper)
+    if field_prep_pickup_armed(s) {
+        if field_prep_pickup_review_visible(s.field_prep.pickup.plan) {
+            field_prep_pickup_review_draw(s,r,ink,shade)
+            return
+        }
+    }
     field_draft_text(g.vi_ui,"FIELD SOWING PREP LIST","DANH SÁCH CHUẨN BỊ GIEO",x,y+23,615,24,ink)
     read_panel_dismiss_art(field_prep_exit_rect(r),rl.GetMousePosition(),g.high_contrast)
     en,vi:="Forget list / Del","Bỏ danh sách / Del"
@@ -198,11 +214,12 @@ field_prep_draw :: proc(s:^Session) {
         field_prep_button(g,field_prep_clone_rect(r),"New draft / A" if using_pad else "New draft / R",
             "Nháp mới / A" if using_pad else "Nháp mới / R")
     }
-    field_draft_text(g.vi_ui,field_prep_phase_copy(v,false),field_prep_phase_copy(v,true),x,y+64,867,18,ink)
-    en,vi="Current stock only. Nothing is moved, bought, or planted.","Chỉ tính đồ đang có. Không lấy đồ, mua hay gieo."
+    field_draft_text(g.vi_ui,field_prep_phase_copy(v,false),field_prep_phase_copy(v,true),x,y+64,615,18,ink)
+    field_prep_pickup_entry_draw(s,r,using_pad)
+    en,vi="Preview only. This list does not buy or sow.","Chỉ xem trước. Danh sách không mua hay gieo."
     if v.phase==.Today {
-        en,vi="Mark plots after sowing. This list never buys, moves, or plants anything.",
-            "Gieo xong rồi đánh dấu. Danh sách không mua, lấy đồ hay gieo."
+        en,vi="Mark plots after sowing. Chest pickup needs a separate review.",
+            "Gieo xong rồi đánh dấu. Xem và xác nhận riêng khi lấy đồ từ rương."
     }
     field_draft_text(g.vi_ui,en,vi,x,y+88,875,14,ink)
     field_draft_text(g.vi_ui,"CROP / DONE / PLAN","CÂY / XONG / DỰ KIẾN",x+9,y+109,220,14,ink)

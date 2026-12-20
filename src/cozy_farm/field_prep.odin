@@ -8,6 +8,7 @@ Field_Prep :: struct {
     done_plain,done_amended:[Crop]int,
     selected:Crop,
     draft_from_prep:bool,
+    pickup:Field_Prep_Pickup_Review,
 }
 Field_Prep_Phase :: enum {Empty,Future,Today,Past}
 Field_Prep_Row :: struct {
