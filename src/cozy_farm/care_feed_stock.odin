@@ -149,6 +149,9 @@ care_collection_line :: proc(g:^Game,b:Beast) -> cstring {
         return fmt.ctprintf("Blocked, %d ready. Bag room: %s %d + fertilizer %d.",stock.ready,product,stock.product_room,stock.fertilizer_room)
     }
     if stock.ready>1 && !stock.batch {
+        if q:=care_collect_fit_quote(g,b);q.status==.Ready {
+            return fmt.ctprintf("%s",care_collect_fit_exact_caption(q,false))
+        }
         return fmt.ctprintf("%d ready; batch blocked. Use E for %d one at a time.",stock.ready,stock.collectible)
     }
     return fmt.ctprintf("%d ready. Bag room: %s %d + fertilizer %d.",stock.ready,product,stock.product_room,stock.fertilizer_room)
@@ -166,6 +169,9 @@ care_collection_line_vi :: proc(g:^Game,b:Beast)->string {
         return fmt.tprintf("Có %d phần. Túi thiếu chỗ: %s %d + phân %d.",stock.ready,product,stock.product_room,stock.fertilizer_room)
     }
     if stock.ready>1 && !stock.batch {
+        if q:=care_collect_fit_quote(g,b);q.status==.Ready {
+            return care_collect_fit_exact_caption(q,true)
+        }
         return fmt.tprintf("Có %d phần. Dùng E để thu từng phần, tối đa %d.",stock.ready,stock.collectible)
     }
     return fmt.tprintf("Có %d phần. Túi còn chỗ: %s %d + phân %d.",stock.ready,product,stock.product_room,stock.fertilizer_room)

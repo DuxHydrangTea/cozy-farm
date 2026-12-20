@@ -288,6 +288,7 @@ test_rehome_native :: proc() {
         "An intentional second click transfers only the selected idle animal, without payout or save")
     test_rehome_pad(&s)
     test_rehome_browse_native()
+    test_care_collect_fit_native()
 }
 
 test_rehome_pad :: proc(s:^Session) {

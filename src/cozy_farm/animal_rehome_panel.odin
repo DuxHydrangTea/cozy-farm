@@ -9,6 +9,7 @@ Animal_Rehome_State :: struct {
     focus:int,
     consent:Rehome_Intent,
     feedback:Rehome_Status,
+    collect_painted:Care_Collect_Fit_Painted,
 }
 
 care_rehome_chip :: proc(panel:rl.Rectangle)->rl.Rectangle {
@@ -17,12 +18,22 @@ care_rehome_chip :: proc(panel:rl.Rectangle)->rl.Rectangle {
 
 care_rehome_entry :: proc(s:^Session)->bool {
     g:=&s.game
-    if g.panel!=.Animal_Care {return false}
+    if g.panel!=.Animal_Care {
+        s.rehome.collect_painted={}
+        return false
+    }
     click:=frame_mouse_pressed(.LEFT) && rl.CheckCollisionPointRec(rl.GetMousePosition(),care_rehome_chip(care_rect()))
     pad:=pad_hold(.RIGHT_TRIGGER_2) && pad_press(.RIGHT_FACE_UP)
-    if !click && !pad && !rl.IsKeyPressed(.H) {return false}
-    s.rehome={open=true,species=Beast(clamp(s.care_index,0,int(Beast.Bee)-1)+1)}
-    return true
+    if click || pad || rl.IsKeyPressed(.H) {
+        // Never open Rehome and collect in the same input frame.
+        if care_collect_fit_conflicts_with_rehome(s) {
+            s.rehome.collect_painted={}
+            return true
+        }
+        s.rehome={open=true,species=Beast(clamp(s.care_index,0,int(Beast.Bee)-1)+1)}
+        return true
+    }
+    return care_collect_fit_entry(s)
 }
 
 care_rehome_entry_draw :: proc(s:^Session,panel:rl.Rectangle) {
@@ -31,6 +42,7 @@ care_rehome_entry_draw :: proc(s:^Session,panel:rl.Rectangle) {
     en:cstring="Rehome (RT+Y)" if pad else "Rehome (H)"
     vi:="Tìm nhà mới (RT+Y)" if pad else "Tìm nhà mới (H)"
     save_ui_button(b,s.game.vi_ui,s.game.high_contrast,en,vi)
+    care_collect_fit_entry_draw(s,panel)
 }
 
 care_rehome_bounds :: proc(w,h:f32)->rl.Rectangle {return {(w-758)*0.5,(h-423)*0.5,758,423}}
