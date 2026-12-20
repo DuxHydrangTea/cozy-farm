@@ -13,8 +13,7 @@ favor_track_record :: proc(g:^Game)->(q:Quest_Record,ok:bool) {
         ref.slot<0 || ref.slot>=len(g.quests.records[ref.npc]) ||
         g.guide.pin!=favor_track_waypoint(ref.npc) || g.guide.roadmap_pin.pin!=.None {return}
     q=g.quests.records[ref.npc][ref.slot]
-    return q,q.status==.Active && q.offer_day==ref.offer_day && q.item==ref.item &&
-        quest_playable_deadline(q)>=g.day
+    return q,q.offer_day==ref.offer_day && q.item==ref.item && favor_track_trackable(g,q)
 }
 
 favor_track_clear :: proc(g:^Game,clear_pin:bool) {
@@ -32,14 +31,20 @@ favor_track_sync :: proc(g:^Game) {
     if !ok {favor_track_clear(g,true)}
 }
 
+// A shortage is still a valid request; an expired or malformed one is not.
+favor_track_trackable :: proc(g:^Game,q:Quest_Record)->bool {
+    status:=quest_delivery_status(g,q)
+    return status==.Ready || status==.Pouch_Full || status==.Bag_Short
+}
+
 favor_track_can_choose :: proc(g:^Game,npc,slot:int)->bool {
     if npc<0 || npc>=len(g.quests.records) || slot<0 || slot>=len(g.quests.records[npc]) {return false}
     q:=g.quests.records[npc][slot]
-    return q.status==.Active && quest_playable_deadline(q)>=g.day
+    return favor_track_trackable(g,q)
 }
 
 favor_track_toggle :: proc(g:^Game,npc,slot:int) {
-    if g.panel!=.NPC || g.guide.show_neighbor_story || !favor_track_can_choose(g,npc,slot) {return}
+    if g.panel!=.NPC || npc!=g.npc_selected || g.guide.show_neighbor_story || !favor_track_can_choose(g,npc,slot) {return}
     ref:=g.guide.favor
     _,existing:=favor_track_record(g)
     if existing && ref.npc==npc && ref.slot==slot {favor_track_clear(g,true);return}
@@ -58,31 +63,57 @@ favor_track_draw :: proc(g:^Game,r:rl.Rectangle,npc:int) {
     _,active:=favor_track_record(g)
     for slot in 0..<len(g.quests.records[npc]) {
         picked:=active && ref.npc==npc && ref.slot==slot
-        en:=fmt.ctprintf("%d: %s",slot+1,"Untrack" if picked else "Track")
-        vi:=fmt.tprintf("%d: %s",slot+1,"Bỏ theo dõi" if picked else "Theo dõi")
+        en:=fmt.ctprintf("%s #%d","Untrack" if picked else "Track",slot+1)
+        vi:=fmt.tprintf("%s %d","Bỏ theo dõi" if picked else "Theo dõi",slot+1)
         map_button(g,favor_track_rect(r,slot),en,vi,favor_track_can_choose(g,npc,slot))
     }
-    locale_ui_text(g.vi_ui,"P / RB: track selected order","P / RB: theo dõi đơn đã chọn",
+    key:="RB" if pad_hint_ready() else "P"
+    locale_ui_text(g.vi_ui,fmt.ctprintf("%s: track / untrack selection",key),fmt.tprintf("%s: theo / bỏ theo dõi",key),
         i32(r.x)+24,i32(r.y)+374,14,Q_MUTED)
 }
 
-favor_track_copy :: proc(g:^Game,leg:cstring,q:Quest_Record)->(cstring,string) {
+// Read-only route guidance. Chest contents are at the farmhouse, not carried
+// at the neighbor; a full pouch blocks payment even with a complete bag.
+favor_track_copy :: proc(g:^Game,_:cstring,q:Quest_Record)->(cstring,string) {
+    if g==nil || g.guide.favor.npc<0 || g.guide.favor.npc>=len(QUEST_NPCS) ||
+        !favor_track_trackable(g,q) {return "Order unavailable","Không thể giao đơn này"}
     people:=QUEST_NPCS
-    owner:=string(people[g.guide.favor.npc].name)
-    missing:=max(0,q.qty-g.inv[q.item])
-    if g.area==.Farm {
-        return fmt.ctprintf("%s: %d missing | East gate",owner,missing),
-            fmt.tprintf("%s: thiếu %d | Cổng đông",owner,missing)
+    who:=string(people[g.guide.favor.npc].name)
+    due:=quest_playable_deadline(q)
+    due_en:=fmt.tprintf("Day %d",due)
+    when_vi:=fmt.tprintf("Ngày %d",due)
+    if due==g.day {due_en,when_vi="Today","Hôm nay"}
+    status:=quest_delivery_status(g,q)
+    if status==.Pouch_Full {
+        space:=q.reward-(Q_COINS_MAX-g.coins)
+        return fmt.ctprintf("%s | %s: free %d coin space",who,due_en,space),
+            fmt.tprintf("%s | %s: cần chỗ cho %d vàng",who,when_vi,space)
     }
-    if missing==0 {
-        return fmt.ctprintf("%s: %d/%d in bag",string(leg),q.qty,q.qty),
-            fmt.tprintf("%s: %d/%d trong túi",owner,q.qty,q.qty)
+    if status==.Ready {
+        if g.area==.Farm {
+            return fmt.ctprintf("%s | %s: ready, via east gate",who,due_en),
+                fmt.tprintf("%s | %s: đủ đồ, qua cổng đông",who,when_vi)
+        }
+        return fmt.ctprintf("%s | %s: ready to deliver",who,due_en),
+            fmt.tprintf("%s | %s: có thể giao",who,when_vi)
     }
-    return fmt.ctprintf("%s: need %d %s",owner,missing,string(item_name(q.item))),
-        fmt.tprintf("%s: thiếu %d %s",owner,missing,chest_vi_item(q.item))
+    missing:=q.qty-g.inv[q.item]
+    name,name_vi:=string(item_name(q.item)),chest_vi_item(q.item)
+    in_chest:=clamp(g.stash[q.item],0,missing)
+    if in_chest==missing {
+        return fmt.ctprintf("%s | %s: collect %d %s from farm chest",who,due_en,missing,name),
+            fmt.tprintf("%s | %s: lấy %d %s ở rương nhà",who,when_vi,missing,name_vi)
+    }
+    if in_chest>0 {
+        return fmt.ctprintf("%s | %s: %s x%d short (%d in chest)",who,due_en,name,missing,in_chest),
+            fmt.tprintf("%s | %s: thiếu %d %s (%d ở rương)",who,when_vi,missing,name_vi,in_chest)
+    }
+    return fmt.ctprintf("%s | %s: need %d %s",who,due_en,missing,name),
+        fmt.tprintf("%s | %s: thiếu %d %s",who,when_vi,missing,name_vi)
 }
 
 test_favor_track :: proc() {
+    test_neighbor_favor_guidance()
     g:=new_game();g.area=.Town;g.day=2
     npc_update(&g,0)
     _=quest_accept(&g,0,0);_=quest_accept(&g,0,1)
@@ -120,4 +151,45 @@ test_favor_track :: proc() {
     quest_action(&g,0,0)
     test_require(g.quests.records[0][0].status==.Complete && !g.guide.favor.set,
         "successful real delivery clears tracking with no extra transaction")
+}
+
+test_neighbor_favor_guidance :: proc() {
+    g:=new_game();g.area=.Town;g.day=8
+    q:=Quest_Record{status=.Active,item=.Wheat,qty=4,reward=60,offer_day=7,deadline=8}
+    g.quests.records[0][0]=q
+    npc_open(&g,0);favor_track_toggle(&g,0,0)
+    g.inv[q.item]=2;g.stash[q.item]=1
+    before:=g
+    en,vi,active:=map_route_copy(&g)
+    test_require(active && string(en)=="Mira | Today: Wheat x2 short (1 in chest)" &&
+        vi=="Mira | Hôm nay: thiếu 2 Lúa mì (1 ở rương)" && g==before,
+        "tracked neighbor lists due-today partial chest coverage without counting it as carried")
+    g.stash[q.item]=9
+    en,vi,active=map_route_copy(&g)
+    test_require(active && string(en)=="Mira | Today: collect 2 Wheat from farm chest" &&
+        vi=="Mira | Hôm nay: lấy 2 Lúa mì ở rương nhà",
+        "town map points back to the real farmhouse chest for just the missing quantity")
+    g.inv[q.item]=4;g.area=.Farm
+    en,vi,active=map_route_copy(&g)
+    test_require(active && string(en)=="Mira | Today: ready, via east gate" &&
+        vi=="Mira | Hôm nay: đủ đồ, qua cổng đông","carried farm delivery points to the east gate without zero-missing text")
+    g.coins=Q_COINS_MAX-q.reward+1
+    en,vi,active=map_route_copy(&g)
+    test_require(active && string(en)=="Mira | Today: free 1 coin space" &&
+        vi=="Mira | Hôm nay: cần chỗ cho 1 vàng","full pouch takes priority over travel and positive delivery copy")
+    g.area=.Town;g.coins-=1
+    en,vi,active=map_route_copy(&g)
+    test_require(active && string(en)=="Mira | Today: ready to deliver" && vi=="Mira | Hôm nay: có thể giao",
+        "exact payout capacity switches the tracked neighbor to ready")
+    g.day-=1;g.stash[q.item]=0;g.inv[q.item]=1
+    en,vi,active=map_route_copy(&g)
+    test_require(active && string(en)=="Mira | Day 8: need 3 Wheat" && vi=="Mira | Ngày 8: thiếu 3 Lúa mì",
+        "future deadlines show the actual day with the exact unsupported bag shortage")
+    g.quests.records[1][0]=q
+    before=g;favor_track_toggle(&g,1,0)
+    test_require(g==before,"a stale neighbor selection cannot steal the active conversation pin")
+    g.quests.records[0][0].qty=0
+    favor_track_sync(&g)
+    test_require(!g.guide.favor.set && g.guide.pin==.None && !favor_track_can_choose(&g,0,0),
+        "malformed tracked terms remove the unavailable route without indexing an invalid item")
 }

@@ -317,6 +317,14 @@ town_errand_draw :: proc(s:^Session) {
         }
         field_draft_text(g.vi_ui,en,vn,x,y+409,865,15,ink)
     }
+    if !d.shortest || left_count==0 {
+        // Comparison owns these two lines while it has remaining stops.
+        prep:=town_counter_prep(g,d.focus)
+        if title,detail:=town_counter_prep_copy(prep,g.vi_ui);title!="" {
+            field_draft_text(g.vi_ui,title,title,x,y+433,865,14,ink)
+            field_draft_text(g.vi_ui,detail,detail,x,y+454,865,13,ink)
+        }
+    }
     if d.shortest && left_count>0 {
         comp:=town_errand_comparison(g,d,current)
         field_draft_text(g.vi_ui,town_errand_compare_copy(comp,false),town_errand_compare_copy(comp,true),x,y+433,620,14,ink)

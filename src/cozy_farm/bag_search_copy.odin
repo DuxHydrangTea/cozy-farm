@@ -5,19 +5,19 @@ import "core:strings"
 // Reference copy only. Showing a search match returns focus to its Bag row.
 bag_search_help :: proc(vi:bool)->(first,second:string) {
     if vi {
-        return "Gõ tên Anh/Việt, có thể bỏ dấu. Chỉ tìm trong túi, không tìm rương.",
+        return "Trong túi: gõ Anh/Việt, bỏ dấu. Thử: nông sản min 3, hạt giống max 8.",
             "Enter/A hoặc Hiện trong túi: tới dòng, không trang bị. Esc/B: trở về."
     }
-    return "Type English or Vietnamese; accents ignored. Bag only, not chest.",
+    return "Bag only. EN/VI, accents optional. Try: crops min 3, seeds max 8.",
         "Enter/A or click Show in Bag: focus row, no equip. Esc/B: back."
 }
 
 test_bag_search_help :: proc() {
     en_first,en_second:=bag_search_help(false)
     vi_first,vi_second:=bag_search_help(true)
-    test_require(strings.contains(en_first,"English or Vietnamese; accents ignored") &&
-        strings.contains(en_first,"Bag only, not chest") &&
-        strings.contains(vi_first,"có thể bỏ dấu") && strings.contains(vi_first,"không tìm rương"),
+    test_require(strings.contains(en_first,"accents optional") &&
+        strings.contains(en_first,"Bag only.") &&
+        strings.contains(vi_first,"Anh/Việt, bỏ dấu") && strings.contains(vi_first,"hạt giống max 8"),
         "Bag search explains bilingual accent-insensitive names and excludes chest stock")
 
     test_require(strings.contains(en_second,"Enter/A or click Show in Bag") &&

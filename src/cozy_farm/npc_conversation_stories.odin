@@ -39,6 +39,7 @@ neighbor_story_button :: proc(g:^Game,r:rl.Rectangle) {
 }
 
 neighbor_story_draw :: proc(g:^Game,r:rl.Rectangle,npc:int) {
+    if g==nil || npc<0 || npc>=len(NPC_STORIES) {return}
     rows:=NPC_STORIES[npc]
     x:=i32(r.x)+35
     for story,i in rows {
@@ -49,13 +50,25 @@ neighbor_story_draw :: proc(g:^Game,r:rl.Rectangle,npc:int) {
         locale_ui_text(g.vi_ui,story.title,story.title_vi,x,i32(y)+8,20,ink)
         locale_ui_text(g.vi_ui,story.body,story.body_vi,x,i32(y)+38,16,detail)
     }
+    detail,ink:=Q_MUTED,Q_INK
+    if g.high_contrast {detail,ink=SCENERY_HC_INK,SCENERY_HC_INK}
     locale_ui_text(g.vi_ui,"Just stories. No items or requests change.",
-        "Chỉ kể chuyện. Không đổi đồ hay đơn hàng.",x,i32(r.y)+350,16,Q_MUTED)
-    locale_ui_text(g.vi_ui,"H / LB: requests     Esc / B: close",
-        "H / LB: đơn hàng     Esc / B: đóng",x,i32(r.y)+401,16,Q_INK)
+        "Chỉ kể chuyện. Không đổi đồ hay đơn hàng.",x,i32(r.y)+350,16,detail)
+    en,vi:=neighbor_story_controls(pad_hint_ready())
+    locale_ui_text(g.vi_ui,en,vi,x,i32(r.y)+401,16,ink)
+}
+
+neighbor_story_controls :: proc(pad:bool)->(cstring,string) {
+    if pad {return "LB: Requests     B: Close","LB: Đơn hàng     B: Đóng"}
+    return "H: Requests     Esc: Close","H: Đơn hàng     Esc: Đóng"
 }
 
 test_neighbor_stories :: proc() {
+    kb,kvi:=neighbor_story_controls(false)
+    pad,pvi:=neighbor_story_controls(true)
+    test_require(string(kb)=="H: Requests     Esc: Close" && string(pad)=="LB: Requests     B: Close" &&
+        vi_supported(kvi) && vi_supported(pvi) && vi_width(kvi,16)<400 && vi_width(pvi,16)<400,
+        "story navigation uses only the current input device and supported Vietnamese labels")
     g:=new_game()
     g.area=.Town
     npc_update(&g,0)

@@ -1,52 +1,30 @@
 package cozy_farm_runtime
 
-import "core:strings"
-
 Bag_Search_List :: struct {
     items:[len(ITEM_NAMES)]Item,
     count:int,
 }
 
-// All tokens must occur in one localized name; no heap allocations per item.
-bag_search_tokens_match :: proc(name,query:string)->bool {
-    start:=0
-    for i in 0..=len(query) {
-        if i!=len(query) && query[i]!=' ' {continue}
-        if i>start && !strings.contains(name,query[start:i]) {return false}
-        start=i+1
-    }
-    return true
-}
-bag_search_rank :: proc(item:Item,needle:string)->int {
-    if needle=="" {return 1}
-    english:=bag_search_normalize(string(item_name(item)))
-    vietnamese:=bag_search_normalize(chest_vi_item(item))
-    en,vi:=bag_search_value(&english),bag_search_value(&vietnamese)
-    if needle==en || needle==vi {return 0}
-    if bag_search_tokens_match(en,needle) || bag_search_tokens_match(vi,needle) {return 1}
-    return -1
-}
-
-// Exact names first; within each group preserve the stable inventory order.
-bag_search_list :: proc(g:^Game,query:string)->Bag_Search_List {
-    result,partial:Bag_Search_List
-    if g==nil {return result}
+// Exact names first, followed by whole-word, prefix and substring matches.
+// Preserve inventory order within a band and never inspect chest stock.
+bag_search_list :: proc(g:^Game,query:string)->(result:Bag_Search_List) {
+    if g==nil {return}
     normalized:=bag_search_normalize(query)
-    needle:=bag_search_value(&normalized)
+    q:=bag_find_compile(bag_search_value(&normalized))
+    if !q.valid {return}
+    groups:[4]Bag_Search_List
     for item in Item {
-        if item==.None || g.inv[item]<=0 {continue}
-        rank:=bag_search_rank(item,needle)
+        stock:=g.inv[item]
+        if item==.None || stock<=0 || stock<q.least || stock>q.most {continue}
+        rank:=bag_find_rank(item,&q)
         if rank<0 {continue}
-        dst:=&partial
-        if rank==0 {dst=&result}
-        dst.items[dst.count]=item
-        dst.count+=1
+        band:=&groups[rank]
+        band.items[band.count]=item; band.count+=1
     }
-    for item in partial.items[:partial.count] {
-        result.items[result.count]=item
-        result.count+=1
+    for &band in groups {
+        result.count+=copy(result.items[result.count:],band.items[:band.count])
     }
-    return result
+    return
 }
 
 test_bag_search_model :: proc() {
