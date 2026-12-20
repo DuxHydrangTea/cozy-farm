@@ -24,6 +24,7 @@ farm_chores_pen_row :: proc(r:rl.Rectangle,b:Beast)->rl.Rectangle {
     return {r.x+22,r.y+140+f32(int(b)-1)*41,509,36}
 }
 farm_chores_nearest_rect :: proc(r:rl.Rectangle)->rl.Rectangle {return {r.x+558,r.y+84,302,34}}
+farm_chores_visit_rect :: proc(r:rl.Rectangle)->rl.Rectangle {return {r.x+r.width-330,r.y+20,254,32}}
 farm_chores_marker_rect :: proc(r:rl.Rectangle)->rl.Rectangle {return {r.x+22,r.y+477,242,31}}
 farm_chores_clear_rect :: proc(r:rl.Rectangle)->rl.Rectangle {return {r.x+273,r.y+477,161,31}}
 
@@ -62,14 +63,24 @@ farm_chores_input :: proc(s:^Session) {
     point:=rl.GetMousePosition()
     click:=frame_mouse_pressed(.LEFT)
     if d.transplant.active {farm_transplant_input(s,r,point,click);return}
-    if rl.IsKeyPressed(.G) || pad_press(.LEFT_TRIGGER_2) ||
-        (click && rl.CheckCollisionPointRec(point,farm_transplant_button(r))) {
-        _=farm_transplant_begin(s)
-        return
-    }
     if ui_back() || rl.IsKeyPressed(.H) || rl.IsKeyPressed(.L) || pad_press(.MIDDLE_LEFT) ||
        (click && rl.CheckCollisionPointRec(point,log_x(r))) {
         s.game.panel=.Ledger
+        return
+    }
+    visit_key:=rl.IsKeyPressed(.HOME) && shift_held()
+    visit_pad:=pad_press(.RIGHT_FACE_UP) && pad_hold(.LEFT_TRIGGER_1)
+    if (click && rl.CheckCollisionPointRec(point,farm_chores_visit_rect(r))) ||
+        (!click && (visit_key || visit_pad)) {
+        if !farm_chores_visit_apply(s) && s.game.area==.Farm {
+            tell(&s.game,"Chưa tìm được đường đến việc có thể thu." if s.game.vi_ui else
+                "Couldn't verify a route to a collectible chore.")
+        }
+        return
+    }
+    if rl.IsKeyPressed(.G) || pad_press(.LEFT_TRIGGER_2) ||
+        (click && rl.CheckCollisionPointRec(point,farm_transplant_button(r))) {
+        _=farm_transplant_begin(s)
         return
     }
     // An actual pointer hit, even on a disabled tile, owns the frame. Moving
@@ -366,7 +377,7 @@ farm_chores_draw :: proc(s:^Session) {
     if g.high_contrast {ink,paper,card=SCENERY_HC_INK,SCENERY_HC_WHITE,SCENERY_HC_WHITE}
     rl.DrawRectangle(0,0,rl.GetScreenWidth(),rl.GetScreenHeight(),{22,30,23,170})
     art_round(x,y,r.width,r.height,0.06,paper)
-    field_draft_text(g.vi_ui,"FARM CHORES","VIỆC NÔNG TRẠI",x+22,y+17,688,27,ink)
+    field_draft_text(g.vi_ui,"FARM CHORES","VIỆC NÔNG TRẠI",x+22,y+17,500,27,ink)
     field_draft_text(g.vi_ui,"Plan here. Collect or store items yourself on the farm.",
         "Chỉ để xem. Hãy tự thu hoạch hoặc cất đồ ở nông trại.",x+23,y+54,787,15,ink)
     farm_chores_button(g,log_x(r),"X","X",true,true,15)
@@ -376,6 +387,11 @@ farm_chores_draw :: proc(s:^Session) {
     pad:=pad_hint_ready()
     pens:=d.filter==.Pens
     near:=farm_chores_nearest_pen(g)!=.None if pens else farm_chores_nearest(g)>=0
+    if !d.transplant.active {
+        visit_en:="Temp mark & return / LB+Y" if pad else "Temp mark & return / Shift+Home"
+        visit_vi:="Dấu tạm + về / LB+Y" if pad else "Dấu tạm + về / Shift+Home"
+        farm_chores_button(g,farm_chores_visit_rect(r),visit_en,visit_vi,true,near,12)
+    }
     farm_chores_button(g,farm_chores_nearest_rect(r),farm_chores_nearest_copy(g,pad,near,false,pens),
         farm_chores_nearest_copy(g,pad,near,true,pens),true,near)
     if near {
